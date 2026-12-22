@@ -4,7 +4,30 @@ import type { CanvasStore, ObjectProperties } from '../store'
 import { isBackgroundDark } from '../storeHelpers'
 import { DARK_CANVAS_BG, LIGHT_CANVAS_BG } from './themeSlice'
 import { resolveToken, coerceForProp, applyResolvedValue } from '../tokens/tokenResolver'
-import type { BindableProp } from '../tokens/tokenConstants'
+import { BINDABLE_PROPS, type BindableProp } from '../tokens/tokenConstants'
+import { refitGroupInPlace, resizeObjectTo, walkObjects } from '../geometry/resize'
+import {
+  getDisplayPosition,
+  getPaintedColorKeys,
+  isAspectLocked,
+  readObjectProps,
+} from '../editor/objectProps'
+import { fitStickyText } from '../editor/sticky'
+import { recordInstanceResize } from './componentsSlice'
+
+const isBindableProp = (key: string): key is BindableProp =>
+  (BINDABLE_PROPS as readonly string[]).includes(key)
+
+const TEXT_TYPES = new Set(['i-text', 'text', 'textbox'])
+
+// 対象がそのプロパティを持つか。インスタンスは中身側で管理するため直接は紐付けない
+const canBind = (obj: fabric.Object, key: BindableProp): boolean => {
+  if (obj.data?.type === 'instance') return false
+  if (key === 'fontSize') return TEXT_TYPES.has(obj.type ?? '')
+  if (key === 'cornerRadius') return obj.type === 'rect'
+  if (key === 'fill') return obj.type !== 'line'
+  return true
+}
 
 // autoInvertText は「既定色（白/黒系）」のテキストだけを反転対象にする
 const isDefaultTextColor = (fill: string): boolean => {
@@ -28,7 +51,10 @@ export interface ObjectOpsSlice {
   // テキスト色を背景色に応じて自動反転する設定（既定色のみ対象、カスタム色は触らない）
   autoInvertText: boolean
   updateObjectProperty: (key: keyof ObjectProperties, value: number | string) => void
-  // 選択オブジェクトのプロパティをトークンへバインド/解除（fill/stroke/strokeWidth/fontSize）
+  setLockAspect: (on: boolean) => void
+  // グループ内の特定の色を、使われている箇所すべてで差し替える
+  replaceGroupColor: (from: string, to: string) => void
+  // 選択オブジェクトのプロパティをトークンへバインド/解除（複数選択は対応する要素すべてに適用）
   bindObjectProperty: (key: BindableProp, tokenId: string) => void
   unbindObjectProperty: (key: BindableProp) => void
   moveSelectedObject: (direction: 'up' | 'down' | 'left' | 'right', useNudge: boolean) => void
@@ -66,10 +92,7 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
     // 単一オブジェクトのプロパティを更新するヘルパー関数
     const updateSingleObject = (obj: fabric.Object) => {
       // 生の値で編集したら、そのプロパティのトークン参照は解除する（raw edit wins）
-      if (
-        (key === 'fill' || key === 'stroke' || key === 'strokeWidth' || key === 'fontSize') &&
-        obj.data?.tokenRefs?.[key]
-      ) {
+      if (isBindableProp(key) && obj.data?.tokenRefs?.[key]) {
         const { [key]: _removed, ...restRefs } = obj.data.tokenRefs
         obj.data.tokenRefs = restRefs
       }
@@ -92,6 +115,13 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
           if (key === 'fill') item.set('fill', value as string)
           else if (key === 'stroke') item.set('stroke', value as string)
           else if (key === 'strokeWidth') item.set('strokeWidth', value as number)
+          if (item.data && key !== 'strokeWidth') {
+            const baseKey = key === 'fill' ? 'baseFill' : 'baseStroke'
+            item.data = { ...item.data, [baseKey]: value as string, baseTheme: theme }
+          }
+          if (item.data?.tokenRefs?.[key]) {
+            item.data = { ...item.data, tokenRefs: { ...item.data.tokenRefs, [key]: undefined } }
+          }
           item.dirty = true
         })
         obj.dirty = true
@@ -104,21 +134,23 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
           })
         }
       } else if (key === 'width' || key === 'height') {
-        // 幅と高さはスケールを考慮して設定
-        if (key === 'width' && obj.width) {
-          obj.scaleX = (value as number) / obj.width
-        } else if (key === 'height' && obj.height) {
-          obj.scaleY = (value as number) / obj.height
-        }
+        // 拡大率ではなく形状を更新し、線幅・文字・矢じりを変形させない
+        resizeObjectTo(obj, { [key]: value as number }, isAspectLocked(obj))
+        recordInstanceResize(obj)
+        if (obj.data?.stickyRole === 'bg') fitStickyText(fabricCanvas, obj)
       } else {
         // 色や他のプロパティを直接設定
         if (key === 'fill') obj.set('fill', value as string)
         else if (key === 'stroke') obj.set('stroke', value as string)
         else if (key === 'strokeWidth') obj.set('strokeWidth', value as number)
         else if (key === 'fontSize') (obj as fabric.IText).set('fontSize', value as number)
+        else if (key === 'cornerRadius')
+          (obj as fabric.Rect).set({ rx: value as number, ry: value as number })
+        else if (key === 'angle') obj.rotate(value as number)
         else if (key === 'opacity') obj.set('opacity', value as number)
-        else if (key === 'left') obj.set('left', value as number)
-        else if (key === 'top') obj.set('top', value as number)
+        else if (key === 'left' || key === 'top') {
+          obj.set(key, (obj[key] ?? 0) + (value as number) - getDisplayPosition(obj)[key])
+        }
 
         // 色が変更された場合、baseColorとbaseThemeを更新
         if (key === 'fill' || key === 'stroke') {
@@ -131,6 +163,8 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
 
       obj.setCoords()
       obj.dirty = true
+      // レイヤーパネルから選んだグループ内の要素なら、親グループの寸法と描画も更新する
+      if (obj.group?.type === 'group') refitGroupInPlace(obj.group)
     }
 
     // 複数選択の場合、すべてのオブジェクトを更新
@@ -169,48 +203,72 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
     // 大量にアロケートし OOM／クラッシュの原因になっていた
     fabricCanvas.fire('object:modified', { target: activeObject })
 
-    // ストアのプロパティも即座に更新
+    // 縦横比固定などで連動して変わる値も含め、実際の状態から読み直す
     if (selectedObjectProps) {
-      const updatedProps = { ...selectedObjectProps, [key]: value }
-
-      // width/heightが変更された場合、scaleも更新
-      if (key === 'width' && activeObject.width) {
-        updatedProps.scaleX = (value as number) / activeObject.width
-      } else if (key === 'height' && activeObject.height) {
-        updatedProps.scaleY = (value as number) / activeObject.height
-      }
-
-      // 生編集で参照解除した場合はパネル表示の tokenRefs も即座にクリア
-      if (
-        (key === 'fill' || key === 'stroke' || key === 'strokeWidth' || key === 'fontSize') &&
-        updatedProps.tokenRefs?.[key]
-      ) {
-        const { [key]: _removed, ...restRefs } = updatedProps.tokenRefs
-        updatedProps.tokenRefs = restRefs
-      }
-
-      set({ selectedObjectProps: updatedProps })
+      set({
+        selectedObjectProps:
+          activeObject.type === 'activeSelection'
+            ? { ...selectedObjectProps, [key]: value }
+            : readObjectProps(activeObject),
+      })
     }
+  },
+  replaceGroupColor: (from, to) => {
+    const { fabricCanvas, theme } = get()
+    const active = fabricCanvas?.getActiveObject()
+    if (!fabricCanvas || active?.type !== 'group' || from === to) return
+    walkObjects(active, (obj) => {
+      if (obj.type === 'group') {
+        obj.dirty = true
+        return
+      }
+      getPaintedColorKeys(obj)
+        .filter((key) => obj[key] === from)
+        .forEach((key) => {
+          obj.set({ [key]: to })
+          const { [key]: _removed, ...tokenRefs } = obj.data?.tokenRefs ?? {}
+          const baseKey = key === 'fill' ? 'baseFill' : 'baseStroke'
+          obj.data = { ...obj.data, tokenRefs, [baseKey]: to, baseTheme: theme }
+          obj.dirty = true
+        })
+    })
+    fabricCanvas.requestRenderAll()
+    fabricCanvas.fire('object:modified', { target: active })
+  },
+  setLockAspect: (on) => {
+    const { fabricCanvas, selectedObjectProps } = get()
+    const active = fabricCanvas?.getActiveObject()
+    if (!fabricCanvas || !active?.data) return
+    active.data = { ...active.data, lockAspect: on }
+    fabricCanvas.fire('object:modified', { target: active })
+    if (selectedObjectProps)
+      set({ selectedObjectProps: { ...selectedObjectProps, lockAspect: on } })
   },
   bindObjectProperty: (key, tokenId) => {
     const { fabricCanvas, tokensData, theme, selectedObjectProps } = get()
-    if (!fabricCanvas) return
-    const activeObject = fabricCanvas.getActiveObject()
-    // activeSelection への一括バインドは曖昧なため非対応（個別選択で実行）
-    if (!activeObject || activeObject.type === 'activeSelection') return
-
-    // 参照を記録
-    const data = activeObject.data ?? { id: crypto.randomUUID() }
-    activeObject.set({
-      data: { ...data, tokenRefs: { ...data.tokenRefs, [key]: tokenId } },
-    })
-
-    // 即時解決して反映
+    const activeObject = fabricCanvas?.getActiveObject()
+    if (!fabricCanvas || !activeObject) return
     const raw = resolveToken(tokensData, tokenId, theme)
-    if (raw !== undefined) {
-      applyResolvedValue(activeObject, key, coerceForProp(raw, key), theme)
-    }
-    activeObject.setCoords()
+    const targets =
+      activeObject.type === 'activeSelection'
+        ? (activeObject as fabric.ActiveSelection).getObjects()
+        : [activeObject]
+
+    targets
+      .filter((obj) => canBind(obj, key))
+      .forEach((obj) => {
+        // 参照を記録し、即時解決して反映する。矢印は軸と矢じりを同色に保つ
+        const data = obj.data ?? { id: crypto.randomUUID() }
+        const isArrow = data.type === 'arrow' && (key === 'fill' || key === 'stroke')
+        const refs = isArrow ? { fill: tokenId, stroke: tokenId } : { [key]: tokenId }
+        obj.set({ data: { ...data, tokenRefs: { ...data.tokenRefs, ...refs } } })
+        if (raw !== undefined) {
+          Object.keys(refs).forEach((prop) =>
+            applyResolvedValue(obj, prop as BindableProp, coerceForProp(raw, prop), theme)
+          )
+        }
+        obj.setCoords()
+      })
     fabricCanvas.requestRenderAll()
     // バインドは実編集 → 通常の自動保存/履歴に乗せる
     fabricCanvas.fire('object:modified', { target: activeObject })
@@ -227,15 +285,19 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
   },
   unbindObjectProperty: (key) => {
     const { fabricCanvas, selectedObjectProps } = get()
-    if (!fabricCanvas) return
-    const activeObject = fabricCanvas.getActiveObject()
-    if (!activeObject || activeObject.type === 'activeSelection') return
+    const activeObject = fabricCanvas?.getActiveObject()
+    if (!fabricCanvas || !activeObject) return
+    const targets =
+      activeObject.type === 'activeSelection'
+        ? (activeObject as fabric.ActiveSelection).getObjects()
+        : [activeObject]
 
     // 現在値は維持したまま参照だけ外す
-    if (activeObject.data?.tokenRefs?.[key]) {
-      const { [key]: _removed, ...restRefs } = activeObject.data.tokenRefs
-      activeObject.data.tokenRefs = restRefs
-    }
+    targets.forEach((obj) => {
+      if (!obj.data?.tokenRefs?.[key]) return
+      const { [key]: _removed, ...restRefs } = obj.data.tokenRefs
+      obj.data.tokenRefs = restRefs
+    })
     fabricCanvas.fire('object:modified', { target: activeObject })
 
     if (selectedObjectProps?.tokenRefs?.[key]) {
@@ -282,18 +344,13 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
     })
 
     activeObject.setCoords()
+    if (activeObject.group?.type === 'group') refitGroupInPlace(activeObject.group)
     fabricCanvas.requestRenderAll()
     fabricCanvas.fire('object:modified', { target: activeObject })
 
-    // ストアのプロパティも更新
-    if (selectedObjectProps) {
-      set({
-        selectedObjectProps: {
-          ...selectedObjectProps,
-          left: currentLeft + deltaX,
-          top: currentTop + deltaY,
-        },
-      })
+    // ストアのプロパティも更新（複数選択は位置を表示しない）
+    if (selectedObjectProps?.left !== undefined) {
+      set({ selectedObjectProps: { ...selectedObjectProps, ...getDisplayPosition(activeObject) } })
     }
   },
   setDuplicateMode: (on) => set({ duplicateMode: on }),
@@ -336,47 +393,6 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
     if (changed) fabricCanvas.requestRenderAll()
   },
   duplicateSelected: () => {
-    const { fabricCanvas } = get()
-    if (!fabricCanvas) return
-    const activeObject = fabricCanvas.getActiveObject()
-    if (!activeObject) return
-    // activeSelection はクローンが壊れるため未対応（個別選択の後に実行してもらう）
-    if (activeObject.type === 'activeSelection') return
-    // 元オブジェクトの z-index を控えて、複製を直上に挿入する
-    const originalIndex = fabricCanvas.getObjects().indexOf(activeObject)
-    activeObject.clone((cloned: fabric.Object) => {
-      const objectId = crypto.randomUUID()
-      const layerId = crypto.randomUUID()
-      cloned.set({
-        left: (cloned.left || 0) + 10,
-        top: (cloned.top || 0) + 10,
-        data: { ...cloned.data, id: objectId },
-        selectable: true,
-        evented: true,
-      })
-      fabricCanvas.add(cloned)
-      if (originalIndex >= 0) {
-        fabricCanvas.moveTo(cloned, originalIndex + 1)
-      }
-      fabricCanvas.setActiveObject(cloned)
-      fabricCanvas.renderAll()
-
-      const { layers: currentLayers } = get()
-      const originalObjectId = activeObject.data?.id
-      const originalLayer = currentLayers.find((l) => l.objectId === originalObjectId)
-      if (originalLayer) {
-        get().addLayer({
-          id: layerId,
-          name: `${originalLayer.name} copy`,
-          visible: true,
-          locked: false,
-          objectId,
-          type: originalLayer.type,
-          parentId: originalLayer.parentId,
-        })
-      }
-      set({ selectedObjectId: objectId })
-      // saveHistory は canvas の object:added リスナー経由で自動記録されるため明示呼び出し不要
-    })
+    void get().duplicateSelection()
   },
 })

@@ -46,6 +46,12 @@ export function applyResolvedValue(
   value: string | number,
   theme: 'light' | 'dark'
 ): void {
+  if (prop === 'cornerRadius') {
+    if (obj.type !== 'rect') return
+    ;(obj as fabric.Rect).set({ rx: Number(value), ry: Number(value) })
+    obj.dirty = true
+    return
+  }
   if (prop === 'fontSize' && !TEXT_TYPES.has(obj.type ?? '')) return
 
   if (obj.type === 'group' && (prop === 'fill' || prop === 'stroke' || prop === 'strokeWidth')) {
@@ -78,17 +84,29 @@ export function resolveTokensOnCanvas(
   theme: 'light' | 'dark'
 ): boolean {
   let changed = false
-  for (const obj of canvas.getObjects()) {
+  const resolveObject = (obj: fabric.Object): boolean => {
+    let updated = false
+    // グループ/インスタンスの中身も対象にする（コンポーネント化してもトークン連動を保つ）
+    if (obj.type === 'group') {
+      for (const child of (obj as fabric.Group).getObjects()) {
+        if (resolveObject(child)) updated = true
+      }
+    }
     const refs = obj.data?.tokenRefs
-    if (!refs) continue
     for (const prop of BINDABLE_PROPS) {
-      const tokenId = refs[prop]
+      const tokenId = refs?.[prop]
       if (!tokenId) continue
       const raw = resolveToken(data, tokenId, mode)
       if (raw === undefined) continue // orphan: 既存値を維持
       applyResolvedValue(obj, prop, coerceForProp(raw, prop), theme)
-      changed = true
+      updated = true
     }
+    // グループは描画キャッシュを持つため、中身が変わったら作り直させる
+    if (updated) obj.dirty = true
+    return updated
+  }
+  for (const obj of canvas.getObjects()) {
+    if (resolveObject(obj)) changed = true
   }
   if (changed) canvas.requestRenderAll()
   return changed

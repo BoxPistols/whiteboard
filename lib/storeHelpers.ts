@@ -129,10 +129,53 @@ export const syncFabricZOrder = (fabricCanvas: fabric.Canvas, orderedLayers: Lay
   const objectsInOrder = orderedLayers
     .map((l) => byId.get(l.objectId))
     .filter((o): o is fabric.Object => !!o)
+    // 付箋の本文はレイヤーを持たないため、背景のすぐ前面に差し込む
+    .flatMap((o) => {
+      const partner = o.data?.stickyId ? findStickyPartnerOnCanvas(fabricCanvas, o) : null
+      return partner ? [partner, o] : [o]
+    })
   // 先頭(パネル最上)=最前面 → 末尾の canvas index を割り当てる
   objectsInOrder.forEach((obj, i) => {
     fabricCanvas.moveTo(obj, objectsInOrder.length - 1 - i)
   })
+}
+
+// レイヤーの並びを実際の重なり順（前面が先頭）へ揃える。
+// canvas 側だけが変わる操作（最前面へ、旧データの読み込み等）の後に呼び、両者のズレをなくす。
+export const sortLayersByCanvas = (fabricCanvas: fabric.Canvas, layers: Layer[]): Layer[] => {
+  const ranks = new Map<string, number>()
+  let index = 0
+  const visit = (obj: fabric.Object) => {
+    if (obj.type === 'group') (obj as fabric.Group).getObjects().forEach(visit)
+    if (obj.data?.id) ranks.set(obj.data.id, index)
+    index += 1
+  }
+  fabricCanvas.getObjects().forEach(visit)
+
+  const byParent = new Map<string | null, Layer[]>()
+  const ids = new Set(layers.map((l) => l.id))
+  layers.forEach((l) => {
+    const key = l.parentId && ids.has(l.parentId) ? l.parentId : null
+    byParent.set(key, [...(byParent.get(key) ?? []), l])
+  })
+  // フォルダは中身のうち最前面のものを位置とみなす。空のフォルダは先頭に置く
+  const rankOf = (layer: Layer): number => {
+    const own = ranks.get(layer.objectId)
+    if (own !== undefined) return own
+    const children = byParent.get(layer.id) ?? []
+    return children.length > 0 ? Math.max(...children.map(rankOf)) : Infinity
+  }
+  const result: Layer[] = []
+  const emit = (parentId: string | null) => {
+    const siblings = (byParent.get(parentId) ?? []).map((layer) => ({ layer, rank: rankOf(layer) }))
+    siblings.sort((a, b) => (a.rank === b.rank ? 0 : b.rank - a.rank))
+    siblings.forEach(({ layer }) => {
+      result.push(layer)
+      emit(layer.id)
+    })
+  }
+  emit(null)
+  return result
 }
 
 // fabricCanvasからobjectIdでオブジェクトを検索（直下→グループ内）
@@ -219,4 +262,18 @@ export const getCanvasData = (
     console.error('Failed to serialize canvas:', error)
     return currentCanvasData
   }
+}
+
+// レイヤーに対応する要素を取り除く。グループの中にある場合はグループ側の寸法も合わせ直す
+export function removeFabricObject(canvas: fabric.Canvas, objectId: string): void {
+  const obj = findFabricObject(canvas, objectId)
+  if (!obj) return
+  if (obj.group?.type === 'group') {
+    const { group } = obj
+    ;(group as fabric.Group).removeWithUpdate(obj)
+    group.dirty = true
+    group.setCoords()
+    return
+  }
+  canvas.remove(obj)
 }

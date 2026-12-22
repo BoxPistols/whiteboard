@@ -17,7 +17,9 @@ import {
   StickyIcon,
   SunIcon,
   MoonIcon,
+  ScaleIcon,
 } from '@/components/icons'
+import { SCALE_HINT, SCALE_LABEL } from '@/lib/editor/labels'
 
 const tools: {
   id: Tool
@@ -58,14 +60,14 @@ export default function Toolbar() {
     theme,
     toggleTheme,
     loadSavedTheme,
-    resetAll,
     canvasBackground,
     setCanvasBackground,
     loadSavedCanvasBackground,
     resetView,
     zoomToFit,
     setShowShortcutsModal,
-    setShowTokenManager,
+    scaleMode,
+    setScaleMode,
     gridEnabled,
     toggleGrid,
     loadSavedGridSettings,
@@ -116,19 +118,15 @@ export default function Toolbar() {
     }
   }, [mobileMenuOpen])
 
-  const handleReset = () => {
-    if (window.confirm('全てのデータをリセットしますか？この操作は取り消せません。')) {
-      resetAll()
-    }
-  }
-
   const handleToolSelect = (tool: Tool) => {
     setSelectedTool(tool)
     setMobileMenuOpen(false)
   }
 
   // 現在選択されているツールのアイコンを取得
-  const SelectedToolIcon = tools.find((t) => t.id === selectedTool)?.icon || SelectIcon
+  const SelectedToolIcon = scaleMode
+    ? ScaleIcon
+    : tools.find((t) => t.id === selectedTool)?.icon || SelectIcon
 
   return (
     <div className="bg-gray-900 md:bg-white md:dark:bg-gray-900 border-b border-gray-700 md:border-gray-200 md:dark:border-gray-700 px-2 md:px-3 py-1.5">
@@ -147,7 +145,7 @@ export default function Toolbar() {
 
             {/* モバイルドロップダウンメニュー */}
             {mobileMenuOpen && (
-              <div className="absolute top-full left-0 mt-1 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-2 z-50">
+              <div className="absolute top-full left-0 mt-1 w-56 max-h-[80dvh] overflow-y-auto bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-2 z-50">
                 {/* ツール選択 */}
                 <div className="px-3 py-1 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
                   ツール
@@ -159,7 +157,7 @@ export default function Toolbar() {
                       key={tool.id}
                       onClick={() => handleToolSelect(tool.id)}
                       className={`w-full px-3 py-2 flex items-center gap-3 text-left transition-colors touch-manipulation ${
-                        selectedTool === tool.id
+                        selectedTool === tool.id && !scaleMode
                           ? 'bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400'
                           : 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300'
                       }`}
@@ -169,6 +167,21 @@ export default function Toolbar() {
                     </button>
                   )
                 })}
+                <button
+                  onClick={() => {
+                    setScaleMode(!scaleMode)
+                    setMobileMenuOpen(false)
+                  }}
+                  aria-pressed={scaleMode}
+                  className={`w-full px-3 py-2 flex items-center gap-3 text-left transition-colors touch-manipulation ${
+                    scaleMode
+                      ? 'bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400'
+                      : 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300'
+                  }`}
+                >
+                  <ScaleIcon />
+                  <span className="text-sm">{SCALE_LABEL}</span>
+                </button>
 
                 {/* 区切り線 */}
                 <div className="my-2 border-t border-gray-200 dark:border-gray-700" />
@@ -227,25 +240,6 @@ export default function Toolbar() {
                 <div className="px-3 py-2">
                   <ExportImportControls />
                 </div>
-                <button
-                  onClick={() => {
-                    handleReset()
-                    setMobileMenuOpen(false)
-                  }}
-                  className="w-full px-3 py-2 flex items-center gap-3 text-left hover:bg-red-50 dark:hover:bg-red-900/20 text-red-600 dark:text-red-400 transition-colors touch-manipulation"
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M3 6h18M8 6V4h8v2M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                  </svg>
-                  <span className="text-sm">全てリセット</span>
-                </button>
               </div>
             )}
           </div>
@@ -256,7 +250,7 @@ export default function Toolbar() {
               <SelectedToolIcon />
             </div>
             <span className="text-xs text-gray-400">
-              {tools.find((t) => t.id === selectedTool)?.label}
+              {scaleMode ? SCALE_LABEL : tools.find((t) => t.id === selectedTool)?.label}
             </span>
           </div>
 
@@ -297,7 +291,7 @@ export default function Toolbar() {
                   key={tool.id}
                   onClick={() => setSelectedTool(tool.id)}
                   className={`p-2 md:p-1.5 rounded transition-colors touch-manipulation ${
-                    selectedTool === tool.id
+                    selectedTool === tool.id && !scaleMode
                       ? 'bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400'
                       : 'hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
                   }`}
@@ -308,6 +302,19 @@ export default function Toolbar() {
                 </button>
               )
             })}
+            <button
+              onClick={() => setScaleMode(!scaleMode)}
+              className={`p-1.5 rounded transition-colors touch-manipulation ${
+                scaleMode
+                  ? 'bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400'
+                  : 'hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
+              }`}
+              title={SCALE_HINT}
+              aria-label={SCALE_LABEL}
+              aria-pressed={scaleMode}
+            >
+              <ScaleIcon />
+            </button>
           </div>
 
           {/* デスクトップ: Undo/Redo */}
@@ -417,14 +424,6 @@ export default function Toolbar() {
           <div className="hidden md:block">
             <ExportImportControls />
           </div>
-          <button
-            onClick={handleReset}
-            className="hidden md:block px-2 md:px-3 py-1 text-xs md:text-sm bg-red-500 hover:bg-red-600 text-white rounded transition-colors touch-manipulation"
-            title="全てのデータをリセット"
-            aria-label="全てのデータをリセット"
-          >
-            ALL Reset
-          </button>
           {/* グリッド表示切り替えボタン */}
           <button
             onClick={toggleGrid}
@@ -448,25 +447,6 @@ export default function Toolbar() {
               <rect x="14" y="3" width="7" height="7" />
               <rect x="3" y="14" width="7" height="7" />
               <rect x="14" y="14" width="7" height="7" />
-            </svg>
-          </button>
-          {/* デザイントークン管理ボタン */}
-          <button
-            onClick={() => setShowTokenManager(true)}
-            className="hidden md:flex p-2 md:p-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors touch-manipulation"
-            title="デザイントークン"
-            aria-label="デザイントークンを管理"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <rect x="3" y="3" width="18" height="18" rx="4" />
-              <path d="M12 3v18" />
             </svg>
           </button>
           {/* ショートカット/設定ボタン */}

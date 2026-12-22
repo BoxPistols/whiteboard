@@ -1,11 +1,15 @@
 import type { StateCreator } from 'zustand'
 import type { CanvasStore } from '../store'
 
+export type LeftTab = 'layers' | 'assets' | 'tokens'
+
 // 左右パネルの表示/幅のスライス。store.ts(モノリス)からの段階的分割。
 export interface PanelSlice {
   showLeftPanel: boolean
   showRightPanel: boolean
   leftPanelWidth: number
+  leftTab: LeftTab
+  setLeftTab: (tab: LeftTab) => void
   rightPanelWidth: number
   toggleLeftPanel: () => void
   toggleRightPanel: () => void
@@ -22,7 +26,9 @@ const RIGHT_PANEL_MAX = 500
 export const createPanelSlice: StateCreator<CanvasStore, [], [], PanelSlice> = (set) => ({
   showLeftPanel: true,
   showRightPanel: true,
-  leftPanelWidth: 224, // 56 * 4 = w-56
+  leftPanelWidth: 240,
+  leftTab: 'layers',
+  setLeftTab: (tab) => set({ leftTab: tab }),
   rightPanelWidth: 288, // 72 * 4 = w-72
   toggleLeftPanel: () => set((state) => ({ showLeftPanel: !state.showLeftPanel })),
   toggleRightPanel: () => set((state) => ({ showRightPanel: !state.showRightPanel })),

@@ -6,6 +6,11 @@ import {
   TOKENS_DATA_VERSION,
   createEmptyTokensData,
   TOKEN_TYPE_DEFAULT_VALUE,
+  STARTER_TOKENS,
+  TOKEN_NAME_PREFIX,
+  PROP_ALLOWED_TYPES,
+  MODE_DARK,
+  type BindableProp,
 } from '../tokens/tokenConstants'
 
 // デザイントークンのレジストリ（ボード全体・localStorage 永続化）のスライス。
@@ -27,7 +32,13 @@ export interface TokensSlice {
     collectionId: string
     type: TokenType
     values?: Record<ModeId, TokenValue>
-  }) => void
+  }) => string
+  // 基本セットを追加する（同名のトークンは上書きしない）
+  addStarterTokens: () => void
+  // 選択中の要素が持つ値をトークンとして登録し、そのまま紐付ける
+  createTokenFromSelection: (prop: BindableProp) => void
+  // ファイルから読み込んだトークンを統合する（同じIDは読み込んだ値を使う）
+  mergeTokens: (data: unknown) => void
   updateToken: (id: string, updates: Partial<Omit<DesignToken, 'id'>>) => void
   removeToken: (id: string) => void
   setTokensData: (data: TokensData) => void
@@ -147,6 +158,57 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
         values: seeded,
       }
       commit({ ...tokensData, tokens: [...tokensData.tokens, token] })
+      return token.id
+    },
+    addStarterTokens: () => {
+      const { tokensData } = get()
+      const names = new Set(tokensData.tokens.map((t) => t.name))
+      const collections = tokensData.collections.length
+        ? tokensData.collections
+        : createEmptyTokensData().collections
+      const added = STARTER_TOKENS.filter((t) => !names.has(t.name)).map(
+        ({ name, type, light, dark }): DesignToken => ({
+          id: crypto.randomUUID(),
+          name,
+          collectionId: collections[0].id,
+          type,
+          values: Object.fromEntries(
+            tokensData.modes.map((m) => [m.id, m.id === MODE_DARK ? (dark ?? light) : light])
+          ),
+        })
+      )
+      commit({ ...tokensData, collections, tokens: [...tokensData.tokens, ...added] })
+    },
+    createTokenFromSelection: (prop) => {
+      const { tokensData, selectedObjectProps } = get()
+      const value = selectedObjectProps?.[prop]
+      if (value === undefined) return
+      if (tokensData.collections.length === 0) {
+        commit({ ...tokensData, collections: createEmptyTokensData().collections })
+      }
+      const names = new Set(tokensData.tokens.map((t) => t.name))
+      let n = 1
+      while (names.has(`${TOKEN_NAME_PREFIX[prop]}/custom-${n}`)) n += 1
+      const id = get().addToken({
+        name: `${TOKEN_NAME_PREFIX[prop]}/custom-${n}`,
+        collectionId: get().tokensData.collections[0].id,
+        type: PROP_ALLOWED_TYPES[prop][0],
+        values: Object.fromEntries(tokensData.modes.map((m) => [m.id, value])),
+      })
+      get().bindObjectProperty(prop, id)
+    },
+    mergeTokens: (data) => {
+      if (!isValidTokensData(data)) return
+      const { tokensData } = get()
+      const merge = <T extends { id: string }>(current: T[], incoming: T[]): T[] => [
+        ...new Map([...current, ...incoming].map((item) => [item.id, item])).values(),
+      ]
+      commit({
+        ...tokensData,
+        modes: merge(tokensData.modes, data.modes),
+        collections: merge(tokensData.collections, data.collections),
+        tokens: merge(tokensData.tokens, data.tokens),
+      })
     },
     updateToken: (id, updates) => {
       const { tokensData } = get()

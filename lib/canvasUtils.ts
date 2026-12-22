@@ -12,6 +12,8 @@ export const toolToNodeType = (tool: string): NodeType => {
       return 'ELLIPSE'
     case 'line':
       return 'LINE'
+    case 'arrow':
+      return 'ARROW'
     case 'text':
       return 'TEXT'
     case 'sticky':
@@ -21,14 +23,17 @@ export const toolToNodeType = (tool: string): NodeType => {
   }
 }
 
+const ARROW_HEAD_LENGTH = 15
+const ARROW_HEAD_WIDTH = 12
+
 /**
  * 矢印のSVGパス文字列を生成する（ローカル座標系、水平方向）
  */
-export const createArrowPathData = (length: number, headLength = 15, headWidth = 12): string => {
+export const createArrowPathData = (length: number, headScale = 1): string => {
   const halfLen = length / 2
   // 矢印が短い場合、ヘッドサイズを調整
-  const hl = Math.min(headLength, length * 0.4)
-  const hw = Math.min(headWidth, length * 0.3) / 2
+  const hl = Math.min(ARROW_HEAD_LENGTH * headScale, length * 0.4)
+  const hw = Math.min(ARROW_HEAD_WIDTH * headScale, length * 0.3) / 2
 
   // 線の軸: 左端から矢じり手前まで（開いたサブパス → strokeのみ）
   // 矢じり: 三角形（閉じたサブパス → fill + stroke）

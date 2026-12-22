@@ -14,7 +14,7 @@ export const MODE_DARK = 'dark'
 export const DEFAULT_COLLECTION_ID = 'default'
 
 // トークンが取りうるプロパティ（オブジェクト側の参照キー）
-export const BINDABLE_PROPS = ['fill', 'stroke', 'strokeWidth', 'fontSize'] as const
+export const BINDABLE_PROPS = ['fill', 'stroke', 'strokeWidth', 'fontSize', 'cornerRadius'] as const
 export type BindableProp = (typeof BINDABLE_PROPS)[number]
 
 // プロパティ別に許可するトークン型（fill/stroke=color、strokeWidth/fontSize=dimension/number）
@@ -23,6 +23,7 @@ export const PROP_ALLOWED_TYPES: Record<BindableProp, TokenType[]> = {
   stroke: ['color'],
   strokeWidth: ['dimension', 'number'],
   fontSize: ['dimension', 'number'],
+  cornerRadius: ['dimension', 'number'],
 }
 
 // i18n 対象ラベル（ハードコード禁止のため定数化）
@@ -54,7 +55,55 @@ export const TOKEN_LABELS = {
   newCollectionName: '新しいコレクション',
   newModeName: '新しいモード',
   newTokenName: 'new-token',
+  saveCurrent: '現在の値をトークンに登録',
+  addStarter: '基本セットを追加',
+  empty: '色・角丸・線幅・文字サイズに名前を付けて、ボード全体で使い回せます。',
+  applyHint: '要素を選ぶと、クリックで適用できます',
+  manage: '一覧を編集',
+  colors: '色',
+  sizes: 'サイズ',
+  applyTo: '適用先',
+  editValue: 'の値を変更',
 } as const
+
+export const BINDABLE_PROP_LABELS: Record<BindableProp, string> = {
+  fill: '塗り',
+  stroke: '線',
+  strokeWidth: '線幅',
+  fontSize: '文字',
+  cornerRadius: '角丸',
+}
+
+// 名前の先頭で用途を表す（例: radius/md → 角丸）。一致すれば適用先を自動で決められる
+export const TOKEN_NAME_PREFIX: Record<BindableProp, string> = {
+  fill: 'color',
+  stroke: 'color',
+  strokeWidth: 'border',
+  fontSize: 'font',
+  cornerRadius: 'radius',
+}
+
+type StarterToken = { name: string; type: TokenType; light: string | number; dark?: string }
+
+// すぐ使い始めるための最小セット
+export const STARTER_TOKENS: StarterToken[] = [
+  { name: 'color/primary', type: 'color', light: '#2563eb', dark: '#60a5fa' },
+  { name: 'color/surface', type: 'color', light: '#f3f4f6', dark: '#1f2937' },
+  { name: 'color/border', type: 'color', light: '#9ca3af', dark: '#6b7280' },
+  { name: 'color/text', type: 'color', light: '#111827', dark: '#f9fafb' },
+  { name: 'color/success', type: 'color', light: '#15803d', dark: '#4ade80' },
+  { name: 'color/warning', type: 'color', light: '#b45309', dark: '#fbbf24' },
+  { name: 'color/danger', type: 'color', light: '#b91c1c', dark: '#f87171' },
+  { name: 'radius/sm', type: 'dimension', light: 4 },
+  { name: 'radius/md', type: 'dimension', light: 8 },
+  { name: 'radius/lg', type: 'dimension', light: 16 },
+  { name: 'border/thin', type: 'dimension', light: 1 },
+  { name: 'border/regular', type: 'dimension', light: 2 },
+  { name: 'border/bold', type: 'dimension', light: 4 },
+  { name: 'font/body', type: 'dimension', light: 16 },
+  { name: 'font/title', type: 'dimension', light: 24 },
+  { name: 'font/heading', type: 'dimension', light: 40 },
+]
 
 // 既定の各型のデフォルト値（新規トークン作成時の初期値）
 export const TOKEN_TYPE_DEFAULT_VALUE: Record<TokenType, string | number> = {

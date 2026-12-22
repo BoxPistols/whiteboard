@@ -20,6 +20,7 @@ export type NodeType =
   | 'FRAME'
   | 'ARROW'
   | 'STICKY'
+  | 'INSTANCE'
 
 // レイヤー管理用の型定義
 export interface Layer {

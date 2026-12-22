@@ -66,6 +66,24 @@ export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
     label: 'ペンシルツール',
     description: '自由に描画',
   },
+  {
+    id: 'tool-sticky',
+    action: 'setTool:sticky',
+    defaultKey: 's',
+    modifiers: {},
+    category: 'tools',
+    label: '付箋ツール',
+    description: '付箋を追加',
+  },
+  {
+    id: 'tool-scale',
+    action: 'toggleScaleMode',
+    defaultKey: 'k',
+    modifiers: {},
+    category: 'tools',
+    label: '拡大縮小',
+    description: '線幅・文字・矢じりも含めて比例で拡大縮小',
+  },
 
   // 編集系
   {
@@ -241,6 +259,15 @@ export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
     category: 'group',
     label: 'グループ解除',
     description: 'グループを解除',
+  },
+  {
+    id: 'component-create',
+    action: 'createComponent',
+    defaultKey: 'k',
+    modifiers: { meta: true, alt: true },
+    category: 'group',
+    label: 'コンポーネントにする',
+    description: '選択した要素を再利用できる部品として登録',
   },
 
   // 配置系

@@ -36,6 +36,7 @@ export default function TokenBindingButton({
   const tokensData = useCanvasStore((s) => s.tokensData)
   const bindObjectProperty = useCanvasStore((s) => s.bindObjectProperty)
   const unbindObjectProperty = useCanvasStore((s) => s.unbindObjectProperty)
+  const createTokenFromSelection = useCanvasStore((s) => s.createTokenFromSelection)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -68,13 +69,13 @@ export default function TokenBindingButton({
         <LinkIcon active={!!boundToken} />
       </button>
       {boundToken && (
-        <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400 truncate max-w-[90px]">
+        <span className="text-xs font-mono text-blue-600 dark:text-blue-400 truncate max-w-[90px]">
           {boundToken.name}
         </span>
       )}
       {isOrphan && (
         <span
-          className="text-[10px] text-red-500 truncate max-w-[110px]"
+          className="text-xs text-red-500 truncate max-w-[110px]"
           title={TOKEN_LABELS.missingToken}
         >
           {TOKEN_LABELS.missingToken}
@@ -95,28 +96,36 @@ export default function TokenBindingButton({
               {TOKEN_LABELS.unbind}
             </button>
           )}
-          {candidates.length === 0 ? (
-            <div className="px-2 py-1.5 text-xs text-gray-400">{TOKEN_LABELS.tokens}: 0</div>
-          ) : (
-            candidates.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  bindObjectProperty(prop, t.id)
-                  setOpen(false)
-                }}
-                className={`w-full text-left px-2 py-1 text-xs hover:bg-gray-100 dark:hover:bg-gray-700 ${
-                  t.id === boundTokenId
-                    ? 'text-blue-600 dark:text-blue-400 font-medium'
-                    : 'text-gray-700 dark:text-gray-300'
-                }`}
-              >
-                <span className="font-mono">{t.name}</span>
-                <span className="ml-1 text-gray-400">{collectionName(t.collectionId)}</span>
-              </button>
-            ))
+          {!boundToken && (
+            <button
+              type="button"
+              onClick={() => {
+                createTokenFromSelection(prop)
+                setOpen(false)
+              }}
+              className="mb-1 w-full border-b border-gray-200 px-2 py-1.5 text-left text-xs text-gray-900 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-100 dark:hover:bg-gray-700"
+            >
+              {TOKEN_LABELS.saveCurrent}
+            </button>
           )}
+          {candidates.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                bindObjectProperty(prop, t.id)
+                setOpen(false)
+              }}
+              className={`w-full text-left px-2 py-1 text-xs hover:bg-gray-100 dark:hover:bg-gray-700 ${
+                t.id === boundTokenId
+                  ? 'text-blue-600 dark:text-blue-400 font-medium'
+                  : 'text-gray-700 dark:text-gray-300'
+              }`}
+            >
+              <span className="font-mono">{t.name}</span>
+              <span className="ml-1 text-gray-400">{collectionName(t.collectionId)}</span>
+            </button>
+          ))}
         </div>
       )}
     </div>

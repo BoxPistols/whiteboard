@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fabric } from 'fabric'
+import { useCanvasStore } from '../store'
+import { createLayersFor } from '../editor/layerFactory'
+import { selectObjects } from '../editor/objectGraph'
+import { createEmptyTokensData } from '../tokens/tokenConstants'
+
+vi.mock('../storage', () => ({
+  savePagesToDB: vi.fn().mockResolvedValue(undefined),
+  loadPagesFromDB: vi.fn().mockResolvedValue(null),
+  migrateToIndexedDB: vi.fn().mockResolvedValue(null),
+  onSaveStatusChange: vi.fn(),
+  saveLibraryRecord: vi.fn().mockResolvedValue(undefined),
+  loadLibraryRecord: vi.fn().mockResolvedValue(null),
+}))
+
+const store = () => useCanvasStore.getState()
+const childrenOf = (o: fabric.Object) => (o as fabric.Group).getObjects()
+
+// jsdom には 2D 描画が無いため、描画だけを無効にする（検証するのは要素とレイヤーの状態）
+const createCanvas = () => {
+  const c = new fabric.Canvas(null, { width: 800, height: 600 })
+  c.renderAll = () => c
+  c.requestRenderAll = () => c
+  return c
+}
+
+let canvas: fabric.Canvas
+
+const addShape = (id: string, left: number, fill = '#111111') => {
+  const rect = new fabric.Rect({ left, top: 0, width: 100, height: 50, strokeWidth: 0, fill })
+  rect.data = { id }
+  canvas.add(rect)
+  useCanvasStore.setState((s) => ({ layers: [...createLayersFor(rect), ...s.layers] }))
+  return rect
+}
+
+const registerButton = async () => {
+  selectObjects(canvas, [addShape('bg', 0), addShape('badge', 120)])
+  await store().createComponentFromSelection()
+}
+
+describe('コンポーネント', () => {
+  beforeEach(() => {
+    // サムネイル生成は描画環境に依存するため固定値にする
+    vi.spyOn(fabric.Object.prototype, 'toDataURL').mockReturnValue('data:,')
+    canvas = createCanvas()
+    localStorage.clear()
+    useCanvasStore.setState({
+      fabricCanvas: canvas,
+      layers: [],
+      components: [],
+      componentEdit: null,
+      tokensData: createEmptyTokensData(),
+    })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    useCanvasStore.setState({ fabricCanvas: null })
+  })
+
+  it('選択した要素を登録すると、その場でインスタンスに置き換わる', async () => {
+    await registerButton()
+    expect(store().components).toHaveLength(1)
+    const [instance] = canvas.getObjects()
+    expect(canvas.getObjects()).toHaveLength(1)
+    expect(instance.data?.componentId).toBe(store().components[0].id)
+    expect([instance.left, instance.width]).toEqual([0, 220])
+    expect(store().layers.map((l) => l.type)).toEqual(['INSTANCE'])
+  })
+
+  it('元を編集すると全インスタンスに反映され、個別の上書きは残る', async () => {
+    await registerButton()
+    const { id } = store().components[0]
+    await store().insertInstance(id)
+    const inserted = canvas.getActiveObject()!
+    const badgeNode = childrenOf(inserted)[1].data!.nodeId!
+    store().setInstanceOverride(badgeNode, { fill: '#ff0000' })
+
+    selectObjects(canvas, [canvas.getObjects()[0]])
+    await store().startComponentEdit()
+    expect(store().componentEdit?.componentId).toBe(id)
+    canvas
+      .getObjects()
+      .filter((o) => o.data?.type !== 'instance')
+      .forEach((o) => o.set('fill', '#00ff00'))
+    await store().finishComponentEdit()
+
+    expect(store().componentEdit).toBeNull()
+    const fills = canvas.getObjects().map((o) => childrenOf(o).map((c) => c.fill))
+    expect(fills).toContainEqual(['#00ff00', '#00ff00'])
+    expect(fills).toContainEqual(['#00ff00', '#ff0000'])
+  })
+
+  it('編集をやめると、元の内容に戻る', async () => {
+    await registerButton()
+    await store().startComponentEdit()
+    canvas.getObjects()[0].set('fill', '#00ff00')
+    await store().cancelComponentEdit()
+    expect(canvas.getObjects()).toHaveLength(1)
+    expect(childrenOf(canvas.getObjects()[0])[0].fill).toBe('#111111')
+    expect(store().components[0].version).toBe(1)
+  })
+
+  it('切り離したインスタンスは、通常のグループとして中身ごとレイヤーに並ぶ', async () => {
+    await registerButton()
+    store().detachInstance()
+    expect(canvas.getObjects()[0].data?.componentId).toBeUndefined()
+    expect(store().layers.map((l) => l.type)).toEqual(['GROUP', 'RECTANGLE', 'RECTANGLE'])
+  })
+
+  it('トークンの値を変えると、インスタンスの中身にも反映される', async () => {
+    store().addStarterTokens()
+    const token = store().tokensData.tokens.find((t) => t.name === 'color/primary')!
+    addShape('bg', 0).data!.tokenRefs = { fill: token.id }
+    selectObjects(canvas, [canvas.getObjects()[0]])
+    await store().createComponentFromSelection()
+    store().updateToken(token.id, { values: { light: '#123456', dark: '#123456' } })
+    await store().syncCanvasInstances()
+    expect(childrenOf(canvas.getObjects()[0])[0].fill).toBe('#123456')
+  })
+})
+
+describe('グループと複製', () => {
+  beforeEach(() => {
+    canvas = createCanvas()
+    useCanvasStore.setState({ fabricCanvas: canvas, layers: [], componentEdit: null })
+  })
+  afterEach(() => useCanvasStore.setState({ fabricCanvas: null }))
+
+  it('グループ化して解除しても、位置が変わらない', () => {
+    selectObjects(canvas, [addShape('a', 100), addShape('b', 300)])
+    store().groupSelection()
+    expect(canvas.getObjects()).toHaveLength(1)
+    store().ungroupSelection()
+    canvas.discardActiveObject()
+    const lefts = canvas.getObjects().map((o) => Math.round(o.left ?? 0))
+    expect(lefts).toEqual([100, 300])
+  })
+
+  it('複数選択の複製は、要素ごとに別IDのまま並ぶ', async () => {
+    selectObjects(canvas, [addShape('a', 100), addShape('b', 300)])
+    await store().duplicateSelection()
+    canvas.discardActiveObject()
+    expect(canvas.getObjects().map((o) => o.type)).toEqual(['rect', 'rect', 'rect', 'rect'])
+    expect(new Set(canvas.getObjects().map((o) => o.data?.id)).size).toBe(4)
+    expect(store().layers).toHaveLength(4)
+  })
+})

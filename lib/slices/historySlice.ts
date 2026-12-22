@@ -57,6 +57,8 @@ const applyHistorySnapshot = (
       selectedLayerIds: [],
       selectedObjectProps: null,
     })
+    // 履歴に残る古い版のインスタンスを、登録済みの最新版に合わせる
+    void get().syncCanvasInstances()
   })
 }
 

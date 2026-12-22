@@ -150,6 +150,63 @@ async function loadFromIndexedDB(): Promise<PageData[] | null> {
 
 // --- 公開API ---
 
+// ページ以外の小さなライブラリデータ（コンポーネント等）。
+// DB_VERSION を上げると onupgradeneeded が既存ストアを作り直すため、同じストアへ別キーで保存する。
+const libraryStorageKey = (key: string) => `twb-library-${key}`
+
+export async function saveLibraryRecord<T>(key: string, value: T): Promise<void> {
+  if (await checkIndexedDB()) {
+    try {
+      const db = await openDB()
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      tx.objectStore(STORE_NAME).put(value, libraryStorageKey(key))
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error)
+        tx.onabort = () => reject(tx.error)
+      })
+      return
+    } catch (error) {
+      dbPromise = null
+      console.warn('IndexedDB library save failed, falling back to localStorage:', error)
+    }
+  }
+  try {
+    localStorage.setItem(libraryStorageKey(key), JSON.stringify(value))
+  } catch (error) {
+    notifyStatus(
+      'error',
+      'コンポーネントを保存できませんでした。ストレージ容量を確認してください。'
+    )
+    throw error
+  }
+}
+
+export async function loadLibraryRecord(key: string): Promise<unknown> {
+  if (await checkIndexedDB()) {
+    try {
+      const db = await openDB()
+      const request = db
+        .transaction(STORE_NAME, 'readonly')
+        .objectStore(STORE_NAME)
+        .get(libraryStorageKey(key))
+      const value = await new Promise<unknown>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+      if (value !== undefined) return value
+    } catch (error) {
+      console.warn('IndexedDB library load failed:', error)
+    }
+  }
+  try {
+    const saved = localStorage.getItem(libraryStorageKey(key))
+    return saved ? JSON.parse(saved) : null
+  } catch {
+    return null
+  }
+}
+
 // ページデータを保存（IndexedDB → localStorage フォールバック、リトライ付き）
 export async function savePagesToDB(pages: PageData[]): Promise<void> {
   notifyStatus('saving')

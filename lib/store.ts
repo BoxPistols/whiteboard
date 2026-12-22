@@ -23,6 +23,9 @@ import { createLayersSlice, type LayersSlice } from './slices/layersSlice'
 import { createHistorySlice, type HistorySlice } from './slices/historySlice'
 import { createPagesSlice, type PagesSlice, defaultPageId } from './slices/pagesSlice'
 import { createObjectOpsSlice, type ObjectOpsSlice } from './slices/objectOpsSlice'
+import { createEditSlice, type EditSlice } from './slices/editSlice'
+import { createComponentsSlice, type ComponentsSlice } from './slices/componentsSlice'
+import type { BindableProp } from './tokens/tokenConstants'
 import { createTokensSlice, type TokensSlice } from './slices/tokensSlice'
 
 // 共有ヘルパー由来の公開シンボルは後方互換のため store からも re-export
@@ -52,7 +55,17 @@ export interface ObjectProperties {
   opacity?: number
   isArrow?: boolean
   // 各プロパティが参照するデザイントークンID（未参照なら undefined）。PropertiesPanel の表示に使う
-  tokenRefs?: { fill?: string; stroke?: string; strokeWidth?: string; fontSize?: string }
+  tokenRefs?: Partial<Record<BindableProp, string>>
+  angle?: number
+  cornerRadius?: number
+  // グループ内で使われている色（まとめて差し替えるため）
+  groupColors?: string[]
+  // 縦横比を固定してリサイズするか
+  lockAspect?: boolean
+  // 線・矢印（width を「長さ」として扱う）
+  isLinear?: boolean
+  // コンポーネントのインスタンスなら参照元のID
+  componentId?: string
 }
 
 // 新規作成シェイプに適用されるスタイル既定値（localStorage に永続化）
@@ -75,16 +88,17 @@ export interface CanvasStore
     HistorySlice,
     PagesSlice,
     ObjectOpsSlice,
-    TokensSlice {
+    TokensSlice,
+    EditSlice,
+    ComponentsSlice {
   selectedTool: Tool
   selectedObjectId: string | null
   // レイヤー状態（layers/selectedLayerIds）は LayersSlice（extends）で提供
   // ズーム状態（zoom）は ViewportSlice（extends）で提供
   fabricCanvas: fabric.Canvas | null
   selectedObjectProps: ObjectProperties | null
-  clipboard: fabric.Object | null
-  // 付箋ペア用クリップボード（bg/text 両方を保持）
-  stickyClipboard: { bg: fabric.Object; text: fabric.Object } | null
+  // true の間はリサイズで線幅・文字・矢じりも比例させる（Figma の K ツール）
+  scaleMode: boolean
   // ページ状態（pages/currentPageId/loadedPageId/pagesInitialized/pagesInitStarted/saveStatus/saveError）は PagesSlice（extends）で提供
   // テーマ/キャンバス背景（theme/canvasBackground）は ThemeSlice（extends）で提供
   // パネル表示/幅（showLeftPanel/showRightPanel/leftPanelWidth/rightPanelWidth）は PanelSlice（extends）で提供
@@ -101,8 +115,7 @@ export interface CanvasStore
   setFabricCanvas: (canvas: fabric.Canvas | null) => void
   setSelectedObjectProps: (props: ObjectProperties | null) => void
   // updateObjectProperty は ObjectOpsSlice（extends）で提供
-  setClipboard: (obj: fabric.Object | null) => void
-  setStickyClipboard: (pair: { bg: fabric.Object; text: fabric.Object } | null) => void
+  setScaleMode: (on: boolean) => void
   // ページ関連アクション（addPage/removePage/setCurrentPage/setLoadedPageId/updatePageNotes/updatePageData/initializePages）は PagesSlice（extends）で提供
   // パネル関連アクション（toggleLeftPanel/toggleRightPanel/setLeftPanelWidth/setRightPanelWidth）は PanelSlice（extends）で提供
   // setLayers は LayersSlice（extends）で提供
@@ -177,14 +190,17 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
   ...createObjectOpsSlice(set, get, store),
   // デザイントークン（コレクション/モード/トークンCRUD、ボード全体・localStorage永続化）を合成
   ...createTokensSlice(set, get, store),
+  // 複製/グループ/整列/重なり順（選択オブジェクトの編集）を合成
+  ...createEditSlice(set, get, store),
+  // コンポーネントの登録/配置/一括更新を合成
+  ...createComponentsSlice(set, get, store),
   selectedTool: 'select',
   selectedObjectId: null,
   // layers/selectedLayerIds 初期値・アクションは createLayersSlice で提供
   // zoom 初期値・アクションは createViewportSlice で提供
   fabricCanvas: null,
   selectedObjectProps: null,
-  clipboard: null,
-  stickyClipboard: null,
+  scaleMode: false,
   // ページの初期値・アクションは createPagesSlice で提供
   // テーマの初期値・アクションは createThemeSlice で提供
   // パネルの初期値・アクションは createPanelSlice で提供
@@ -194,11 +210,10 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
   // グリッド設定の初期値・アクションは createGridSlice で提供
   // スタイル既定値の初期値・アクションは createStyleDefaultsSlice で提供
   // duplicateMode/autoInvertText の初期値・アクションは createObjectOpsSlice で提供
-  setSelectedTool: (tool) => set({ selectedTool: tool }),
+  setSelectedTool: (tool) => set({ selectedTool: tool, scaleMode: false }),
+  setScaleMode: (on) => set({ scaleMode: on, ...(on && { selectedTool: 'select' }) }),
   setSelectedObjectId: (id) => set({ selectedObjectId: id }),
   // レイヤー関連アクション（setSelectedLayerIds/addLayer/removeLayer(s)/group/toggle*/update*/reorder/move/createFolder/setLayers）は createLayersSlice で提供
-  setClipboard: (obj) => set({ clipboard: obj }),
-  setStickyClipboard: (pair) => set({ stickyClipboard: pair }),
   // ズーム/ビューポートアクション（setZoom/setZoomValue/zoomIn/zoomOut/zoomToFit/zoomToSelection/resetZoom/resetView）は createViewportSlice で提供
   setFabricCanvas: (canvas) => set({ fabricCanvas: canvas }),
   setSelectedObjectProps: (props) => set({ selectedObjectProps: props }),
@@ -210,7 +225,10 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
 
     // キャンバスをクリア
     if (fabricCanvas) {
+      // clear() は背景色も消すため、控えておいて戻す
+      const { backgroundColor } = fabricCanvas
       fabricCanvas.clear()
+      fabricCanvas.backgroundColor = backgroundColor
       fabricCanvas.renderAll()
     }
 
@@ -232,6 +250,7 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
       zoom: 100,
       selectedObjectProps: null,
       clipboard: null,
+      componentEdit: null,
       pages: initialPages,
       currentPageId: defaultPageId,
     })

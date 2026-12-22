@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useRef, useEffect, useMemo, DragEvent } from 'react'
+import { useState, useRef, useEffect, useMemo, type ComponentType, type DragEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useCanvasStore } from '@/lib/store'
 import type { Layer } from '@/types'
+import { PANEL_LABELS } from '@/lib/editor/labels'
 import {
   EyeIcon,
   EyeOffIcon,
@@ -17,7 +18,18 @@ import {
   FolderIcon,
   PlusIcon,
   XIcon,
+  RectangleIcon,
+  CircleIcon,
+  LineIcon,
+  ArrowIcon,
+  TextIcon,
+  PencilIcon,
+  StickyIcon,
+  GroupIcon,
+  InstanceIcon,
+  type IconProps,
 } from '@/components/icons'
+import { walkObjects } from '@/lib/geometry/resize'
 
 // ドロップターゲットの型
 interface DropTarget {
@@ -56,6 +68,26 @@ interface LayerTreeItemProps {
   isGroupLayer: (layer: Layer) => boolean
 }
 
+const LAYER_TYPE_ICONS: Record<Layer['type'], ComponentType<IconProps>> = {
+  RECTANGLE: RectangleIcon,
+  ELLIPSE: CircleIcon,
+  LINE: LineIcon,
+  ARROW: ArrowIcon,
+  TEXT: TextIcon,
+  VECTOR: PencilIcon,
+  STICKY: StickyIcon,
+  GROUP: GroupIcon,
+  FRAME: FolderIcon,
+  INSTANCE: InstanceIcon,
+}
+
+const HEADER_BUTTON_CLASS =
+  'flex h-6 w-6 items-center justify-center rounded text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800'
+const ROW_BUTTON_CLASS =
+  'flex h-5 w-5 items-center justify-center rounded text-gray-600 hover:bg-gray-200 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-30 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100'
+// 行の操作ボタンは、その行を触っているときだけ見せる
+const ROW_ACTION_VISIBILITY = 'hidden group-hover/row:flex group-focus-within/row:flex'
+
 // 再帰的にレイヤーをレンダリングするコンポーネント
 function LayerTreeItem({
   layer,
@@ -90,6 +122,7 @@ function LayerTreeItem({
   const hasChildren = children.length > 0
   const isSelected = selectedLayerIds.includes(layer.id)
   const isExpanded = layer.expanded ?? true // デフォルトは展開
+  const TypeIcon = LAYER_TYPE_ICONS[layer.type] ?? RectangleIcon
   const siblings = getSiblingLayers(layer)
   const siblingIndex = siblings.findIndex((l) => l.id === layer.id)
   const isFirst = siblingIndex === 0
@@ -115,6 +148,8 @@ function LayerTreeItem({
         onClick={(e) => onSelect(layer, e)}
         onContextMenu={(e) => onContextMenu(layer, e)}
         onKeyDown={(e) => {
+          // 行の中のボタンに対するキー操作は、そのボタンに任せる
+          if (e.target !== e.currentTarget) return
           // Enter/Space で選択（修飾キーで複数選択も継承）、F2 で名前編集（Figma 同様）
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
@@ -125,10 +160,10 @@ function LayerTreeItem({
           }
         }}
         style={{ paddingLeft: `${depth * 12 + 6}px` }}
-        className={`flex items-center justify-between py-1 pr-1.5 rounded cursor-move transition-all ${
+        className={`group/row flex min-h-[28px] items-center justify-between py-1 pr-1 rounded cursor-default ${
           isSelected
-            ? 'bg-blue-500 dark:bg-blue-600 text-white'
-            : 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-900 dark:text-gray-100'
+            ? 'bg-blue-100 dark:bg-blue-900/50 text-gray-900 dark:text-gray-100'
+            : 'hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-900 dark:text-gray-100'
         } ${draggedLayerId === layer.id ? 'opacity-50' : ''} ${
           isDropAbove ? 'border-t-2 border-blue-500' : ''
         } ${isDropBelow ? 'border-b-2 border-blue-500' : ''} ${
@@ -143,11 +178,7 @@ function LayerTreeItem({
                 e.stopPropagation()
                 onToggleExpanded(layer.id)
               }}
-              className={`flex-shrink-0 w-4 h-4 flex items-center justify-center ${
-                isSelected
-                  ? 'text-white'
-                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
-              }`}
+              className="flex-shrink-0 w-4 h-4 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
               title={isExpanded ? '折りたたむ' : '展開する'}
             >
               {isExpanded ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
@@ -156,35 +187,16 @@ function LayerTreeItem({
             <div className="w-4 flex-shrink-0" />
           )}
 
-          {/* フォルダ/グループアイコン（FRAME=黄色フォルダ、GROUP=青色グループ） */}
-          {(isGroup || hasChildren) && (
-            <FolderIcon
-              size={12}
-              className={`flex-shrink-0 ${
-                isSelected
-                  ? 'text-white'
-                  : layer.type === 'FRAME'
-                    ? 'text-yellow-500 dark:text-yellow-400'
-                    : 'text-blue-500 dark:text-blue-400'
-              }`}
-            />
-          )}
-
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggleVisibility(layer.id)
-            }}
+          <TypeIcon
+            size={13}
             className={`flex-shrink-0 ${
               isSelected
-                ? 'text-white/80 hover:text-white'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+                ? 'text-blue-700 dark:text-blue-300'
+                : layer.type === 'INSTANCE'
+                  ? 'text-purple-600 dark:text-purple-400'
+                  : 'text-gray-500 dark:text-gray-400'
             }`}
-            title={layer.visible ? '非表示' : '表示'}
-            aria-label={layer.visible ? 'レイヤーを非表示にする' : 'レイヤーを表示する'}
-          >
-            {layer.visible ? <EyeIcon size={14} /> : <EyeOffIcon size={14} />}
-          </button>
+          />
 
           {editingLayerId === layer.id ? (
             <input
@@ -199,9 +211,7 @@ function LayerTreeItem({
             />
           ) : (
             <span
-              className={`text-xs truncate select-none cursor-pointer ${
-                isSelected ? 'text-white' : 'text-gray-900 dark:text-gray-100'
-              }`}
+              className={`text-xs truncate select-none ${layer.visible ? '' : 'opacity-50'}`}
               onDoubleClick={(e) => onStartEditing(layer, e)}
               title="ダブルクリックで編集"
             >
@@ -209,59 +219,67 @@ function LayerTreeItem({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-0.5 flex-shrink-0">
-          <button
-            onClick={(e) => onMoveUp(layer, e)}
-            disabled={isFirst}
-            className={`disabled:opacity-30 disabled:cursor-not-allowed ${
-              isSelected
-                ? 'text-white/80 hover:text-white'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
-            }`}
-            title="前面へ移動"
-            aria-label={`${layer.name}を前面へ移動`}
+        <div className="flex items-center flex-shrink-0">
+          <div
+            className={`${ROW_ACTION_VISIBILITY} ${isSelected ? '[@media(hover:none)]:flex' : ''}`}
           >
-            <ArrowUpIcon size={14} />
-          </button>
-          <button
-            onClick={(e) => onMoveDown(layer, e)}
-            disabled={isLast}
-            className={`disabled:opacity-30 disabled:cursor-not-allowed ${
-              isSelected
-                ? 'text-white/80 hover:text-white'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
-            }`}
-            title="背面へ移動"
-            aria-label={`${layer.name}を背面へ移動`}
-          >
-            <ArrowDownIcon size={14} />
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggleLock(layer.id)
-            }}
-            className={`${
-              isSelected
-                ? 'text-white/80 hover:text-white'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
-            }`}
-            title={layer.locked ? 'ロック解除' : 'ロック'}
-            aria-label={layer.locked ? 'レイヤーのロックを解除する' : 'レイヤーをロックする'}
-          >
-            {layer.locked ? <LockIcon size={14} /> : <UnlockIcon size={14} />}
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onRemove(layer.id)
-            }}
-            className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
-            title="削除"
-            aria-label={`${layer.name}を削除する`}
-          >
-            <TrashIcon size={14} />
-          </button>
+            <button
+              onClick={(e) => onMoveUp(layer, e)}
+              disabled={isFirst}
+              className={ROW_BUTTON_CLASS}
+              title="前面へ移動"
+              aria-label={`${layer.name}を前面へ移動`}
+            >
+              <ArrowUpIcon size={13} />
+            </button>
+            <button
+              onClick={(e) => onMoveDown(layer, e)}
+              disabled={isLast}
+              className={ROW_BUTTON_CLASS}
+              title="背面へ移動"
+              aria-label={`${layer.name}を背面へ移動`}
+            >
+              <ArrowDownIcon size={13} />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                onRemove(layer.id)
+              }}
+              className={ROW_BUTTON_CLASS}
+              title="削除"
+              aria-label={`${layer.name}を削除する`}
+            >
+              <TrashIcon size={13} />
+            </button>
+          </div>
+          {/* ロック中・非表示中は、状態が分かるよう常に出しておく */}
+          <div className={isSelected || layer.locked ? 'flex' : ROW_ACTION_VISIBILITY}>
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleLock(layer.id)
+              }}
+              className={ROW_BUTTON_CLASS}
+              title={layer.locked ? 'ロック解除' : 'ロック'}
+              aria-label={layer.locked ? 'レイヤーのロックを解除する' : 'レイヤーをロックする'}
+            >
+              {layer.locked ? <LockIcon size={13} /> : <UnlockIcon size={13} />}
+            </button>
+          </div>
+          <div className={isSelected || !layer.visible ? 'flex' : ROW_ACTION_VISIBILITY}>
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleVisibility(layer.id)
+              }}
+              className={ROW_BUTTON_CLASS}
+              title={layer.visible ? '非表示' : '表示'}
+              aria-label={layer.visible ? 'レイヤーを非表示にする' : 'レイヤーを表示する'}
+            >
+              {layer.visible ? <EyeIcon size={13} /> : <EyeOffIcon size={13} />}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -498,7 +516,7 @@ export default function LayersPanel() {
     handleDragEnd()
   }
 
-  // オブジェクトをビューポート中央に来るようパン（ズームは維持）
+  // 画面外にあるときだけ、オブジェクトが中央に来るようパン（ズームは維持）
   const panToObject = (obj: fabric.Object) => {
     if (!fabricCanvas) return
     // 親変換も含む絶対座標のバウンディングを取得
@@ -507,6 +525,14 @@ export default function LayersPanel() {
     const objCanvasY = rect.top + rect.height / 2
     const vpt = fabricCanvas.viewportTransform || [1, 0, 0, 1, 0, 0]
     const zoom = vpt[0] || 1
+    const screenLeft = rect.left * zoom + vpt[4]
+    const screenTop = rect.top * zoom + vpt[5]
+    const isOnScreen =
+      screenLeft < fabricCanvas.getWidth() &&
+      screenLeft + rect.width * zoom > 0 &&
+      screenTop < fabricCanvas.getHeight() &&
+      screenTop + rect.height * zoom > 0
+    if (isOnScreen) return
     const vpCenterX = fabricCanvas.getWidth() / 2
     const vpCenterY = fabricCanvas.getHeight() / 2
     const panX = vpCenterX - objCanvasX * zoom
@@ -524,30 +550,22 @@ export default function LayersPanel() {
 
     if (!fabricCanvas) return
 
-    // まずトップレベルで検索
-    const obj = fabricCanvas.getObjects().find((o) => o.data?.id === layer.objectId)
-
-    // 見つからない場合はグループ内を検索
-    if (!obj) {
-      for (const canvasObj of fabricCanvas.getObjects()) {
-        if (canvasObj.type === 'group') {
-          const group = canvasObj as fabric.Group
-          const found = group.getObjects().find((o) => o.data?.id === layer.objectId)
-          if (found) {
-            fabricCanvas.setActiveObject(found)
-            panToObject(found)
-            setSelectedObjectId(layer.objectId)
-            return
-          }
-        }
-      }
-    }
-
-    if (obj) {
-      fabricCanvas.setActiveObject(obj)
-      panToObject(obj)
-      setSelectedObjectId(layer.objectId)
-    }
+    // グループの中（入れ子も含む）まで探す
+    let found: fabric.Object | undefined
+    let foundRoot: fabric.Object | undefined
+    fabricCanvas.getObjects().forEach((root) =>
+      walkObjects(root, (o) => {
+        if (o.data?.id !== layer.objectId) return
+        found = o
+        foundRoot = root
+      })
+    )
+    if (!found || !foundRoot) return
+    fabricCanvas.setActiveObject(found)
+    // グループ内の要素の座標は親が基準なので、画面内かどうかは最上位の要素で判断する
+    panToObject(foundRoot)
+    setSelectedObjectId(layer.objectId)
+    fabricCanvas.requestRenderAll()
   }
 
   // 表示順（深さ優先・展開中のみ）のフラットなレイヤー配列。Shift範囲選択に使う
@@ -713,6 +731,9 @@ export default function LayersPanel() {
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // 行の選択キー操作に伝えない。日本語変換を確定する Enter でも編集を終えない
+    e.stopPropagation()
+    if (e.nativeEvent.isComposing) return
     if (e.key === 'Enter') {
       finishEditing()
     } else if (e.key === 'Escape') {
@@ -758,6 +779,8 @@ export default function LayersPanel() {
     )
   }
 
+  const currentNotes = pages.find((p) => p.id === currentPageId)?.notes ?? ''
+
   const handleAddPage = () => {
     const pageNumber = pages.length + 1
     addPage(`Page ${pageNumber}`)
@@ -771,18 +794,18 @@ export default function LayersPanel() {
   }
 
   return (
-    <div className="w-full h-full bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden">
+    <div className="w-full h-full bg-white dark:bg-gray-900 flex flex-col overflow-hidden">
       {/* ページナビゲーション */}
       <div className="border-b border-gray-200 dark:border-gray-700 p-2">
         <div className="flex items-center justify-between mb-1">
           <h2 className="text-xs font-semibold text-gray-700 dark:text-gray-300">ページ</h2>
           <button
             onClick={handleAddPage}
-            className="px-1.5 py-0.5 text-xs bg-blue-500 hover:bg-blue-600 text-white rounded flex items-center justify-center"
+            className={HEADER_BUTTON_CLASS}
             title="新しいページを追加"
             aria-label="新しいページを追加"
           >
-            <PlusIcon size={12} />
+            <PlusIcon size={14} />
           </button>
         </div>
         <div className="space-y-0.5 max-h-32 overflow-y-auto">
@@ -793,8 +816,8 @@ export default function LayersPanel() {
                   onClick={() => setCurrentPage(page.id)}
                   className={`w-full text-left px-2 py-1 text-xs rounded transition-colors ${
                     currentPageId === page.id
-                      ? 'bg-blue-500 text-white'
-                      : 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100 hover:bg-gray-200 dark:hover:bg-gray-700'
+                      ? 'bg-gray-100 dark:bg-gray-800 font-medium text-gray-900 dark:text-gray-100'
+                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/60'
                   }`}
                   aria-label={`${page.name}に切り替え`}
                 >
@@ -803,11 +826,11 @@ export default function LayersPanel() {
                 {pages.length > 1 && (
                   <button
                     onClick={(e) => handleRemovePage(page.id, e)}
-                    className="absolute top-0.5 right-0.5 w-3.5 h-3.5 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                    className="absolute top-0.5 right-0.5 w-5 h-5 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 flex items-center justify-center"
                     title="ページを削除"
                     aria-label={`${page.name}を削除`}
                   >
-                    <XIcon size={9} />
+                    <XIcon size={12} />
                   </button>
                 )}
               </div>
@@ -818,46 +841,45 @@ export default function LayersPanel() {
       {/* レイヤーリスト: min-h-0 でflexアイテムを縮小可能にし、ここだけスクロールさせる */}
       <div className="flex-1 min-h-0 overflow-y-auto p-2">
         <div className="flex items-center justify-between mb-2 px-1">
-          <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">レイヤー</h2>
+          <h2 className="text-xs font-semibold text-gray-700 dark:text-gray-300">レイヤー</h2>
           <button
             onClick={() => createFolder()}
-            className="px-1.5 py-0.5 text-xs bg-yellow-500 hover:bg-yellow-600 text-white rounded flex items-center gap-0.5"
+            className={HEADER_BUTTON_CLASS}
             title="空のフォルダを作成"
             aria-label="空のフォルダを作成"
           >
-            <FolderIcon size={10} />
-            <PlusIcon size={10} />
+            <FolderIcon size={14} />
           </button>
         </div>
 
-        {/* 選択時の一括アクションバー（明確な削除/グループ化アクション） */}
-        {selectedLayerIds.length >= 1 && (
-          <div className="flex items-center gap-1 mb-2 px-1.5 py-1 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded text-xs">
-            <span className="text-blue-700 dark:text-blue-300 font-medium whitespace-nowrap">
+        {/* 選択時の一括アクションバー（単一選択なら行のボタンで足りるため出さない） */}
+        {selectedLayerIds.length >= 2 && (
+          <div className="flex items-center gap-1 mb-2 pl-2 pr-1 py-1 bg-gray-100 dark:bg-gray-800 rounded text-xs">
+            <span className="text-gray-700 dark:text-gray-300 whitespace-nowrap">
               {selectedLayerIds.length}件選択
             </span>
             <div className="flex-1" />
             <button
               onClick={handleGroupSelected}
-              className="px-1.5 py-0.5 bg-yellow-500 hover:bg-yellow-600 text-white rounded flex items-center gap-0.5 whitespace-nowrap"
+              className="px-1.5 py-1 text-gray-900 dark:text-gray-100 hover:bg-gray-200 dark:hover:bg-gray-700 rounded flex items-center gap-1 whitespace-nowrap"
               title="選択中のレイヤーをフォルダにまとめる"
               aria-label="選択中のレイヤーをフォルダにまとめる"
             >
-              <FolderIcon size={10} />
+              <FolderIcon size={12} />
               まとめる
             </button>
             <button
               onClick={() => deleteLayerIds(selectedLayerIds)}
-              className="px-1.5 py-0.5 bg-red-500 hover:bg-red-600 text-white rounded flex items-center gap-0.5 whitespace-nowrap"
+              className="px-1.5 py-1 text-red-600 dark:text-red-400 hover:bg-gray-200 dark:hover:bg-gray-700 rounded flex items-center gap-1 whitespace-nowrap"
               title="選択中のレイヤーを削除"
               aria-label="選択中のレイヤーを削除"
             >
-              <TrashIcon size={10} />
+              <TrashIcon size={12} />
               削除
             </button>
             <button
               onClick={clearSelection}
-              className="px-1 py-0.5 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-800/50 rounded whitespace-nowrap"
+              className="px-1.5 py-1 text-gray-900 dark:text-gray-100 hover:bg-gray-200 dark:hover:bg-gray-700 rounded flex items-center gap-1 whitespace-nowrap"
               title="選択を解除"
               aria-label="選択を解除"
             >
@@ -907,15 +929,23 @@ export default function LayersPanel() {
       </div>
 
       {/* ページメモセクション */}
-      <div className="border-t border-gray-200 dark:border-gray-700 p-2 h-48 flex flex-col">
-        <h3 className="text-xs font-semibold mb-1 text-gray-700 dark:text-gray-300">ページメモ</h3>
+      <details
+        className="border-t border-gray-200 dark:border-gray-700 p-2"
+        open={!!currentNotes}
+        key={currentPageId}
+      >
+        <summary className="cursor-pointer text-xs font-semibold text-gray-700 dark:text-gray-300">
+          {PANEL_LABELS.notes}
+        </summary>
         <textarea
-          value={pages.find((p) => p.id === currentPageId)?.notes || ''}
+          value={currentNotes}
           onChange={(e) => updatePageNotes(currentPageId, e.target.value)}
           placeholder="このページに関するメモを入力..."
-          className="flex-1 w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 resize-vertical focus:outline-none focus:ring-1 focus:ring-blue-500"
+          rows={5}
+          aria-label={PANEL_LABELS.notes}
+          className="mt-1 w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 resize-vertical focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
-      </div>
+      </details>
 
       {/* 右クリックコンテキストメニュー */}
       {contextMenu &&

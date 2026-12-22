@@ -129,10 +129,10 @@ export default function ColorPalette({ onColorSelect, currentColor, label }: Col
         {/* お気に入りの色 */}
         {favoriteTokens.length > 0 && (
           <div className="mb-2">
-            <div className="text-[10px] font-semibold text-gray-600 dark:text-gray-400 px-1 mb-1 flex items-center gap-1">
+            <div className="text-xs font-semibold text-gray-600 dark:text-gray-400 px-1 mb-1 flex items-center gap-1">
               <StarIcon size={11} filled className="text-yellow-500" />
               <span>お気に入り</span>
-              <span className="text-[9px] opacity-70">({favoriteTokens.length})</span>
+              <span className="text-xs opacity-70">({favoriteTokens.length})</span>
             </div>
             <div className="grid grid-cols-10 gap-0.5">
               {favoriteTokens.map((token) => (
@@ -155,7 +155,7 @@ export default function ColorPalette({ onColorSelect, currentColor, label }: Col
 
         {/* 初回ユーザー向けヒント */}
         {favoriteTokens.length === 0 && (
-          <div className="mb-2 p-2 bg-blue-50 dark:bg-blue-900/20 rounded text-[10px] text-gray-600 dark:text-gray-400 flex items-center gap-1">
+          <div className="mb-2 p-2 bg-blue-50 dark:bg-blue-900/20 rounded text-xs text-gray-600 dark:text-gray-400 flex items-center gap-1">
             <StarIcon size={11} className="flex-shrink-0 text-yellow-500" />
             <span>色の上の星マークでお気に入りに追加できます</span>
           </div>
@@ -168,7 +168,7 @@ export default function ColorPalette({ onColorSelect, currentColor, label }: Col
               onClick={() => toggleCategory(category)}
               className="w-full flex items-center justify-between px-1 py-0.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-xs"
             >
-              <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-400">
+              <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
                 {categoryLabels[category as ColorToken['category']]} ({tokens.length})
               </span>
               <span className="text-gray-500 dark:text-gray-400">

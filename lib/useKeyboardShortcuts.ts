@@ -29,6 +29,8 @@ interface UseKeyboardShortcutsProps {
   moveSelectedObject?: (direction: 'up' | 'down' | 'left' | 'right', useNudge: boolean) => void
   undo?: () => void
   redo?: () => void
+  createComponent?: () => void
+  toggleScaleMode?: () => void
 }
 
 export const useKeyboardShortcuts = ({
@@ -57,15 +59,23 @@ export const useKeyboardShortcuts = ({
   moveSelectedObject,
   undo,
   redo,
+  createComponent,
+  toggleScaleMode,
 }: UseKeyboardShortcutsProps) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // モーダル表示中はキャンバスのショートカットを無効化（背後で誤動作させない）
-      if (useCanvasStore.getState().showShortcutsModal) return
+      const { showShortcutsModal, showTokenManager } = useCanvasStore.getState()
+      if (showShortcutsModal || showTokenManager || e.isComposing) return
 
       // テキスト入力中は無効化
       const target = e.target as HTMLElement
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+      if (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
+      ) {
         return
       }
 
@@ -150,6 +160,18 @@ export const useKeyboardShortcuts = ({
           if (ungroupObjects) {
             e.preventDefault()
             ungroupObjects()
+          }
+          break
+        case 'createComponent':
+          if (createComponent) {
+            e.preventDefault()
+            createComponent()
+          }
+          break
+        case 'toggleScaleMode':
+          if (toggleScaleMode) {
+            e.preventDefault()
+            toggleScaleMode()
           }
           break
         case 'bringToFront':
@@ -261,5 +283,7 @@ export const useKeyboardShortcuts = ({
     moveSelectedObject,
     undo,
     redo,
+    createComponent,
+    toggleScaleMode,
   ])
 }

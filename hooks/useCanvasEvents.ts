@@ -16,6 +16,10 @@ import {
   toolToNodeType,
 } from '@/lib/canvasUtils'
 import { computeSnap, toScreenGuides, SNAP_THRESHOLD_PX } from '@/lib/snapping'
+import { applyObjectBehavior } from '@/lib/editor/objectBehavior'
+import { readObjectProps } from '@/lib/editor/objectProps'
+import { STICKY_MIN_SIZE, STICKY_PAD, syncStickyPosition } from '@/lib/editor/sticky'
+import { findStickyPartnerOnCanvas } from '@/lib/storeHelpers'
 import type { SnapBox, ScreenGuide } from '@/lib/snapping'
 import type { SelectionToolbarState } from '@/components/SelectionToolbar'
 
@@ -23,9 +27,12 @@ import type { SelectionToolbarState } from '@/components/SelectionToolbar'
 // ゴミレイヤーが生成されるのを防ぐための最小ドラッグ距離（キャンバス座標 px）
 const MIN_DRAG_DISTANCE = 4
 
-// fabric の fill/stroke は string | Pattern | Gradient を取りうるが、本アプリは
-// 文字列カラーのみ扱う。ObjectProperties 用に文字列以外は undefined へ正規化する。
-const asColorString = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+// 要素をつかむ・範囲選択する操作は、選択ツールのときだけ有効にする
+const applyPickingMode = (canvas: fabric.Canvas): void => {
+  const isSelecting = useCanvasStore.getState().selectedTool === 'select'
+  canvas.skipTargetFind = !isSelecting
+  canvas.selection = isSelecting
+}
 
 interface UseCanvasEventsProps {
   fabricCanvas: fabric.Canvas | null
@@ -129,10 +136,9 @@ export const useCanvasEvents = ({
         fabricCanvas.isDrawingMode = useCanvasStore.getState().selectedTool === 'pencil'
         wasDrawingModeRef.current = false
       }
-      fabricCanvas.skipTargetFind = false
       fabricCanvas.defaultCursor = 'default'
       fabricCanvas.setCursor('default')
-      fabricCanvas.selection = true
+      applyPickingMode(fabricCanvas)
       fabricCanvas.requestRenderAll()
     }
 
@@ -147,7 +153,7 @@ export const useCanvasEvents = ({
       // 中ボタン/Alt パン中に blur した場合も latch を解除して復帰させる
       if (isPanningRef.current) {
         isPanningRef.current = false
-        fabricCanvas.selection = true
+        applyPickingMode(fabricCanvas)
         fabricCanvas.setCursor('default')
         fabricCanvas.requestRenderAll()
       }
@@ -162,6 +168,11 @@ export const useCanvasEvents = ({
       window.removeEventListener('blur', handleBlur)
     }
   }, [fabricCanvas])
+
+  // 描画ツール中は既存の要素をつかまない（上に描くと下の要素まで動くのを防ぐ）
+  useEffect(() => {
+    if (fabricCanvas && !isSpaceDownRef.current) applyPickingMode(fabricCanvas)
+  }, [fabricCanvas, selectedTool])
 
   // --------------------------------------------------------------------------
   // 鉛筆ツール: フリーハンド描画モードの切替
@@ -239,8 +250,8 @@ export const useCanvasEvents = ({
         const bgId = crypto.randomUUID()
         const textId = crypto.randomUUID()
         const bgColor = styleDefaults.stickyColor || '#FEF3B5'
-        const size = 180
-        const pad = 16
+        const size = STICKY_MIN_SIZE
+        const pad = STICKY_PAD
         // text ツール（#000000 / #ffffff）と揃えることで autoInvertText の既定色判定に
         // 載せる。light の main 文字カラー = #000000、dark の main 文字カラー = #ffffff
         const textColor = isBackgroundDark(bgColor) ? '#ffffff' : '#000000'
@@ -327,10 +338,11 @@ export const useCanvasEvents = ({
           })
           break
         case 'circle':
-          shape = new fabric.Circle({
+          shape = new fabric.Ellipse({
             left: pointer.x,
             top: pointer.y,
-            radius: 0,
+            rx: 0,
+            ry: 0,
             fill: defaultFillColor,
             stroke: defaultStrokeColor,
             strokeWidth: defaultStrokeWidth,
@@ -395,28 +407,33 @@ export const useCanvasEvents = ({
 
       switch (selectedTool) {
         case 'rectangle':
-          if (currentShape instanceof fabric.Rect) {
-            const width = pointer.x - startPoint.x
-            const height = pointer.y - startPoint.y
-            currentShape.set({
-              width: Math.abs(width),
-              height: Math.abs(height),
-              left: width > 0 ? startPoint.x : pointer.x,
-              top: height > 0 ? startPoint.y : pointer.y,
-            })
+        case 'circle': {
+          let width = Math.abs(pointer.x - startPoint.x)
+          let height = Math.abs(pointer.y - startPoint.y)
+          // Shift で正方形・正円
+          if ((e.e as MouseEvent).shiftKey) width = height = Math.max(width, height)
+          currentShape.set({
+            left: pointer.x >= startPoint.x ? startPoint.x : startPoint.x - width,
+            top: pointer.y >= startPoint.y ? startPoint.y : startPoint.y - height,
+          })
+          if (currentShape instanceof fabric.Ellipse) {
+            currentShape.set({ rx: width / 2, ry: height / 2 })
+          } else {
+            currentShape.set({ width, height })
           }
           break
-        case 'circle':
-          if (currentShape instanceof fabric.Circle) {
-            const radius = Math.sqrt(
-              Math.pow(pointer.x - startPoint.x, 2) + Math.pow(pointer.y - startPoint.y, 2)
-            )
-            currentShape.set({ radius: radius / 2 })
-          }
-          break
+        }
         case 'line':
           if (currentShape instanceof fabric.Line) {
-            currentShape.set({ x2: pointer.x, y2: pointer.y })
+            let { x, y } = pointer
+            if ((e.e as MouseEvent).shiftKey) {
+              const step = Math.PI / 4
+              const angle = Math.round(Math.atan2(y - startPoint.y, x - startPoint.x) / step) * step
+              const length = Math.hypot(x - startPoint.x, y - startPoint.y)
+              x = startPoint.x + Math.cos(angle) * length
+              y = startPoint.y + Math.sin(angle) * length
+            }
+            currentShape.set({ x2: x, y2: y })
           }
           break
         case 'arrow':
@@ -492,8 +509,8 @@ export const useCanvasEvents = ({
           selectable: true,
           evented: true,
           hasControls: true,
-          hasBorders: true,
         })
+        applyObjectBehavior(shape)
         shape.setCoords()
 
         shapeCounterRef.current[selectedTool] += 1
@@ -568,14 +585,19 @@ export const useCanvasEvents = ({
           .map((o) => curLayers.find((l) => l.objectId === o.data?.id)?.id)
           .filter((x): x is string => Boolean(x))
         setSelectedLayerIds(ids)
-        // プロパティ表示用（簡易版）
-        const first = (activeObject as fabric.ActiveSelection).getObjects()[0]
-        if (first)
-          setSelectedObjectProps({
-            fill: asColorString(first.fill),
-            stroke: asColorString(first.stroke),
-            opacity: first.opacity,
-          })
+        // 複数選択では全体に適用できる値だけを表示する（値は最初に見つかった要素を代表にする）
+        const all = (activeObject as fabric.ActiveSelection).getObjects().map(readObjectProps)
+        const pick = <K extends keyof ObjectProperties>(key: K) =>
+          all.find((p) => p[key] !== undefined)?.[key]
+        setSelectedObjectProps({
+          fill: pick('fill'),
+          stroke: pick('stroke'),
+          strokeWidth: pick('strokeWidth'),
+          fontSize: pick('fontSize'),
+          cornerRadius: pick('cornerRadius'),
+          opacity: all[0]?.opacity,
+          tokenRefs: all[0]?.tokenRefs,
+        })
         return
       }
 
@@ -606,19 +628,7 @@ export const useCanvasEvents = ({
         const { layers: curLayers, setSelectedLayerIds } = useCanvasStore.getState()
         const layerId = curLayers.find((l) => l.objectId === selected.data?.id)?.id
         setSelectedLayerIds(layerId ? [layerId] : [])
-        setSelectedObjectProps({
-          fill: asColorString(selected.fill),
-          stroke: asColorString(selected.stroke),
-          strokeWidth: selected.strokeWidth,
-          fontSize: (selected as { fontSize?: number }).fontSize,
-          left: selected.left,
-          top: selected.top,
-          width: selected.width! * (selected.scaleX || 1),
-          height: selected.height! * (selected.scaleY || 1),
-          opacity: selected.opacity,
-          isArrow: selected.data?.type === 'arrow',
-          tokenRefs: selected.data?.tokenRefs,
-        })
+        setSelectedObjectProps(readObjectProps(selected))
       } else {
         setSelectedObjectId(null)
         setSelectedObjectProps(null)
@@ -629,20 +639,7 @@ export const useCanvasEvents = ({
     const handleObjectModified = (e: fabric.IEvent) => {
       const obj = e.target
       if (obj && obj.data?.id) {
-        // strokeWidth/isArrow を含めないと PropertiesPanel の線コントロールが消えるバグになる
-        setSelectedObjectProps({
-          fill: asColorString(obj.fill),
-          stroke: asColorString(obj.stroke),
-          strokeWidth: obj.strokeWidth,
-          fontSize: (obj as { fontSize?: number }).fontSize,
-          left: obj.left,
-          top: obj.top,
-          width: obj.width! * (obj.scaleX || 1),
-          height: obj.height! * (obj.scaleY || 1),
-          opacity: obj.opacity,
-          isArrow: obj.data?.type === 'arrow',
-          tokenRefs: obj.data?.tokenRefs,
-        })
+        setSelectedObjectProps(readObjectProps(obj))
       }
     }
 
@@ -705,7 +702,7 @@ export const useCanvasEvents = ({
       }
 
       // オブジェクト上で mouse:down が起きたらドラッグ原点を記録（複製ドラッグの起点）
-      // 複数選択（activeSelection）はクローンが壊れるため複製ドラッグの対象外とする
+      // 複数選択（activeSelection）は子の座標が選択枠基準のため、複製ドラッグの対象外とする
       if (opt.target && opt.target.data?.id && opt.target.type !== 'activeSelection') {
         dragOrigin = {
           object: opt.target,
@@ -788,47 +785,8 @@ export const useCanvasEvents = ({
       if (!shouldDuplicate) return
       altCloneCreated = true
 
-      const src = dragOrigin.object
-      const originalLeft = dragOrigin.left
-      const originalTop = dragOrigin.top
-      // z-order 復元用に元オブジェクトのインデックスを控えておく
-      const originalIndex = fabricCanvas.getObjects().indexOf(src)
-      src.clone(
-        (cloned: fabric.Object) => {
-          const objectId = crypto.randomUUID()
-          cloned.set({
-            left: originalLeft,
-            top: originalTop,
-            data: { ...src.data, id: objectId },
-            selectable: true,
-            evented: true,
-          })
-          cloned.setCoords()
-          fabricCanvas.add(cloned)
-          // 元オブジェクトの直上に挿入（add 直後は最前面）
-          if (originalIndex >= 0) {
-            fabricCanvas.moveTo(cloned, originalIndex + 1)
-          }
-          fabricCanvas.renderAll()
-
-          const srcId = src.data?.id
-          const { layers: currentLayers } = useCanvasStore.getState()
-          const originalLayer = currentLayers.find((l) => l.objectId === srcId)
-          if (originalLayer) {
-            useCanvasStore.getState().addLayer({
-              id: crypto.randomUUID(),
-              name: `${originalLayer.name} copy`,
-              visible: true,
-              locked: false,
-              objectId,
-              type: originalLayer.type,
-              parentId: originalLayer.parentId,
-            })
-          }
-          // saveHistory は canvas の object:added リスナー経由で自動記録される
-        },
-        ['data']
-      )
+      // 元の位置に複製を残し、ドラッグ中の本体はそのまま動かす
+      void useCanvasStore.getState().leaveCopyAt(dragOrigin.object, dragOrigin.left, dragOrigin.top)
     }
 
     const handleMouseUpDup = () => {
@@ -885,7 +843,7 @@ export const useCanvasEvents = ({
       if (isPanningRef.current) {
         isPanningRef.current = false
         // Space を押し続けている間は引き続きパンできるよう grab を維持する
-        fabricCanvas.selection = !isSpaceDownRef.current
+        if (!isSpaceDownRef.current) applyPickingMode(fabricCanvas)
         fabricCanvas.setCursor(isSpaceDownRef.current ? 'grab' : 'default')
       }
     }
@@ -896,12 +854,7 @@ export const useCanvasEvents = ({
       useCanvasStore.getState().setSelectedLayerIds([])
     }
 
-    // 付箋パーツのペアを検索するヘルパー
-    const findStickyPartner = (obj: fabric.Object): fabric.Object | undefined => {
-      const stickyId = obj.data?.stickyId
-      if (!stickyId) return
-      return fabricCanvas.getObjects().find((o) => o.data?.stickyId === stickyId && o !== obj)
-    }
+    const findStickyPartner = (obj: fabric.Object) => findStickyPartnerOnCanvas(fabricCanvas, obj)
 
     // 付箋をダブルクリックしたら、対になる Textbox の編集モードに入る
     // bg 上 / text 上どちらのダブルクリックでも同じ text を編集対象にする
@@ -921,30 +874,10 @@ export const useCanvasEvents = ({
       fabricCanvas.requestRenderAll()
     }
 
-    // 付箋パーツの相対位置を強制的にスナップ（text = bg + pad）
-    // bg が動けば text を追従、text が動けば（通常起こらないが保険で）bg を追従
-    const STICKY_PAD = 16
-    const snapStickyPartner = (moved: fabric.Object) => {
-      const partner = findStickyPartner(moved)
-      if (!partner) return
-      if (moved.data?.stickyRole === 'bg') {
-        partner.set({
-          left: (moved.left || 0) + STICKY_PAD,
-          top: (moved.top || 0) + STICKY_PAD,
-        })
-      } else if (moved.data?.stickyRole === 'text') {
-        partner.set({
-          left: (moved.left || 0) - STICKY_PAD,
-          top: (moved.top || 0) - STICKY_PAD,
-        })
-      }
-      partner.setCoords()
-    }
-
     const handleStickyMoving = (opt: fabric.IEvent) => {
       const target = opt.target
       if (!target || target.data?.type !== 'sticky') return
-      snapStickyPartner(target)
+      syncStickyPosition(fabricCanvas, target)
     }
 
     // object:modified はマウスドラッグ完了時だけでなく、キーボードナッジ（moveSelectedObject）
@@ -952,13 +885,12 @@ export const useCanvasEvents = ({
     const handleStickyObjectModifiedSync = (opt: fabric.IEvent) => {
       const target = opt.target
       if (!target || target.data?.type !== 'sticky') return
-      snapStickyPartner(target)
+      syncStickyPosition(fabricCanvas, target)
       fabricCanvas.requestRenderAll()
     }
 
     // text の内容が変わったら bg の高さを text に合わせて伸縮
-    // （min 180、text より小さくならない）
-    const STICKY_MIN_SIZE = 180
+    // （手動で決めた高さより小さくはならない）
     const handleStickyTextChanged = (opt: fabric.IEvent) => {
       const target = opt.target
       if (!target || target.data?.type !== 'sticky' || target.data?.stickyRole !== 'text') return
@@ -967,7 +899,10 @@ export const useCanvasEvents = ({
       if (!bg) return
       const textHeight =
         typeof text.calcTextHeight === 'function' ? text.calcTextHeight() : text.height || 0
-      const desiredBgHeight = Math.max(STICKY_MIN_SIZE, textHeight + STICKY_PAD * 2)
+      const desiredBgHeight = Math.max(
+        bg.data?.stickyMinHeight ?? STICKY_MIN_SIZE,
+        textHeight + STICKY_PAD * 2
+      )
       if ((bg.height || 0) !== desiredBgHeight) {
         bg.set({ height: desiredBgHeight })
         bg.setCoords()

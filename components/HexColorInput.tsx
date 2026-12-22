@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useCommitOnOutsidePress } from '@/hooks/useCommitOnOutsidePress'
 
 // #rgb / #rrggbb（# 省略可）を許容
 const HEX_RE = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
@@ -29,6 +30,7 @@ export default function HexColorInput({
   onChange: (hex: string) => void
   className?: string
 }) {
+  const ref = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(value)
 
   useEffect(() => {
@@ -38,21 +40,26 @@ export default function HexColorInput({
   const commit = () => {
     const normalized = normalize(draft)
     if (normalized) {
-      onChange(normalized)
+      // 値を変えていなければ、トークン参照を外さないよう何もしない
+      if (normalized !== normalize(value)) onChange(normalized)
       setDraft(normalized)
     } else {
       setDraft(value) // 不正入力は破棄して元へ戻す
     }
   }
 
+  useCommitOnOutsidePress(ref, commit)
+
   return (
     <input
+      ref={ref}
       type="text"
       value={draft}
       spellCheck={false}
       onChange={(e) => setDraft(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur()
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing)
+          (e.currentTarget as HTMLInputElement).blur()
       }}
       onBlur={commit}
       aria-label="HEX カラー"

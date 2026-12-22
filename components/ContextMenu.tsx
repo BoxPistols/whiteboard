@@ -1,6 +1,9 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { COMPONENT_LABELS } from '@/lib/components/componentConstants'
+
+const VIEWPORT_MARGIN = 8
 
 interface ContextMenuProps {
   x: number
@@ -17,6 +20,12 @@ interface ContextMenuProps {
   onGroup?: () => void
   onUngroup?: () => void
   onGroupIntoFolder?: () => void
+  onCreateComponent?: () => void
+  onEditComponent?: () => void
+  onDetachInstance?: () => void
+  // 選択中がコンポーネントのインスタンスか
+  isInstance?: boolean
+  canCreateComponent?: boolean
   hasSelection: boolean
   isLocked?: boolean
   hasClipboard: boolean
@@ -41,6 +50,11 @@ export default function ContextMenu({
   onGroup,
   onUngroup,
   onGroupIntoFolder,
+  onCreateComponent,
+  onEditComponent,
+  onDetachInstance,
+  isInstance,
+  canCreateComponent,
   hasSelection,
   isLocked,
   hasClipboard,
@@ -49,6 +63,17 @@ export default function ContextMenu({
   canGroupIntoFolder,
 }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
+  const [position, setPosition] = useState({ left: x, top: y })
+
+  // 画面の端で開いても項目が切れないように位置を補正する
+  useLayoutEffect(() => {
+    const rect = menuRef.current?.getBoundingClientRect()
+    if (!rect) return
+    setPosition({
+      left: Math.max(0, Math.min(x, window.innerWidth - rect.width - VIEWPORT_MARGIN)),
+      top: Math.max(0, Math.min(y, window.innerHeight - rect.height - VIEWPORT_MARGIN)),
+    })
+  }, [x, y])
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -111,8 +136,8 @@ export default function ContextMenu({
   return (
     <div
       ref={menuRef}
-      className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg min-w-[180px] z-50"
-      style={{ left: x, top: y }}
+      className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg min-w-[220px] z-50"
+      style={position}
     >
       <div className="py-1">
         <MenuItem label="コピー" onClick={onCopy} disabled={!hasSelection} shortcut="⌘C" />
@@ -135,6 +160,20 @@ export default function ContextMenu({
           // ハンドラ未指定時はクリックしても何も起きないため無効化する
           disabled={!canGroupIntoFolder || !onGroupIntoFolder}
         />
+        <Divider />
+        {isInstance ? (
+          <>
+            <MenuItem label={COMPONENT_LABELS.editLong} onClick={onEditComponent} />
+            <MenuItem label={COMPONENT_LABELS.detachLong} onClick={onDetachInstance} />
+          </>
+        ) : (
+          <MenuItem
+            label={COMPONENT_LABELS.create}
+            onClick={onCreateComponent}
+            disabled={!canCreateComponent || !onCreateComponent}
+            shortcut="⌥⌘K"
+          />
+        )}
         <Divider />
         <MenuItem label="最前面へ" onClick={onBringToFront} disabled={!hasSelection} />
         <MenuItem label="最背面へ" onClick={onSendToBack} disabled={!hasSelection} />

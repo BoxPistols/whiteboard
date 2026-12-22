@@ -4,8 +4,17 @@ declare module 'fabric' {
   namespace fabric {
     interface Object {
       data?: {
-        id: string
-        type?: 'arrow' | 'sticky' // オブジェクトの種別識別子
+        id?: string // グループ/インスタンスの子要素は持たないことがある
+        type?: 'arrow' | 'sticky' | 'instance' // オブジェクトの種別識別子
+        headScale?: number // 矢じりの倍率（K ツールでの拡大時のみ変化する）
+        lockAspect?: boolean // 縦横比を固定してリサイズする
+        stickyMinHeight?: number // 付箋を手動リサイズしたときの最小高さ
+        nodeId?: string // コンポーネント内の要素を版をまたいで対応付けるID
+        componentId?: string // インスタンスの参照元コンポーネント
+        componentVersion?: number // 最後に同期したコンポーネントの版
+        overrides?: Record<string, { text?: string; fill?: string; stroke?: string }>
+        size?: { width: number; height: number } // インスタンスを手動リサイズしたサイズ
+        styleScale?: number // K ツールによるインスタンスの累積倍率
         baseFill?: string // テーマ切り替え用の基本色（fill）
         baseStroke?: string // テーマ切り替え用の基本色（stroke）
         baseTheme?: 'light' | 'dark' // 基本色のテーマ
@@ -19,6 +28,7 @@ declare module 'fabric' {
           stroke?: string
           strokeWidth?: string
           fontSize?: string
+          cornerRadius?: string
         }
       }
     }

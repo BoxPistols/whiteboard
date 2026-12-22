@@ -7,7 +7,9 @@ import {
   nextFolderName,
   getDescendantIds,
   syncFabricZOrder,
+  sortLayersByCanvas,
   findFabricObject,
+  removeFabricObject,
   findStickyPartnerOnCanvas,
   getCanvasData,
 } from '../storeHelpers'
@@ -33,6 +35,8 @@ export interface LayersSlice {
   toggleLayerExpanded: (id: string) => void
   updateLayerChildren: (parentId: string, childIds: string[]) => void
   createFolder: (name?: string) => void
+  // canvas の重なり順に合わせてレイヤーの並びを揃える
+  syncLayerOrder: () => void
   setLayers: (layers: Layer[]) => void
 }
 
@@ -59,8 +63,7 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
         allIdsToRemove.forEach((removeId) => {
           const layer = state.layers.find((l) => l.id === removeId)
           if (!layer || layer.type === 'FRAME') return
-          const obj = fabricCanvas.getObjects().find((o) => o.data?.id === layer.objectId)
-          if (obj) fabricCanvas.remove(obj)
+          removeFabricObject(fabricCanvas, layer.objectId)
         })
         fabricCanvas.renderAll()
       }
@@ -92,7 +95,8 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
   addLayer: (layer) =>
     set((state) => {
       const { fabricCanvas } = get()
-      const updatedLayers = [...state.layers, layer]
+      // 新規オブジェクトは最前面に置かれるため、パネルでも先頭に追加する
+      const updatedLayers = [layer, ...state.layers]
       const currentCanvasData =
         state.pages.find((p) => p.id === state.currentPageId)?.canvasData || null
       const canvasData = getCanvasData(fabricCanvas, currentCanvasData)
@@ -110,10 +114,7 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
         for (const removeId of idsToRemove) {
           const layer = state.layers.find((l) => l.id === removeId)
           if (!layer || layer.type === 'FRAME') continue
-          const obj = fabricCanvas.getObjects().find((o) => o.data?.id === layer.objectId)
-          if (obj) {
-            fabricCanvas.remove(obj)
-          }
+          removeFabricObject(fabricCanvas, layer.objectId)
         }
         fabricCanvas.renderAll()
       }
@@ -461,6 +462,10 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
         selectedObjectId: folderId,
       }
     }),
+  syncLayerOrder: () => {
+    const { fabricCanvas, layers } = get()
+    if (fabricCanvas) set({ layers: sortLayersByCanvas(fabricCanvas, layers) })
+  },
   setLayers: (layers) => {
     // 重複排除：同じidを持つレイヤーを削除
     const seenIds = new Set<string>()

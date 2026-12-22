@@ -2,160 +2,126 @@
 
 import { useRef } from 'react'
 import { useCanvasStore, CANVAS_SERIALIZE_PROPS } from '@/lib/store'
+import { FILE_LABELS } from '@/lib/editor/labels'
+import type { Layer } from '@/types'
+import PopupMenu from './PopupMenu'
+import { ChevronDownIcon } from './icons'
 
+const EXPORT_VERSION = '1.1.0'
+
+interface BoardFile {
+  canvas: object
+  layers?: Layer[]
+  components?: unknown
+  tokens?: unknown
+}
+
+const isBoardFile = (raw: unknown): raw is BoardFile => {
+  if (!raw || typeof raw !== 'object') return false
+  const { canvas, layers } = raw as Partial<BoardFile>
+  return !!canvas && typeof canvas === 'object' && (layers === undefined || Array.isArray(layers))
+}
+
+const download = (blob: Blob, extension: string) => {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `whiteboard-${Date.now()}.${extension}`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+// 書き出し・読み込み・消去をまとめたファイルメニュー
 export default function ExportImportControls() {
-  const { fabricCanvas, layers } = useCanvasStore()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const resetAll = useCanvasStore((s) => s.resetAll)
 
-  // JSON形式でエクスポート
   const exportAsJSON = () => {
+    const { fabricCanvas, layers, components, tokensData } = useCanvasStore.getState()
     if (!fabricCanvas) return
-
+    // 選択中は子の座標が選択枠基準になるため、解除してから書き出す
+    fabricCanvas.discardActiveObject()
     const data = {
       canvas: fabricCanvas.toJSON(CANVAS_SERIALIZE_PROPS),
-      layers: layers,
-      version: '1.0.0',
+      layers,
+      components,
+      tokens: tokensData,
+      version: EXPORT_VERSION,
       exportedAt: new Date().toISOString(),
     }
-
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `whiteboard-${Date.now()}.json`
-    link.click()
-    URL.revokeObjectURL(url)
+    download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'json')
   }
 
-  // SVG形式でエクスポート
   const exportAsSVG = () => {
-    if (!fabricCanvas) return
-
-    const svg = fabricCanvas.toSVG()
-    const blob = new Blob([svg], { type: 'image/svg+xml' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `whiteboard-${Date.now()}.svg`
-    link.click()
-    URL.revokeObjectURL(url)
+    const svg = useCanvasStore.getState().fabricCanvas?.toSVG()
+    if (svg) download(new Blob([svg], { type: 'image/svg+xml' }), 'svg')
   }
 
-  // PNG形式でエクスポート
   const exportAsPNG = () => {
-    if (!fabricCanvas) return
-
-    fabricCanvas.toCanvasElement().toBlob((blob) => {
-      if (!blob) return
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `whiteboard-${Date.now()}.png`
-      link.click()
-      URL.revokeObjectURL(url)
-    })
+    const { fabricCanvas } = useCanvasStore.getState()
+    fabricCanvas?.toCanvasElement().toBlob((blob) => blob && download(blob, 'png'))
   }
 
-  // JSONファイルをインポート
-  const importJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file || !fabricCanvas) return
-
-    const reader = new FileReader()
-    reader.onload = (event) => {
-      try {
-        const data = JSON.parse(event.target?.result as string)
-
-        // キャンバスをクリア
-        fabricCanvas.clear()
-
-        // キャンバスデータを読み込み
-        if (data.canvas) {
-          fabricCanvas.loadFromJSON(data.canvas, () => {
-            fabricCanvas.renderAll()
-          })
-        }
-
-        // レイヤーデータを読み込み（ストアの更新はCanvas.tsxで行う）
-        if (data.layers) {
-          // レイヤーはlocalStorageに保存し、Canvas.tsxで読み込み
-          localStorage.setItem('twb-layers', JSON.stringify(data.layers))
-        }
-
-        // ページをリロードして変更を反映
-        window.location.reload()
-      } catch (error) {
-        console.error('Failed to import JSON:', error)
-        alert('ファイルのインポートに失敗しました。正しいJSONファイルか確認してください。')
-      }
+  const importJSON = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      const data: unknown = JSON.parse(await file.text())
+      if (!isBoardFile(data)) throw new Error('Unsupported file')
+      const { mergeComponents, mergeTokens, importCanvas } = useCanvasStore.getState()
+      // 配置済みインスタンスとトークン参照が解決できるよう、部品側を先に取り込む
+      await mergeComponents(data.components)
+      mergeTokens(data.tokens)
+      await importCanvas(data.canvas, data.layers ?? [])
+    } catch (error) {
+      console.error('Failed to import JSON:', error)
+      window.alert(FILE_LABELS.importError)
+    } finally {
+      // 同じファイルを再度選択できるようにする
+      input.value = ''
     }
-    reader.readAsText(file)
-
-    // インプットをリセット（同じファイルを再度選択できるように）
-    e.target.value = ''
   }
 
   return (
-    <div className="flex items-center gap-1">
-      <div className="relative">
-        <button
-          className="px-2 py-1 text-xs bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
-          onClick={() => {
-            const menu = document.getElementById('export-menu')
-            if (menu) {
-              menu.classList.toggle('hidden')
-            }
-          }}
-        >
-          エクスポート
-        </button>
-        <div
-          id="export-menu"
-          className="hidden absolute top-full left-0 mt-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded shadow-lg z-50"
-        >
-          <button
-            onClick={() => {
-              exportAsJSON()
-              document.getElementById('export-menu')?.classList.add('hidden')
-            }}
-            className="block w-full text-left px-3 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
-          >
-            JSON形式
-          </button>
-          <button
-            onClick={() => {
-              exportAsSVG()
-              document.getElementById('export-menu')?.classList.add('hidden')
-            }}
-            className="block w-full text-left px-3 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
-          >
-            SVG形式
-          </button>
-          <button
-            onClick={() => {
-              exportAsPNG()
-              document.getElementById('export-menu')?.classList.add('hidden')
-            }}
-            className="block w-full text-left px-3 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
-          >
-            PNG形式
-          </button>
-        </div>
-      </div>
-
-      <button
-        onClick={() => fileInputRef.current?.click()}
-        className="px-2 py-1 text-xs bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors text-gray-700 dark:text-gray-300"
-      >
-        インポート
-      </button>
+    <>
+      <PopupMenu
+        label={FILE_LABELS.menu}
+        triggerClassName="flex items-center gap-1 rounded px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+        trigger={
+          <>
+            {FILE_LABELS.menu}
+            <ChevronDownIcon size={14} />
+          </>
+        }
+        items={[
+          { label: FILE_LABELS.exportJson, onSelect: exportAsJSON },
+          { label: FILE_LABELS.exportSvg, onSelect: exportAsSVG },
+          { label: FILE_LABELS.exportPng, onSelect: exportAsPNG },
+          {
+            label: FILE_LABELS.importJson,
+            separated: true,
+            onSelect: () => fileInputRef.current?.click(),
+          },
+          {
+            label: FILE_LABELS.reset,
+            separated: true,
+            danger: true,
+            onSelect: () => {
+              if (window.confirm(FILE_LABELS.resetConfirm)) resetAll()
+            },
+          },
+        ]}
+      />
       <input
         ref={fileInputRef}
         type="file"
-        accept=".json"
-        onChange={importJSON}
+        accept=".json,application/json"
+        onChange={(e) => void importJSON(e)}
         className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
       />
-    </div>
+    </>
   )
 }

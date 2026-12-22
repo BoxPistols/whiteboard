@@ -230,10 +230,15 @@ describe('Canvas Store', () => {
     it('should set clipboard', () => {
       const { setClipboard } = useCanvasStore.getState()
 
-      const mockObject = { type: 'rect' } as unknown as fabric.Object
-      setClipboard(mockObject)
+      const copied = {
+        objects: [{ type: 'rect' }],
+        layers: [],
+        center: { x: 0, y: 0 },
+        pasteCount: 0,
+      }
+      setClipboard(copied)
 
-      expect(useCanvasStore.getState().clipboard).toEqual(mockObject)
+      expect(useCanvasStore.getState().clipboard).toEqual(copied)
 
       setClipboard(null)
       expect(useCanvasStore.getState().clipboard).toBeNull()

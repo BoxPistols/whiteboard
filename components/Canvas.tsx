@@ -9,8 +9,16 @@ import {
   CANVAS_SERIALIZE_PROPS,
 } from '@/lib/store'
 import { useKeyboardShortcuts } from '@/lib/useKeyboardShortcuts'
-import { convertColorForTheme } from '@/lib/colorUtils'
 import { resolveTokensOnCanvas } from '@/lib/tokens/tokenResolver'
+import { applyThemeColors } from '@/lib/editor/themeColors'
+import {
+  applyObjectBehavior,
+  applySelectionStyle,
+  LINE_HIT_TOLERANCE,
+} from '@/lib/editor/objectBehavior'
+import { COMPONENT_DRAG_TYPE } from '@/lib/components/componentConstants'
+import { isInstance } from '@/lib/components/instance'
+import { useSmartResize } from '@/hooks/useSmartResize'
 import ContextMenu from '@/components/ContextMenu'
 import SelectionToolbar, {
   type SelectionToolbarHandle,
@@ -18,9 +26,16 @@ import SelectionToolbar, {
 } from '@/components/SelectionToolbar'
 import { useCanvasActions } from '@/hooks/useCanvasActions'
 import { useCanvasEvents } from '@/hooks/useCanvasEvents'
+import ComponentEditBanner from '@/components/ComponentEditBanner'
 import SnapGuideOverlay, { type SnapGuideOverlayHandle } from '@/components/SnapGuideOverlay'
 import type { ScreenGuide } from '@/lib/snapping'
 import { downscaleImageDataUrl } from '@/lib/canvasUtils'
+
+// ハンドルの見た目は fabric の既定値を差し替えるため、キャンバス生成前に一度だけ行う
+applySelectionStyle()
+
+const defaultBackground = (theme: 'light' | 'dark') =>
+  theme === 'dark' ? DARK_CANVAS_BG : LIGHT_CANVAS_BG
 
 export default function Canvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -63,6 +78,20 @@ export default function Canvas() {
     gridOpacity,
     zoom,
     tokensVersion,
+    copySelection,
+    pasteClipboard,
+    duplicateSelection,
+    groupSelection,
+    ungroupSelection,
+    alignSelection,
+    restackSelection,
+    createComponentFromSelection,
+    startComponentEdit,
+    detachInstance,
+    insertInstance,
+    componentEdit,
+    scaleMode,
+    setScaleMode,
   } = useCanvasStore()
 
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
@@ -81,34 +110,16 @@ export default function Canvas() {
   // ページ読み込み中フラグ。loadFromJSON / clear が発火する object イベントで
   // 過渡的な内容を別ページへ誤保存しないよう自動保存・履歴記録を抑制する
   const isLoadingPageRef = useRef(false)
+  const loadIdRef = useRef(0)
   // 画像ペーストをマウス位置に行うため、最後に観測したカーソル位置（キャンバス座標系）を保持
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null)
 
   // アクションフック
-  const canvasActions = useCanvasActions(fabricCanvasRef.current)
-  const {
-    shapeCounterRef,
-    deleteSelectedObject,
-    duplicateSelectedObject,
-    copySelectedObject,
-    pasteObject,
-    bringToFront,
-    sendToBack,
-    bringForward,
-    sendBackward,
-    lockObject,
-    unlockObject,
-    groupObjects,
-    ungroupObjects,
-    alignLeft,
-    alignCenter,
-    alignRight,
-    alignTop,
-    alignMiddle,
-    alignBottom,
-    distributeHorizontal,
-    distributeVertical,
-  } = canvasActions
+  const { shapeCounterRef, deleteSelectedObject, lockObject, unlockObject } = useCanvasActions(
+    fabricCanvasRef.current
+  )
+  // ハンドル操作を寸法変更に置き換える（保存・履歴の記録より先に登録する）
+  useSmartResize(fabricCanvasRef.current)
 
   // スマートスナップのガイド線オーバーレイ（ref 経由で更新し Canvas を再描画させない）
   const snapGuideRef = useRef<SnapGuideOverlayHandle>(null)
@@ -159,22 +170,24 @@ export default function Canvas() {
     selectAll,
     deselectAll,
     deleteSelectedObject,
-    duplicateSelectedObject,
-    copySelectedObject,
-    pasteObject,
-    pasteInPlace: () => pasteObject({ inPlace: true }),
-    groupObjects,
-    ungroupObjects,
+    duplicateSelectedObject: duplicateSelection,
+    copySelectedObject: copySelection,
+    pasteObject: pasteClipboard,
+    pasteInPlace: () => pasteClipboard({ inPlace: true }),
+    groupObjects: groupSelection,
+    ungroupObjects: ungroupSelection,
+    createComponent: createComponentFromSelection,
+    toggleScaleMode: () => setScaleMode(!scaleMode),
     resetZoom,
     resetView,
     zoomIn,
     zoomOut,
     zoomToFit,
     zoomToSelection,
-    bringToFront,
-    sendToBack,
-    bringForward,
-    sendBackward,
+    bringToFront: () => restackSelection('front'),
+    sendToBack: () => restackSelection('back'),
+    bringForward: () => restackSelection('forward'),
+    sendBackward: () => restackSelection('backward'),
     showShortcuts: () => useCanvasStore.getState().setShowShortcutsModal(true),
     moveSelectedObject,
     undo,
@@ -195,7 +208,7 @@ export default function Canvas() {
 
       const items = e.clipboardData?.items
       if (!items) {
-        pasteObject({ at: lastPointerRef.current })
+        pasteClipboard({ at: lastPointerRef.current })
         return
       }
 
@@ -277,7 +290,7 @@ export default function Canvas() {
       // 画像がなく、内部クリップボードにオブジェクトがある場合
       if (!hasImage) {
         e.preventDefault()
-        pasteObject({ at: lastPointerRef.current })
+        pasteClipboard({ at: lastPointerRef.current })
       }
     }
 
@@ -285,7 +298,7 @@ export default function Canvas() {
     return () => {
       document.removeEventListener('paste', handlePaste)
     }
-  }, [addLayer, setSelectedObjectId, pasteObject, saveHistory, shapeCounterRef])
+  }, [addLayer, setSelectedObjectId, pasteClipboard, saveHistory, shapeCounterRef])
 
   // Fabric.js 初期化
   useEffect(() => {
@@ -293,7 +306,7 @@ export default function Canvas() {
     const container = canvasRef.current.parentElement
     if (!container) return
 
-    const canvasBg = canvasBackground || (theme === 'dark' ? DARK_CANVAS_BG : LIGHT_CANVAS_BG)
+    const canvasBg = canvasBackground || defaultBackground(theme)
     const canvas = new fabric.Canvas(canvasRef.current, {
       width: container.clientWidth,
       height: container.clientHeight,
@@ -307,7 +320,10 @@ export default function Canvas() {
       // Figma は逆（自由が既定で Shift 押下中のみ比率維持）。uniScaleKey は既定の
       // 'shiftKey' のままにし、uniformScaling=false で Figma 同様の挙動にする。
       uniformScaling: false,
+      targetFindTolerance: LINE_HIT_TOLERANCE,
     })
+    // 操作方法（端点ハンドルなど）は保存されないので、読込や複製で追加されるたびに設定する
+    canvas.on('object:added', (e) => e.target && applyObjectBehavior(e.target))
 
     fabricCanvasRef.current = canvas
     setFabricCanvas(canvas)
@@ -373,7 +389,7 @@ export default function Canvas() {
   useEffect(() => {
     const canvas = fabricCanvasRef.current
     if (!canvas) return
-    const nextBg = canvasBackground || (theme === 'dark' ? DARK_CANVAS_BG : LIGHT_CANVAS_BG)
+    const nextBg = canvasBackground || defaultBackground(theme)
     canvas.setBackgroundColor(nextBg, () => {
       // autoInvertText が ON のとき、既定色テキストを背景に応じて反転
       useCanvasStore.getState().applyAutoInvertText()
@@ -413,12 +429,23 @@ export default function Canvas() {
 
       setLayers(currentPage.layers || [])
 
-      // ロード完了時: canvas が保持するページを記録し、抑制フラグを解除してから履歴を取る。
+      const loadId = ++loadIdRef.current
+      // ロード完了時: 最新の設定（背景・テーマ・コンポーネント・トークン）に合わせてから、
+      // canvas が保持するページを記録し、抑制フラグを解除して履歴を取る。
       // store の loadedPageId にも反映し、setCurrentPage の保存ガードが参照できるようにする。
-      const finishLoad = () => {
+      const finishLoad = async () => {
+        const { canvasBackground: bg, theme: t, syncCanvasInstances } = useCanvasStore.getState()
+        // clear / loadFromJSON は背景色も消す・巻き戻すため、現在の設定を入れ直す
+        canvas.backgroundColor = bg || defaultBackground(t)
+        await syncCanvasInstances()
+        // 更新を待つ間に別ページの読込が始まっていたら、そちらに任せる
+        if (loadIdRef.current !== loadId || fabricCanvasRef.current !== canvas) return
+        useCanvasStore.getState().syncLayerOrder()
         loadedPageIdRef.current = targetPageId
         setLoadedPageId(targetPageId)
         isLoadingPageRef.current = false
+        useCanvasStore.getState().restoreComponentEdit()
+        canvas.requestRenderAll()
         saveHistory()
       }
 
@@ -427,31 +454,19 @@ export default function Canvas() {
         // ここで例外が抜けると isLoadingPageRef が true のままになり、自動保存・履歴が
         // 永久に止まるため、必ず finishLoad() で復帰させる
         try {
-          canvas.loadFromJSON(JSON.parse(currentPage.canvasData), () => {
-            // loadFromJSON は保存時の背景色を復元するため、ここで現在のユーザー設定で上書き
-            const { canvasBackground: bg, theme: t, tokensData } = useCanvasStore.getState()
-            canvas.setBackgroundColor(bg || (t === 'dark' ? DARK_CANVAS_BG : LIGHT_CANVAS_BG), () =>
-              canvas.renderAll()
-            )
-            // トークン参照を持つオブジェクトは保存時の色ではなく現在のトークン値で再解決する
-            // （リネーム/値編集を毎ロードで反映）。finishLoad() の saveHistory より前に実行。
-            resolveTokensOnCanvas(canvas, tokensData, t, t)
-            finishLoad()
-          })
+          canvas.loadFromJSON(JSON.parse(currentPage.canvasData), () => void finishLoad())
         } catch (e) {
           console.error('Failed to load page canvas:', e)
           // canvas を空にする際は store の layers も揃えないと、空 canvas + 旧 layers の
           // 不整合な状態が saveHistory()/自動保存で永続化されてしまう
           setLayers([])
           canvas.clear()
-          canvas.renderAll()
-          finishLoad()
+          void finishLoad()
         }
       } else {
         // 空ページの場合はCanvasをクリア
         canvas.clear()
-        canvas.renderAll()
-        finishLoad()
+        void finishLoad()
       }
     }, 100)
     return () => clearTimeout(timer)
@@ -535,26 +550,7 @@ export default function Canvas() {
     const canvas = fabricCanvasRef.current
     if (!canvas) return
 
-    canvas.getObjects().forEach((obj) => {
-      const { baseTheme, baseFill, baseStroke } = obj.data || {}
-      const refs = obj.data?.tokenRefs
-      if (baseTheme && baseTheme !== theme) {
-        // トークン参照を持つ prop はテーマ追従（HSL変換）の対象外。
-        // モード=テーマで再解決エフェクトが値を当てるため、ここで変換するとレジストリ値からズレる。
-        if (!refs?.fill && obj.fill && typeof obj.fill === 'string' && obj.fill !== 'transparent') {
-          obj.set('fill', convertColorForTheme(baseFill || obj.fill, theme))
-        }
-        if (
-          !refs?.stroke &&
-          obj.stroke &&
-          typeof obj.stroke === 'string' &&
-          obj.stroke !== 'transparent'
-        ) {
-          obj.set('stroke', convertColorForTheme(baseStroke || obj.stroke, theme))
-        }
-        obj.dirty = true
-      }
-    })
+    applyThemeColors(canvas, theme)
     canvas.renderAll()
   }, [theme])
 
@@ -605,8 +601,30 @@ export default function Canvas() {
     if (ids.length >= 2) groupLayersIntoFolder(ids)
   }
 
+  // アセットパネルからのドラッグ&ドロップ配置
+  const handleDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes(COMPONENT_DRAG_TYPE)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+  }
+  const handleDrop = (e: React.DragEvent) => {
+    const componentId = e.dataTransfer.getData(COMPONENT_DRAG_TYPE)
+    const canvas = fabricCanvasRef.current
+    if (!componentId || !canvas) return
+    e.preventDefault()
+    const { x, y } = canvas.getPointer(e.nativeEvent)
+    void insertInstance(componentId, { x, y })
+  }
+
+  const activeObject = fabricCanvasRef.current?.getActiveObject()
+
   return (
-    <div className="flex-1 min-w-0 relative" onContextMenu={handleCanvasContextMenu}>
+    <div
+      className="flex-1 min-w-0 relative"
+      onContextMenu={handleCanvasContextMenu}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
       <canvas ref={canvasRef} />
       {/* スマートスナップのガイド線（ドラッグ中のみ表示） */}
       <SnapGuideOverlay ref={snapGuideRef} />
@@ -634,30 +652,36 @@ export default function Canvas() {
       )}
       <SelectionToolbar
         ref={selectionToolbarRef}
-        onAlignLeft={alignLeft}
-        onAlignCenter={alignCenter}
-        onAlignRight={alignRight}
-        onAlignTop={alignTop}
-        onAlignMiddle={alignMiddle}
-        onAlignBottom={alignBottom}
-        onDistributeHorizontal={distributeHorizontal}
-        onDistributeVertical={distributeVertical}
+        onAlignLeft={() => alignSelection('left')}
+        onAlignCenter={() => alignSelection('center')}
+        onAlignRight={() => alignSelection('right')}
+        onAlignTop={() => alignSelection('top')}
+        onAlignMiddle={() => alignSelection('middle')}
+        onAlignBottom={() => alignSelection('bottom')}
+        onDistributeHorizontal={() => alignSelection('distributeH')}
+        onDistributeVertical={() => alignSelection('distributeV')}
       />
+      <ComponentEditBanner />
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
           onClose={() => setContextMenu(null)}
-          onCopy={copySelectedObject}
-          onPaste={() => pasteObject({ at: lastPointerRef.current })}
-          onDuplicate={duplicateSelectedObject}
+          onCopy={copySelection}
+          onPaste={() => pasteClipboard({ at: lastPointerRef.current })}
+          onDuplicate={duplicateSelection}
           onDelete={deleteSelectedObject}
           onLock={lockObject}
           onUnlock={unlockObject}
-          onBringToFront={bringToFront}
-          onSendToBack={sendToBack}
-          onGroup={groupObjects}
-          onUngroup={ungroupObjects}
+          onBringToFront={() => restackSelection('front')}
+          onSendToBack={() => restackSelection('back')}
+          onGroup={groupSelection}
+          onUngroup={ungroupSelection}
+          onCreateComponent={createComponentFromSelection}
+          onEditComponent={() => startComponentEdit()}
+          onDetachInstance={detachInstance}
+          isInstance={isInstance(activeObject)}
+          canCreateComponent={!!activeObject && !componentEdit}
           onGroupIntoFolder={groupSelectionIntoFolder}
           canGroupIntoFolder={selectedLayerIds.length >= 2}
           hasSelection={!!selectedObjectId}
@@ -665,8 +689,8 @@ export default function Canvas() {
             selectedObjectId ? layers.find((l) => l.objectId === selectedObjectId)?.locked : false
           }
           hasClipboard={!!clipboard}
-          canGroup={fabricCanvasRef.current?.getActiveObject()?.type === 'activeSelection'}
-          canUngroup={fabricCanvasRef.current?.getActiveObject()?.type === 'group'}
+          canGroup={activeObject?.type === 'activeSelection'}
+          canUngroup={activeObject?.type === 'group'}
         />
       )}
     </div>

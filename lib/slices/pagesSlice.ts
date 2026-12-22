@@ -40,6 +40,8 @@ export interface PagesSlice {
   setLoadedPageId: (id: string | null) => void
   updatePageNotes: (id: string, notes: string) => void
   updatePageData: (id: string, canvasData: string, layers: Layer[]) => void
+  // 現在のページの内容を、読み込んだデータで置き換える（取り消し可能）
+  importCanvas: (canvasJson: object, layers: Layer[]) => Promise<void>
   initializePages: () => Promise<void>
 }
 
@@ -70,6 +72,7 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
   },
   removePage: (id) => {
     const state = get()
+    if (state.componentEdit) return
     const updatedPages = state.pages.filter((page) => page.id !== id)
     const newCurrentPageId =
       state.currentPageId === id && state.pages.length > 1
@@ -85,7 +88,9 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
     set({ pages: updatedPages, currentPageId: newCurrentPageId })
   },
   setCurrentPage: (id) => {
-    const { fabricCanvas, currentPageId, layers, loadedPageId } = get()
+    const { fabricCanvas, currentPageId, layers, loadedPageId, componentEdit } = get()
+    // コンポーネント編集中は、展開した中身が別ページへ取り残されるため切り替えない
+    if (componentEdit) return
 
     // 切り替え前に現在のページデータを即座に保存（デバウンス中の変更を失わないため）。
     // ただし canvas が現在ページの内容を保持しているとき（loadedPageId === currentPageId）
@@ -123,6 +128,27 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
     }
 
     set({ pages: updatedPages })
+  },
+  importCanvas: async (canvasJson, layers) => {
+    const { fabricCanvas: canvas, componentEdit, currentPageId } = get()
+    if (!canvas || componentEdit) return
+    const { backgroundColor } = canvas
+    set({ isUndoRedoAction: true })
+    try {
+      await new Promise<void>((resolve) => canvas.loadFromJSON(canvasJson, () => resolve()))
+      canvas.backgroundColor = backgroundColor
+      set({ layers })
+      await get().syncCanvasInstances()
+      get().syncLayerOrder()
+    } finally {
+      set({ isUndoRedoAction: false })
+    }
+    get().saveHistory()
+    get().updatePageData(
+      currentPageId,
+      JSON.stringify(canvas.toJSON(CANVAS_SERIALIZE_PROPS)),
+      get().layers
+    )
   },
   initializePages: async () => {
     if (typeof window === 'undefined') return
