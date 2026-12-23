@@ -44,7 +44,12 @@ beforeEach(() => {
 })
 afterEach(() => document.body.replaceChildren())
 
+const placeButton = (left: number) =>
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, 90, 40, 20))
+
 describe('ボタンを続けて押し、1回目でボタンが消えたとき', () => {
+  beforeEach(() => button.addEventListener('click', () => button.remove()))
+
   it('ボードに届いた2回目は、何回続いても無視する', () => {
     press(button, { time: 0 })
     press(board, { time: 150 })
@@ -66,6 +71,23 @@ describe('ボタンを続けて押し、1回目でボタンが消えたとき', 
     press(board, { time: 0 })
     press(board, { time: 150 })
     expect(handleBoard).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ボタンを押してすぐ、そのそばのボードを押したとき', () => {
+  it('ボタンが元の所に残っていれば、ボードの操作にする', () => {
+    placeButton(80)
+    press(button, { time: 0 })
+    press(board, { time: 150, at: { x: 100, y: 80 } })
+    expect(handleBoard).toHaveBeenCalledOnce()
+  })
+
+  it('ボタンが動いていて、押した所から無くなっていれば、無視する', () => {
+    placeButton(80)
+    press(button, { time: 0 })
+    placeButton(200)
+    press(board, { time: 150 })
+    expect(handleBoard).not.toHaveBeenCalled()
   })
 })
 

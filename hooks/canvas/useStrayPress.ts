@@ -13,8 +13,18 @@ interface Press {
   y: number
   time: number
   isOnBoard: boolean
+  // 押したボタンなど
+  element: Element | null
   // 押したものが載っていた、メニューや小窓
   floating: Element | null
+}
+
+// 押したものが消えるか動くかして、押した所にもう無いか。
+// 道具を選んですぐ、そのそばから描き始めたときは、道具が残っているため当てはまらない
+const hasLeft = ({ element, x, y }: Press): boolean => {
+  if (!element) return false
+  const { left, right, top, bottom } = element.getBoundingClientRect()
+  return !element.isConnected || x < left || x > right || y < top || y > bottom
 }
 
 // ボタンやメニューを続けて2回押すと、1回目で消えたときに、2回目がその下にあるものへ届き、
@@ -31,10 +41,13 @@ export const useStrayPress = (canvas: fabric.Canvas | null) => {
       const isOnBoard = wrapperEl.contains(pressed)
       const isRepeat =
         !!last && time - last.time < REPEAT_MS && Math.hypot(x - last.x, y - last.y) < REPEAT_SLOP
-      const isGone = isOnBoard ? !last?.isOnBoard : last?.floating?.isConnected === false
+      const isGone = isOnBoard
+        ? !!last && !last.isOnBoard && hasLeft(last)
+        : last?.floating?.isConnected === false
       isStray = isRepeat && isGone
+      const element = pressed?.closest('button') ?? pressed
       const floating = pressed?.closest(`[${FLOATING_ATTRIBUTE}]`) ?? null
-      last = last && isStray ? { ...last, time } : { x, y, time, isOnBoard, floating }
+      last = last && isStray ? { ...last, time } : { x, y, time, isOnBoard, element, floating }
     }
     const block = (e: Event) => {
       if (!isStray) return
