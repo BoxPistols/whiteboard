@@ -36,6 +36,11 @@
   --danger: 0.78 0.13 25;
 }
 
+/* 横にスワイプしても、前のページへ戻らないようにする */
+html {
+  overscroll-behavior: none;
+}
+
 body {
   color: oklch(var(--ink));
   background: oklch(var(--board));
