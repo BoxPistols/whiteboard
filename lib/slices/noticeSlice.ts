@@ -13,11 +13,13 @@ export interface NoticeData {
   id: number
   text: string
   action?: NoticeAction
+  // 済むまで消さない（待っている間の知らせ）。出した側が hideNotice で消す
+  isLasting?: boolean
 }
 
 export interface NoticeSlice {
   notice: NoticeData | null
-  showNotice: (text: string, action?: NoticeAction) => void
+  showNotice: (text: string, action?: NoticeAction, isLasting?: boolean) => void
   hideNotice: () => void
   // 知らせに添えた操作を行う
   runNoticeAction: () => void
@@ -25,7 +27,8 @@ export interface NoticeSlice {
 
 export const createNoticeSlice: StateCreator<CanvasStore, [], [], NoticeSlice> = (set, get) => ({
   notice: null,
-  showNotice: (text, action) => set({ notice: { id: (get().notice?.id ?? 0) + 1, text, action } }),
+  showNotice: (text, action, isLasting) =>
+    set({ notice: { id: (get().notice?.id ?? 0) + 1, text, action, isLasting } }),
   hideNotice: () => set({ notice: null }),
   runNoticeAction: () => {
     const { notice, commitEdits } = get()

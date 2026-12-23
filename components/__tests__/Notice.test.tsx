@@ -54,6 +54,14 @@ describe('Notice（操作の結果を伝える、数秒で消える知らせ）'
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
+  it('待っている間の知らせは、済むまで残る', () => {
+    act(() => store().showNotice('読み込んでいます', undefined, true))
+    pass(20000)
+    expect(screen.getByRole('status')).toHaveTextContent('読み込んでいます')
+    act(() => store().hideNotice())
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
   it('添えた操作を押すと、書きかけを終えてから1度だけ行い、知らせを消す', () => {
     const calls: string[] = []
     const commitEdits = vi.spyOn(store(), 'commitEdits').mockImplementation(() => {

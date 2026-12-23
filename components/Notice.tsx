@@ -13,12 +13,12 @@ interface NoticeCardProps {
   notice: NoticeData
 }
 
-function NoticeCard({ notice: { text, action } }: NoticeCardProps) {
+function NoticeCard({ notice: { text, action, isLasting } }: NoticeCardProps) {
   const hide = useCanvasStore((s) => s.hideNotice)
   const runAction = useCanvasStore((s) => s.runNoticeAction)
   // 読んでいる間や、押そうとしている間は消さない
   const [isHeld, setIsHeld] = useState(false)
-  useTimeout(hide, isHeld ? null : DURATION_MS)
+  useTimeout(hide, isHeld || isLasting ? null : DURATION_MS)
 
   return (
     <div

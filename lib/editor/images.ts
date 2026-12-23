@@ -47,7 +47,7 @@ const loadImageFiles = async (files: File[]): Promise<fabric.Image[]> => {
 // 待っている間だけ「読み込んでいます」と出す
 const withLoadingNotice = async <T>(task: Promise<T>): Promise<T> => {
   const { showNotice, hideNotice } = useCanvasStore.getState()
-  const timer = setTimeout(() => showNotice(NOTICE_LABELS.imageLoading), SLOW_MS)
+  const timer = setTimeout(() => showNotice(NOTICE_LABELS.imageLoading, undefined, true), SLOW_MS)
   try {
     return await task
   } finally {
