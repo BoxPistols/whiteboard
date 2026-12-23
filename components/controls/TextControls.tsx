@@ -7,7 +7,8 @@ import PopoverButton from '@/components/ui/PopoverButton'
 import Segmented from '@/components/ui/Segmented'
 import { useShortcutText } from '@/hooks/useShortcutText'
 import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
-import { hasValue, sharedValue } from '@/lib/editor/selectionValues'
+import type { PropertyChange } from '@/lib/editor/applyProperty'
+import { eachNumber, hasValue, sharedValue } from '@/lib/editor/selectionValues'
 import type { ObjectProperties } from '@/lib/store'
 
 export const MIN_FONT_SIZE = 1
@@ -29,7 +30,7 @@ export const TEXT_ALIGN_OPTIONS = [
 
 interface TextControlsProps {
   props: ObjectProperties
-  onChange: (key: keyof ObjectProperties, value: string | number | boolean) => void
+  onChange: (key: keyof ObjectProperties, value: PropertyChange) => void
 }
 
 // 文字の大きさ・太字・位置
@@ -61,6 +62,7 @@ export default function TextControls({ props, onChange }: TextControlsProps) {
             label={PANEL_LABELS.fontSize}
             value={size === undefined ? undefined : Math.round(size)}
             onChange={(next) => onChange('fontSize', next)}
+            onStep={(step) => onChange('fontSize', eachNumber(step))}
             min={MIN_FONT_SIZE}
             max={MAX_FONT_SIZE}
             className="w-16"

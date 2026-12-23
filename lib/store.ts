@@ -67,6 +67,8 @@ export interface ObjectProperties {
   // 複数選択のときの個数と、要素ごとに値が違う項目
   count?: number
   mixed?: (keyof ObjectProperties)[]
+  // 色が要素ごとに違っても、透け具合（0〜1）がそろっているものの、その値
+  sharedAlphas?: Partial<Record<'fill' | 'stroke' | 'textFill', number>>
   fill?: string
   stroke?: string
   strokeWidth?: number

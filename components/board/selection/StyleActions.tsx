@@ -8,7 +8,7 @@ import TextControls from '@/components/controls/TextControls'
 import { TextIcon } from '@/components/icons'
 import PopoverButton from '@/components/ui/PopoverButton'
 import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
-import { hasValue, sharedValue } from '@/lib/editor/selectionValues'
+import { eachColor, hasValue, sharedValue } from '@/lib/editor/selectionValues'
 import { useCanvasStore, type ObjectProperties } from '@/lib/store'
 
 interface StyleActionsProps {
@@ -43,6 +43,8 @@ export default function StyleActions({ props, isWriting, isCompact }: StyleActio
         hasTransparent={!isLine && key !== 'textFill'}
         value={sharedValue(props, key)}
         onChange={(color) => update(key, color)}
+        sharedAlpha={props.sharedAlphas?.[key]}
+        onAdjust={(change) => update(key, eachColor(change))}
         onTokenSelect={isSticky ? undefined : (tokenId) => bind(key, tokenId)}
         boundTokenId={props.tokenRefs?.[key]}
       />

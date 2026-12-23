@@ -11,6 +11,8 @@ interface NumberInputProps {
   // 選んだ要素ごとに違うときは undefined（「混在」と表示する）
   value: number | undefined
   onChange: (value: number) => void
+  // 値が要素ごとに違うときの ↑↓。渡した関数で、要素ごとの値から次の値を求める
+  onStep?: (step: (current: number) => number) => void
   min?: number
   max?: number
   // 左端に添える短い記号やアイコン
@@ -33,6 +35,7 @@ export default function NumberInput({
   label,
   value,
   onChange,
+  onStep,
   min = -Infinity,
   max = Infinity,
   mark,
@@ -51,8 +54,9 @@ export default function NumberInput({
     if (document.activeElement === ref.current) ref.current?.select()
   }, [value])
 
+  const clamp = (next: number): number => Math.min(max, Math.max(min, round(next)))
   const apply = (next: number) => {
-    const clamped = Math.min(max, Math.max(min, round(next)))
+    const clamped = clamp(next)
     if (value === undefined || clamped !== round(value)) onChange(clamped)
   }
   const commit = () => {
@@ -76,8 +80,10 @@ export default function NumberInput({
       requestAnimationFrame(() => input.blur())
     } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault()
-      const base = (draft === null ? null : evaluate(draft)) ?? value ?? 0
-      apply(base + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? BIG_STEP : 1))
+      const base = (draft === null ? null : evaluate(draft)) ?? value
+      const delta = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? BIG_STEP : 1)
+      if (base === undefined) onStep?.((current) => clamp(current + delta))
+      else apply(base + delta)
       setDraft(null)
       requestAnimationFrame(() => input.select())
     }

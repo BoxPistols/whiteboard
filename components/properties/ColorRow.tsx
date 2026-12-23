@@ -3,24 +3,21 @@
 import ColorButton from '@/components/color/ColorButton'
 import HexInput from '@/components/color/HexInput'
 import type { ColorPickerProps } from '@/components/color/ColorPicker'
-import NumberInput from '@/components/ui/NumberInput'
-import { hexToRgba, parseColor } from '@/lib/colorUtils'
+import OpacityInput, { isEmptyColor, toColor } from '@/components/color/OpacityInput'
+import { parseColor } from '@/lib/colorUtils'
 import { PANEL_LABELS } from '@/lib/editor/labels'
-import { TRANSPARENT } from '@/lib/editor/swatches'
 
 interface ColorRowProps extends ColorPickerProps {
   label: string
   face?: 'fill' | 'stroke' | 'text'
 }
 
-const toColor = (hex: string, percent: number): string =>
-  percent >= 100 ? hex : hexToRgba(hex, percent / 100)
-
 // 色の見本・番号・不透明度を1行に並べる
 export default function ColorRow({ label, face, value, onChange, ...picker }: ColorRowProps) {
-  const isEmpty = value === TRANSPARENT || value === ''
+  const isMixed = value === undefined
   const { hex, alpha } = parseColor(value ?? '')
-  const percent = Math.round((isEmpty ? 0 : alpha) * 100)
+  // 色を選んでも、透け具合は変えない（塗っていないときは、透けない色にする）
+  const percent = Math.round((isMixed ? (picker.sharedAlpha ?? 1) : alpha) * 100) || 100
 
   return (
     <div className="flex items-center gap-1.5">
@@ -35,16 +32,15 @@ export default function ColorRow({ label, face, value, onChange, ...picker }: Co
       />
       <HexInput
         label={label}
-        value={value === undefined ? undefined : isEmpty ? '' : hex}
-        onChange={(next) => onChange(toColor(next, percent || 100))}
+        value={isMixed ? undefined : isEmptyColor(value) ? '' : hex}
+        onChange={(next) => onChange(toColor(next, percent))}
       />
-      <NumberInput
+      <OpacityInput
         label={`${label}の${PANEL_LABELS.opacity}`}
-        value={value === undefined ? undefined : percent}
-        onChange={(next) => onChange(toColor(hex, next))}
-        min={0}
-        max={100}
-        unit="%"
+        value={value}
+        onChange={onChange}
+        sharedAlpha={picker.sharedAlpha}
+        onAdjust={picker.onAdjust}
         className="w-[68px] flex-shrink-0"
       />
     </div>

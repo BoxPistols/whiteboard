@@ -14,7 +14,7 @@ import PanelSection from '@/components/ui/PanelSection'
 import Segmented from '@/components/ui/Segmented'
 import { useShortcutText } from '@/hooks/useShortcutText'
 import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
-import { hasValue, sharedValue } from '@/lib/editor/selectionValues'
+import { eachColor, hasValue, sharedValue } from '@/lib/editor/selectionValues'
 import { useCanvasStore, type ObjectProperties } from '@/lib/store'
 import ColorRow from './ColorRow'
 import NumberRow from './NumberRow'
@@ -42,6 +42,8 @@ export function FillSection({ props }: SectionProps) {
         variant={isSticky ? 'sticky' : 'basic'}
         value={sharedValue(props, 'fill')}
         onChange={(color) => update('fill', color)}
+        sharedAlpha={props.sharedAlphas?.fill}
+        onAdjust={(change) => update('fill', eachColor(change))}
         onTokenSelect={isSticky ? undefined : (id) => bind('fill', id)}
         boundTokenId={props.tokenRefs?.fill}
       />
@@ -62,6 +64,8 @@ export function StrokeSection({ props }: SectionProps) {
         hasTransparent={!isLine}
         value={sharedValue(props, 'stroke')}
         onChange={(color) => update('stroke', color)}
+        sharedAlpha={props.sharedAlphas?.stroke}
+        onAdjust={(change) => update('stroke', eachColor(change))}
         onTokenSelect={(id) => bind('stroke', id)}
         boundTokenId={props.tokenRefs?.stroke}
       />
@@ -105,6 +109,8 @@ export function TextSection({ props }: SectionProps) {
         hasTransparent={false}
         value={sharedValue(props, 'textFill')}
         onChange={(color) => update('textFill', color)}
+        sharedAlpha={props.sharedAlphas?.textFill}
+        onAdjust={(change) => update('textFill', eachColor(change))}
         onTokenSelect={(id) => bind('textFill', id)}
         boundTokenId={props.tokenRefs?.textFill}
       />

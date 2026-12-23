@@ -1,7 +1,7 @@
 'use client'
 
 import NumberInput from '@/components/ui/NumberInput'
-import { sharedValue } from '@/lib/editor/selectionValues'
+import { eachNumber, sharedValue } from '@/lib/editor/selectionValues'
 import { useCanvasStore, type ObjectProperties } from '@/lib/store'
 import TokenButton from './TokenButton'
 
@@ -26,6 +26,7 @@ export default function NumberRow({ label, prop, props, min, max }: NumberRowPro
         label={label}
         value={sharedValue(props, prop)}
         onChange={(value) => update(prop, value)}
+        onStep={(step) => update(prop, eachNumber(step))}
         min={min}
         max={max}
         className="w-[68px] flex-shrink-0"

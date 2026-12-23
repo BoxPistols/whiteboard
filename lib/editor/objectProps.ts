@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { readRgba } from '../colorUtils'
 import type { ObjectProperties, SelectionKind } from '../store'
 import { getObjectSize, walkObjects } from '../geometry/resize'
 import { getLinearEndpoints, isLinearObject } from '../geometry/linear'
@@ -198,6 +199,17 @@ const readSharedComponent = ([first, ...rest]: ObjectProperties[]): ObjectProper
   return { componentId, ...(isMixed ? { mixed: ['variantId'] } : { variantId }) }
 }
 
+const COLOR_KEYS = ['fill', 'stroke', 'textFill'] as const
+
+// 塗っていないものを除いて、すべて同じ透け具合の項目
+const readSharedAlphas = (all: ObjectProperties[]): ObjectProperties['sharedAlphas'] =>
+  Object.fromEntries(
+    COLOR_KEYS.flatMap((key) => {
+      const [alpha, ...rest] = new Set(all.flatMap((p) => readRgba(p[key])?.a ?? []))
+      return alpha !== undefined && rest.length === 0 ? [[key, alpha]] : []
+    })
+  )
+
 // 複数選択のときの値。要素ごとに違うものは mixed に入れ、値は先頭の要素のものを返す
 export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
   const all = objects.map(readObjectProps)
@@ -214,7 +226,14 @@ export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
     result[key] = values[0]
     if (values.some((v) => v !== values[0])) mixed.push(key)
   })
-  return { ...component, ...result, mixed, ...readTokenUse(objects) } as ObjectProperties
+  const sharedAlphas = readSharedAlphas(all)
+  return {
+    ...component,
+    ...result,
+    mixed,
+    sharedAlphas,
+    ...readTokenUse(objects),
+  } as ObjectProperties
 }
 
 // 選択全体の値。単体・複数のどちらでも、画面にそのまま出せる形で返す

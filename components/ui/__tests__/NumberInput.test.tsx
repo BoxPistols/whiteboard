@@ -164,6 +164,30 @@ describe('NumberInput（数値の入力欄）', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('値が違うままの欄で ↑↓ を押すと、要素ごとの値から増減し、範囲の端で止まる', async () => {
+    const user = userEvent.setup()
+    const [onChange, onStep] = [vi.fn(), vi.fn()]
+    render(
+      <NumberInput
+        label="幅"
+        value={undefined}
+        onChange={onChange}
+        onStep={onStep}
+        min={1}
+        max={50}
+      />
+    )
+    const stepped = () => [16, 45].map(onStep.mock.lastCall![0])
+    await user.click(input())
+    await user.keyboard('{ArrowUp}')
+    expect(stepped()).toEqual([17, 46])
+    await user.keyboard('{Shift>}{ArrowUp}{/Shift}')
+    expect(stepped()).toEqual([26, 50])
+    await user.keyboard('{Shift>}{ArrowDown}{/Shift}')
+    expect(stepped()).toEqual([6, 35])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('日本語の変換を確定する Enter では、まだ確定しない', async () => {
     const user = userEvent.setup()
     const onChange = show()
