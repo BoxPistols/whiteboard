@@ -14,7 +14,7 @@ import { stringifyCanvas } from '../canvas/serialize'
 import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
 import { toWriteError } from '../dom/safeStorage'
 import { NOTICE_LABELS } from '../editor/labels'
-import { refreshAutoName } from '../editor/layerNames'
+import { refreshLayer } from '../editor/layerNames'
 import {
   DEFAULT_PAGE_ID,
   createDefaultPages,
@@ -147,7 +147,7 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
       }
       // 書いている途中でも、一覧の名前は、書いた所までの文字に合わせて残す
       const writing = getActiveEditor(canvas) && getActiveTarget(canvas)
-      const named = writing ? refreshAutoName(writing, layers) : layers
+      const named = writing ? refreshLayer(writing, layers) : layers
       get().updatePageData(currentPageId, canvasData, named)
       return true
     },

@@ -51,14 +51,24 @@ export const autoLayerName = (obj: fabric.Object, layers: Layer[]): string =>
 export const isAutoNamed = (layer: Layer): boolean =>
   layer.isAutoNamed ?? LEGACY_AUTO_NAME.test(layer.name)
 
-// 書き換えた文字に合わせて、自動で付けた名前を付け直す。変わらないときは同じ配列を返す
-export const refreshAutoName = (obj: fabric.Object, layers: Layer[]): Layer[] => {
-  const layer = layers.find((l) => l.objectId === obj.data?.id)
-  if (!layer || !isAutoNamed(layer)) return layers
+// 書き換えた文字に合わせて、自動で付けた名前を付け直す
+const refreshName = (obj: fabric.Object, layer: Layer, layers: Layer[]): Layer => {
+  if (!isAutoNamed(layer)) return layer
   const text = headline(getObjectText(obj))
   const base = typeNameOf(obj)
   const isNumbered = layer.name.startsWith(`${base} `) || LEGACY_AUTO_NAME.test(layer.name)
   const name = text || (isNumbered ? layer.name : nextTypeName(base, layers))
-  if (name === layer.name) return layers
-  return layers.map((l) => (l === layer ? { ...l, name, isAutoNamed: true } : l))
+  return name === layer.name ? layer : { ...layer, name, isAutoNamed: true }
+}
+
+// 要素の変更に合わせて、レイヤーの種類（一覧の絵）と、自動で付けた名前を付け直す。
+// 矢じりを消して線にしたときのように、置いた後に種類が変わることがある。
+// 変わらないときは同じ配列を返す
+export const refreshLayer = (obj: fabric.Object, layers: Layer[]): Layer[] => {
+  const layer = layers.find((l) => l.objectId === obj.data?.id)
+  if (!layer) return layers
+  const type = nodeTypeOf(obj)
+  const named = refreshName(obj, layer, layers)
+  const next = type === named.type ? named : { ...named, type }
+  return next === layer ? layers : layers.map((l) => (l === layer ? next : l))
 }
