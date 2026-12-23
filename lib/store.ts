@@ -25,7 +25,8 @@ import { type Page, CANVAS_SERIALIZE_PROPS, isBackgroundDark } from './storeHelp
 import { createViewportSlice, type ViewportSlice, MIN_ZOOM, MAX_ZOOM } from './slices/viewportSlice'
 import { createLayersSlice, type LayersSlice } from './slices/layersSlice'
 import { createHistorySlice, type HistorySlice } from './slices/historySlice'
-import { createPagesSlice, type PagesSlice, defaultPageId } from './slices/pagesSlice'
+import { DEFAULT_PAGE_ID, createDefaultPages } from './editor/pageList'
+import { createPagesSlice, type PagesSlice } from './slices/pagesSlice'
 import { createObjectOpsSlice, type ObjectOpsSlice } from './slices/objectOpsSlice'
 import { createEditSlice, type EditSlice } from './slices/editSlice'
 import { createComponentsSlice, type ComponentsSlice } from './slices/componentsSlice'
@@ -211,7 +212,7 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
       canvas.setViewportTransform([1, 0, 0, 1, 0, 0])
     }
 
-    const initialPages = [{ id: defaultPageId, name: 'Page 1', canvasData: null, layers: [] }]
+    const initialPages = createDefaultPages()
     if (typeof window !== 'undefined') {
       savePagesToDB(initialPages).catch((error) => {
         console.error('Failed to save reset state:', error)
@@ -229,7 +230,7 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
       openGroupIds: [],
       clipboard: null,
       pages: initialPages,
-      currentPageId: defaultPageId,
+      currentPageId: DEFAULT_PAGE_ID,
     })
     // 消去した内容に戻れないよう、履歴も空にして始め直す
     get().clearHistory()

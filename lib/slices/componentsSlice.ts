@@ -16,7 +16,7 @@ import {
   resolveVariant,
   syncInstances,
 } from '../components/instance'
-import { dependsOn, readDefinitions } from '../components/library'
+import { dependsOn, mergeDefinitions, readDefinitions } from '../components/library'
 import { isInstance, releaseInstance } from '../components/nodePaths'
 import { getViewCenter } from '../canvas/viewport'
 import { createLayersFor } from '../editor/layerFactory'
@@ -43,7 +43,8 @@ const SAME_SPOT = 1
 // 定義はボード全体で共有し、ページをまたいで配置・一括更新できる。
 export interface ComponentsSlice {
   components: ComponentDefinition[]
-  loadSavedComponents: () => Promise<void>
+  // isReload なら、手元の内容を保存されている内容で置き換える（ほかのタブで変わったとき）
+  loadSavedComponents: (options?: { isReload?: boolean }) => Promise<void>
   mergeComponents: (definitions: unknown) => Promise<void>
   // 履歴をたどるとき、登録内容をその時点へ戻す
   restoreComponents: (components: ComponentDefinition[]) => void
@@ -92,22 +93,16 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
   get
 ) => ({
   components: [],
-  loadSavedComponents: async () => {
-    const loaded = readDefinitions(await loadLibraryRecord(COMPONENTS_STORAGE_KEY))
-    // 読込中に登録されたものを消さない
-    const current = new Set(get().components.map((c) => c.id))
-    set((s) => ({ components: [...s.components, ...loaded.filter((c) => !current.has(c.id))] }))
+  loadSavedComponents: async ({ isReload = false } = {}) => {
+    const raw = await loadLibraryRecord(COMPONENTS_STORAGE_KEY)
+    const loaded = mergeDefinitions([], readDefinitions(raw))
+    // 読み込んでいる間に登録されたものは消さない
+    set((s) => ({ components: isReload ? loaded : mergeDefinitions(loaded, s.components) }))
   },
   mergeComponents: async (definitions) => {
     const incoming = readDefinitions(definitions)
     if (incoming.length === 0) return
-    const byId = new Map(get().components.map((c) => [c.id, c]))
-    incoming.forEach((c) => {
-      const existing = byId.get(c.id)
-      // 手元の方が新しい場合は、古いファイルで巻き戻さない
-      if (!existing || existing.version < c.version) byId.set(c.id, c)
-    })
-    const components = [...byId.values()]
+    const components = mergeDefinitions(get().components, incoming)
     set({ components })
     await saveLibraryRecord(COMPONENTS_STORAGE_KEY, components)
   },

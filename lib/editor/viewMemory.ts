@@ -1,7 +1,7 @@
 import type { fabric } from 'fabric'
 import { centerOn, getViewCenter } from '../canvas/viewport'
 
-const STORAGE_KEY = 'twb-views'
+export const VIEWS_STORAGE_KEY = 'twb-views'
 
 // 画面の中央に見えている位置（ボードの座標）と、拡大率（%）
 export interface View {
@@ -23,7 +23,7 @@ const isView = (raw: unknown): raw is View => {
 
 const readMemory = (): ViewMemory => {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<ViewMemory>
+    const raw = JSON.parse(localStorage.getItem(VIEWS_STORAGE_KEY) ?? '{}') as Partial<ViewMemory>
     const views = Object.entries(raw.views ?? {}).filter(([, view]) => isView(view))
     return { pageId: raw.pageId, views: Object.fromEntries(views) }
   } catch {
@@ -41,7 +41,10 @@ export const rememberView = (canvas: fabric.Canvas, pageId: string, pageIds: str
     pageIds.includes(id)
   )
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ pageId, views: Object.fromEntries(kept) }))
+    localStorage.setItem(
+      VIEWS_STORAGE_KEY,
+      JSON.stringify({ pageId, views: Object.fromEntries(kept) })
+    )
   } catch {
     // 控えられなくても、次に開いたときに全体が表示されるだけなので無視する
   }

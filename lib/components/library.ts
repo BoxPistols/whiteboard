@@ -107,6 +107,19 @@ const migrateContent = <T extends ComponentContent>(content: T): T => ({
   node: { ...content.node, objects: mergeLegacyStickies(content.node.objects ?? []) },
 })
 
+// 一覧に加える。同じ部品は、版の新しい方を残す
+export const mergeDefinitions = (
+  current: ComponentDefinition[],
+  incoming: ComponentDefinition[]
+): ComponentDefinition[] => {
+  const byId = new Map(current.map((c) => [c.id, c]))
+  incoming.forEach((c) => {
+    const existing = byId.get(c.id)
+    if (!existing || existing.version < c.version) byId.set(c.id, c)
+  })
+  return [...byId.values()]
+}
+
 // 保存データや取り込んだファイルから、使える定義だけを現在の形式にして取り出す
 export const readDefinitions = (raw: unknown): ComponentDefinition[] => {
   if (!Array.isArray(raw)) return []

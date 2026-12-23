@@ -24,7 +24,7 @@ export const useCanvasTheme = (canvas: fabric.Canvas | null) => {
     return subscribe((state, previous) => {
       const isThemeChanged = state.theme !== previous.theme
       if (isThemeChanged || state.canvasBackground !== previous.canvasBackground) applyBackground()
-      if (isThemeChanged || state.tokensVersion !== previous.tokensVersion) applyStyles()
+      if (isThemeChanged || state.tokensData !== previous.tokensData) applyStyles()
     })
   }, [canvas])
 }

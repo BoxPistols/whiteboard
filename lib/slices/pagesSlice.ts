@@ -4,16 +4,23 @@ import type { CanvasStore } from '../store'
 import {
   savePagesToDB,
   loadPagesFromDB,
-  migrateToIndexedDB,
   onSaveStatusChange,
+  type SaveError,
   type SaveStatus,
 } from '../storage'
 import type { Page } from '../storeHelpers'
 import { stringifyCanvas } from '../canvas/serialize'
-import { PAGE_LABELS } from '../editor/labels'
+import {
+  DEFAULT_PAGE_ID,
+  createDefaultPages,
+  createPageId,
+  nextPageName,
+  uniquePageName,
+} from '../editor/pageList'
 import { getLastPageId } from '../editor/viewMemory'
 
-export const defaultPageId = 'page-1'
+// ページを読み込んでいる間の loadedPageId。どのページとも一致せず、途中の内容が保存されない
+export const LOADING_PAGE_ID = 'loading'
 
 // ファイルから読み込む1ページ分の内容
 export interface PageContent {
@@ -21,30 +28,6 @@ export interface PageContent {
   notes?: string
   canvas: object | null
   layers?: Layer[]
-}
-
-// デフォルトのページデータ
-export const defaultPages = (): Page[] => [
-  { id: defaultPageId, name: `${PAGE_LABELS.defaultName} 1`, canvasData: null, layers: [] },
-]
-
-const createPageId = (): string => `page-${crypto.randomUUID()}`
-
-// まだ使われていない番号を付ける
-const nextPageName = (pages: Page[]): string => {
-  const names = new Set(pages.map((p) => p.name))
-  let number = pages.length + 1
-  while (names.has(`${PAGE_LABELS.defaultName} ${number}`)) number += 1
-  return `${PAGE_LABELS.defaultName} ${number}`
-}
-
-// 同じ名前のページがあれば、後ろに番号を付けて見分けられるようにする
-const uniquePageName = (pages: Page[], name: string): string => {
-  const names = new Set(pages.map((p) => p.name))
-  if (!names.has(name)) return name
-  let number = 2
-  while (names.has(`${name} (${number})`)) number += 1
-  return `${name} (${number})`
 }
 
 // ページ管理（複数ページ + 永続化 + 初期化）のスライス。store.ts(モノリス)からの段階的分割。
@@ -61,9 +44,9 @@ export interface PagesSlice {
   // 初期化処理が開始済みか（同期ガード）。pagesInitialized は await 後にしか true に
   // ならず StrictMode の二重実行を弾けないため、開始時点で即立てる同期フラグを別に持つ
   pagesInitStarted: boolean
-  // 保存状態
   saveStatus: SaveStatus
-  saveError: string | null
+  // 直っていない失敗。次に保存できるまで残る
+  saveError: SaveError | null
   // 追加したページの id を返す（名前を省くと「ページ 2」のように付ける）
   addPage: (name?: string) => string
   renamePage: (id: string, name: string) => void
@@ -89,8 +72,8 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
     commit(get().pages.map((page) => (page.id === id ? { ...page, ...patch } : page)))
 
   return {
-    pages: defaultPages(),
-    currentPageId: defaultPageId,
+    pages: createDefaultPages(),
+    currentPageId: DEFAULT_PAGE_ID,
     loadedPageId: null,
     pagesInitialized: false,
     pagesInitStarted: false,
@@ -168,20 +151,13 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
       set({ pagesInitStarted: true })
 
       // 保存状態リスナーを登録（pagesInitStarted ガードにより初回のみ実行される）
-      onSaveStatusChange((status, error) => {
-        set({ saveStatus: status, saveError: error || null })
+      onSaveStatusChange((saveStatus, error) => {
+        set(saveStatus === 'saving' ? { saveStatus } : { saveStatus, saveError: error ?? null })
       })
 
       try {
-        // まずIndexedDBから読み込む
-        let pages = await loadPagesFromDB()
-
-        // IndexedDBに無い場合、localStorageから移行を試みる
-        if (!pages) {
-          pages = await migrateToIndexedDB()
-        }
-
-        if (pages && pages.length > 0) {
+        const pages = await loadPagesFromDB()
+        if (pages) {
           // 最後に開いていたページから続ける
           const lastPageId = getLastPageId()
           const currentPage = pages.find((p) => p.id === lastPageId) ?? pages[0]

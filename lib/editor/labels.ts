@@ -141,10 +141,20 @@ export const GUIDE_LABELS = {
   panTouch: '2本指で移動・拡大',
 } as const
 
+// 保存・読み込みの失敗の種類（lib/storage.ts の SaveError）ごとの知らせ
 export const SAVE_LABELS = {
-  failed: '保存に失敗しました',
-  failedHint:
-    'データを保存できませんでした。メニューの「全ページを JSON で書き出す」で、作業内容を手元に残してください。',
+  full: {
+    title: '保存できませんでした',
+    hint: 'ブラウザの保存容量がいっぱいです。使わないページや画像を消すと、また保存できます。',
+  },
+  blocked: {
+    title: '保存できませんでした',
+    hint: 'メニューの「全ページを JSON で書き出す」で、作業内容を手元に残してください。',
+  },
+  unreadable: {
+    title: '前の内容を読み込めませんでした',
+    hint: 'この画面を開き直してください。いま描いたものも、別のページとして残ります。',
+  },
 } as const
 
 export const SCALE_LABEL = '線や文字も一緒に拡大縮小'

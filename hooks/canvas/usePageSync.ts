@@ -1,51 +1,51 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
-import type { SerializedCanvas } from '@/lib/canvas/serialize'
+import { isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { stringifyCanvas } from '@/lib/canvas/serialize'
 import { isContentOutOfView } from '@/lib/canvas/viewport'
+import { loadPageContent } from '@/lib/editor/pageContent'
+import { hasSameContent, mergeSavedPages } from '@/lib/editor/pageList'
 import { reconcileLayers } from '@/lib/editor/reconcileLayers'
 import { rememberView, restoreView } from '@/lib/editor/viewMemory'
 import { dropGroupSessions } from '@/lib/groups/groupEditing'
-import { migrateCanvasJson } from '@/lib/label/legacySticky'
+import { LOADING_PAGE_ID } from '@/lib/slices/pagesSlice'
 import { getDefaultBackground } from '@/lib/slices/themeSlice'
+import { loadPagesFromDB, onSavedElsewhere } from '@/lib/storage'
 import { useCanvasStore } from '@/lib/store'
-import type { Page } from '@/lib/storeHelpers'
+import { getTextSession } from '@/lib/text/inlineEditor'
 
 const SAVE_DELAY_MS = 500
 
-const parsePage = (page: Page): SerializedCanvas | null => {
-  if (!page.canvasData) return null
-  const json = migrateCanvasJson(JSON.parse(page.canvasData) as SerializedCanvas)
-  // 何も書かれないまま保存された文字は、見えないまま残るため取り除く
-  const objects = json.objects.filter(
-    (o) => !(o.type === 'textbox' && typeof o.text === 'string' && !o.text.trim())
-  )
-  return { ...json, objects }
-}
-
-const loadContent = (canvas: fabric.Canvas, content: SerializedCanvas | null): Promise<void> => {
-  if (!content) {
-    canvas.clear()
-    return Promise.resolve()
-  }
-  return new Promise((resolve) => canvas.loadFromJSON(content, () => resolve()))
-}
-
-// 現在のページの読み込みと自動保存。
-// 読み込みが終わるまでは保存も履歴の記録もしない（途中の内容で、別のページを上書きしないため）
+// 現在のページの読み込みと自動保存。別のタブで保存された内容の取り込み
 export const usePageSync = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
-    const { getState } = useCanvasStore
+    const { getState, setState } = useCanvasStore
     let isDisposed = false
     let isLoading = false
     let loadedId: string | null = null
-    let saveTimer: ReturnType<typeof setTimeout> | null = null
+    let saveTimer: ReturnType<typeof setTimeout> | undefined
+    let adoptTimer: ReturnType<typeof setTimeout> | undefined
+
+    // 読み込みや取り込みを行う。終わるまでは保存も履歴の記録もしない
+    // （途中の内容で別のページを上書きしたり、取り込んだだけの内容を保存し返したりしないため）
+    const runQuietly = async (task: () => Promise<void>) => {
+      if (isLoading || isDisposed) return
+      isLoading = true
+      try {
+        await task()
+        if (isDisposed) return
+        canvas.requestRenderAll()
+        getState().saveHistory()
+      } finally {
+        isLoading = false
+      }
+    }
 
     const save = () => {
-      if (saveTimer) clearTimeout(saveTimer)
-      saveTimer = null
+      clearTimeout(saveTimer)
+      saveTimer = undefined
       const { pagesInitialized, isUndoRedoAction, currentPageId, layers, updatePageData } =
         getState()
       if (!pagesInitialized || isLoading || loadedId !== currentPageId) return
@@ -61,7 +61,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       }
     }
     const scheduleSave = () => {
-      if (saveTimer) clearTimeout(saveTimer)
+      clearTimeout(saveTimer)
       saveTimer = setTimeout(save, SAVE_DELAY_MS)
     }
     const keepView = () => {
@@ -81,12 +81,13 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       const page = getState().pages.find((p) => p.id === pageId)
       if (!page) return
       keepView()
+      getState().setLoadedPageId(LOADING_PAGE_ID)
       canvas.discardActiveObject()
       dropGroupSessions(canvas)
-      useCanvasStore.setState({ openGroupIds: [] })
+      setState({ openGroupIds: [] })
       getState().setLayers(page.layers ?? [])
       try {
-        await loadContent(canvas, parsePage(page))
+        await loadPageContent(canvas, page)
       } catch (e) {
         console.error('Failed to load page canvas:', e)
         getState().setLayers([])
@@ -109,22 +110,76 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     }
 
     // 読み込みの途中で別のページに切り替わったら、終わった後に最新のページを読み直す
-    const syncPage = async () => {
-      if (isLoading || !getState().pagesInitialized) return
-      isLoading = true
-      try {
-        while (!isDisposed && loadedId !== getState().currentPageId) {
-          const target = getState().currentPageId
-          await loadPage(target)
-          if (loadedId !== target) break
-        }
-        if (isDisposed) return
-        getState().restoreComponentEdit()
-        canvas.requestRenderAll()
-        getState().saveHistory()
-      } finally {
-        isLoading = false
+    const openCurrentPage = async () => {
+      while (!isDisposed && loadedId !== getState().currentPageId) {
+        const target = getState().currentPageId
+        await loadPage(target)
+        if (loadedId !== target) break
       }
+    }
+    const syncPage = async () => {
+      if (!getState().pagesInitialized) return
+      await runQuietly(async () => {
+        await openCurrentPage()
+        if (!isDisposed) getState().restoreComponentEdit()
+      })
+    }
+
+    // 操作の途中か、まだ保存していない変更があるか
+    const isBusy = () => {
+      const { pagesInitialized, isUndoRedoAction, componentEdit } = getState()
+      return (
+        !pagesInitialized ||
+        isLoading ||
+        isUndoRedoAction ||
+        !!saveTimer ||
+        !!componentEdit ||
+        isPointerActionActive(canvas) ||
+        !!getTextSession(canvas)
+      )
+    }
+    const adoptWhenIdle = () => {
+      clearTimeout(adoptTimer)
+      adoptTimer = setTimeout(() => {
+        if (isBusy()) adoptWhenIdle()
+        else void adoptPages()
+      }, SAVE_DELAY_MS)
+    }
+    // 別のタブで保存されたページに合わせる。古い内容のまま保存すると、別のタブの作業を消してしまう
+    const adoptPages = async () => {
+      // 保存できていない変更があるうちは、手元の内容を残す
+      if (getState().saveError) return
+      const saved = await loadPagesFromDB()
+      if (!saved || isDisposed) return
+      const { pages, currentPageId } = getState()
+      const open = pages.find((p) => p.id === currentPageId)
+      if (open && isBusy()) {
+        setState({ pages: mergeSavedPages(saved, open) })
+        adoptWhenIdle()
+        return
+      }
+      const next = saved.find((p) => p.id === currentPageId) ?? saved[0]
+      if (open && hasSameContent(open, next)) {
+        setState({ pages: saved })
+        return
+      }
+      await runQuietly(async () => {
+        keepView()
+        loadedId = null
+        getState().clearHistory()
+        setState({ pages: saved, currentPageId: next.id })
+        await openCurrentPage()
+      })
+    }
+    const adoptComponents = async () => {
+      await getState().loadSavedComponents({ isReload: true })
+      if (isDisposed || isBusy()) return
+      await runQuietly(async () => {
+        // 取り消しで、別のタブの変更まで巻き戻さないようにする
+        getState().clearHistory()
+        await getState().syncCanvasInstances()
+        await openCurrentPage()
+      })
     }
 
     const handleChange = ({ target }: CanvasEvent) => {
@@ -150,20 +205,18 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       'text:editing:exited': handleChange,
     })
     const unsubscribe = useCanvasStore.subscribe((state, previous) => {
-      if (
-        state.currentPageId !== previous.currentPageId ||
-        state.pagesInitialized !== previous.pagesInitialized
-      ) {
-        void syncPage()
-      }
-      // 描き終えた図形のように、要素の出し入れを伴わない変更も保存する
-      if (
-        !isLoading &&
-        state.currentPageId === previous.currentPageId &&
-        (state.layers !== previous.layers || state.history !== previous.history)
-      ) {
+      const isSamePage = state.currentPageId === previous.currentPageId
+      if (!isSamePage || state.pagesInitialized !== previous.pagesInitialized) void syncPage()
+      // 描き終えた図形のように、要素の出し入れを伴わない変更も保存する（最初の記録は変更ではない）
+      const isRecorded = state.history !== previous.history && state.historyIndex > 0
+      if (!isLoading && isSamePage && (state.layers !== previous.layers || isRecorded)) {
         scheduleSave()
       }
+    })
+    const unlistenTabs = onSavedElsewhere((record) => {
+      if (record === 'library') void adoptComponents()
+      else if (getState().pagesInitialized) void adoptPages()
+      else adoptWhenIdle()
     })
     document.addEventListener('visibilitychange', handleHidden)
     window.addEventListener('pagehide', flush)
@@ -171,7 +224,9 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     return () => {
       flush()
       isDisposed = true
+      clearTimeout(adoptTimer)
       unlisten()
+      unlistenTabs()
       unsubscribe()
       document.removeEventListener('visibilitychange', handleHidden)
       window.removeEventListener('pagehide', flush)
