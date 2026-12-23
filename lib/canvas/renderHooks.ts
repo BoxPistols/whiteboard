@@ -2,6 +2,8 @@ import { fabric } from 'fabric'
 
 const FADED_OPACITY = 0.25
 const PIXEL_TOLERANCE = 0.01
+// これより点の多い線は、毎回描き直すより下描きを使い回す方が軽い
+const COMPLEX_PATH_LENGTH = 40
 
 type Predicate = (obj: fabric.Object) => boolean
 
@@ -34,14 +36,23 @@ export const withoutDimming = <T>(canvas: fabric.StaticCanvas, run: () => T): T 
   }
 }
 
+interface CacheSize {
+  x: number
+  y: number
+  capped?: boolean
+}
+
 interface CacheInternals {
   cacheTranslationX?: number
   cacheTranslationY?: number
   cacheWidth: number
-  _getCacheCanvasDimensions: () => { x: number; y: number }
+  _getCacheCanvasDimensions: () => CacheSize
+  _limitCacheSize: (size: CacheSize) => CacheSize
 }
 
 interface RenderInternals {
+  objectCaching: boolean
+  needsItsOwnCache: () => boolean
   _setOpacity: (ctx: CanvasRenderingContext2D) => void
   _updateCacheCanvas: () => boolean
 }
@@ -53,6 +64,17 @@ const isOffPixel = (center: number | undefined, size: number): boolean => {
   return Math.abs(edge - Math.round(edge)) > PIXEL_TOLERANCE
 }
 
+// 手描きの長い線か。下描きの大きさの上限を超えるほど拡大したときは、ぼやけないよう直接描く
+const isReusedPath = (obj: fabric.Object): boolean => {
+  if (((obj as fabric.Path).path?.length ?? 0) <= COMPLEX_PATH_LENGTH) return false
+  const internals = obj as unknown as CacheInternals
+  return !internals._limitCacheSize(internals._getCacheCanvasDimensions()).capped
+}
+
+// 塗りと線、図形と文字の重なりが透けて見えないよう、1枚に描いてから薄くする必要があるか
+const isTranslucent = (obj: fabric.Object): boolean =>
+  obj.type !== 'image' && ((obj.opacity ?? 1) < 1 || isDimmed(obj))
+
 let isInstalled = false
 
 // 画面の見せ方についての、fabric の描画への追加
@@ -60,7 +82,16 @@ export const installRenderHooks = (): void => {
   if (isInstalled) return
   isInstalled = true
   const proto = fabric.Object.prototype as unknown as RenderInternals
-  const { _setOpacity, _updateCacheCanvas } = proto
+  const { needsItsOwnCache, _setOpacity, _updateCacheCanvas } = proto
+
+  // fabric は、すべての要素を下描き（キャッシュ）に描いてから画面に写す。
+  // 要素が多いと重く、大きな要素は拡大するとぼやけるため、必要なものだけにする
+  proto.objectCaching = false
+  proto.needsItsOwnCache = function (this: fabric.Object) {
+    return needsItsOwnCache.call(this) || isReusedPath(this) || isTranslucent(this)
+  }
+  // 小さな要素にも大きな下描きを用意しない
+  ;(fabric as unknown as { minCacheSideLimit: number }).minCacheSideLimit = 1
 
   proto._setOpacity = function (this: fabric.Object, ctx) {
     _setOpacity.call(this, ctx)

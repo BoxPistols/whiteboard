@@ -24,6 +24,14 @@ const parentFrameOf = (
   return canvas.getObjects().find((o) => o.data?.id === parent.objectId)
 }
 
+// フレームの中にある要素の ID
+const getFramedIds = (layers: Layer[]): Set<string | undefined> => {
+  const frameIds = new Set(layers.filter((l) => l.type === 'SECTION').map((l) => l.id))
+  return new Set(
+    layers.filter((l) => l.parentId && frameIds.has(l.parentId)).map((l) => l.objectId)
+  )
+}
+
 const isSelectable = (canvas: fabric.Canvas, obj: fabric.Object): boolean =>
   obj.visible !== false && !!obj.selectable && !!obj.evented && isInOpenGroup(canvas, obj)
 
@@ -45,7 +53,8 @@ const getSiblings = (
     const members = new Set(getFrameMembers(canvas, layers, frame))
     return candidates.filter((o) => members.has(o))
   }
-  return candidates.filter((o) => !parentFrameOf(canvas, layers, o))
+  const framedIds = getFramedIds(layers)
+  return candidates.filter((o) => !framedIds.has(o.data?.id))
 }
 
 export const selectAll = ({ canvas, state }: CommandContext): void =>
