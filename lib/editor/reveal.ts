@@ -1,6 +1,6 @@
 import type { fabric } from 'fabric'
-import { boxToScreen, panBy } from '../canvas/viewport'
-import { getSceneBox, type SceneBox } from '../geometry/absolute'
+import { boxToScreen, getVisibleBox, panBy } from '../canvas/viewport'
+import { boxesOverlap, getSceneBox, type SceneBox } from '../geometry/absolute'
 import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
 
@@ -76,6 +76,13 @@ export const revealBox = (canvas: fabric.Canvas, box: SceneBox): void => {
     }))
     .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy))
   if (dx || dy) panBy(canvas, dx, dy)
+}
+
+// 選択中の要素が、いま画面に入っているか（一部だけでもよい）
+export const isSelectionInView = (): boolean => {
+  const canvas = useCanvasStore.getState().fabricCanvas
+  const target = getActiveTarget(canvas)
+  return !!canvas && !!target && boxesOverlap(getSceneBox(target), getVisibleBox(canvas))
 }
 
 export const revealSelection = (): void => {
