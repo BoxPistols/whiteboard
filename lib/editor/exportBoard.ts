@@ -83,13 +83,15 @@ const draw = (canvas: fabric.Canvas, box: SceneBox): HTMLCanvasElement => {
   return canvas.toCanvasElement(scale / canvas.getZoom(), boxToScreen(canvas, box))
 }
 
-const toBlob = (image: HTMLCanvasElement): Promise<Blob> =>
-  new Promise((resolve, reject) =>
-    image.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Failed to create an image'))))
-  )
+// canvas の toBlob は、ブラウザの手が空くまで数秒待たされることがあるため使わない
+const toBlob = (image: HTMLCanvasElement): Blob => {
+  const [, base64] = image.toDataURL(IMAGE_TYPE).split(',')
+  if (!base64) throw new Error('Failed to create an image')
+  return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: IMAGE_TYPE })
+}
 
 // ボードの全体を画像にする。何も無いときは null
-export const exportPng = async (canvas: fabric.Canvas): Promise<Blob | null> => {
+export const exportPng = (canvas: fabric.Canvas): Blob | null => {
   const image = withWholeBoard(canvas, (box) => draw(canvas, box))
   return image && toBlob(image)
 }
@@ -116,12 +118,11 @@ const drawSelection = (canvas: fabric.Canvas): HTMLCanvasElement | null => {
 export const copySelectionAsImage = async (canvas: fabric.Canvas): Promise<void> => {
   const drawn = drawSelection(canvas)
   if (!drawn) return
-  // 画像ができるのを待たずに渡す（押した直後でないと、コピーを許可しないブラウザがあるため）
   const image = toBlob(drawn)
   try {
     await navigator.clipboard.write([new ClipboardItem({ [IMAGE_TYPE]: image })])
   } catch {
-    downloadBlob(await image, 'png')
+    downloadBlob(image, 'png')
   }
 }
 

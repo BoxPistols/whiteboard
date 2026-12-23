@@ -25,7 +25,7 @@ export const useFileActions = () => {
   const run = (action: FileAction) => {
     const { fabricCanvas: canvas, resetAll } = useCanvasStore.getState()
     if (!canvas) return
-    if (action === 'exportPng') void exportPng(canvas).then((blob) => download(blob, 'png'))
+    if (action === 'exportPng') download(exportPng(canvas), 'png')
     else if (action === 'exportSvg') download(exportSvg(canvas), 'svg')
     else if (action === 'exportJson') download(exportJson(canvas), 'json')
     else if (action === 'importJson') jsonRef.current?.click()
