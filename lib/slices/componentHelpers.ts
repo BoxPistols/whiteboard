@@ -5,6 +5,7 @@ import type { ComponentContent, ComponentDefinition } from '../components/compon
 import type { InstancePlacement } from '../components/componentTypes'
 import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
 import { relinkConnectors } from '../connectors/connectors'
+import { adjustDefaultTextColors } from '../editor/autoTextColor'
 import { createLayersFor } from '../editor/layerFactory'
 import { selectObjects } from '../editor/objectGraph'
 import { applyThemeColors } from '../editor/themeColors'
@@ -12,6 +13,7 @@ import type { Point2D } from '../geometry/linear'
 import { saveLibraryRecord } from '../storage'
 import { getDescendantIds } from '../storeHelpers'
 import { resolveTokensOnCanvas } from '../tokens/tokenResolver'
+import { getDefaultBackground } from './themeSlice'
 
 export type GetStore = () => CanvasStore
 export type SetStore = StoreApi<CanvasStore>['setState']
@@ -27,10 +29,12 @@ export const commitComponents = (set: SetStore, components: ComponentDefinition[
 // 作り直した要素の色を、現在のテーマとトークンに合わせる。
 // 文字の白・黒は後ろの色で決まるため、ほかの色が決まってから合わせる
 export const applyCurrentStyles = (get: GetStore, canvas: fabric.Canvas): void => {
-  const { tokensData, theme, applyAutoInvertText } = get()
+  const { tokensData, theme, autoInvertText, canvasBackground } = get()
   applyThemeColors(canvas, theme)
   resolveTokensOnCanvas(canvas, tokensData, theme, theme)
-  applyAutoInvertText()
+  if (autoInvertText) {
+    adjustDefaultTextColors(canvas, canvasBackground || getDefaultBackground(theme))
+  }
 }
 
 export const placementAt = (
