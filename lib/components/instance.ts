@@ -9,11 +9,12 @@ import {
   refitGroupInPlace,
   resizeObjectTo,
 } from '../geometry/resize'
-import { isArrowObject } from '../geometry/linear'
+import { isLinearObject } from '../geometry/linear'
 import { refitAncestors } from '../groups/containers'
 import { canHaveLabel, markDirty, setLabel } from '../label/shapeLabel'
 import { fitTextWidth } from '../text/textObject'
 import { isTextObject } from '../text/textTypes'
+import { dropTokenRefs } from '../tokens/refKeys'
 import type {
   ComponentContent,
   ComponentDefinition,
@@ -75,31 +76,29 @@ const setNodeText = (obj: fabric.IText, text: string, siblings: fabric.Object[])
   }
 }
 
+// 上書きした色は、トークンの反映でも明暗の切り替えでも変えない
+const paintNode = (target: fabric.Object, { fill, stroke }: NodeOverride): void => {
+  const lineColor = stroke ?? fill
+  // 線と矢印は、軸と矢じりを同じ色に保つ
+  const colors = isLinearObject(target) ? { fill: lineColor, stroke: lineColor } : { fill, stroke }
+  Object.entries(colors).forEach(([key, color]) => {
+    if (color === undefined) return
+    target.set({ [key]: color })
+    dropTokenRefs(target, key)
+    if (target.data) target.data = { ...target.data, baseTheme: undefined }
+  })
+}
+
 const applyNodeOverride = (group: fabric.Object, key: string, override: NodeOverride): void => {
   const target = findNode(group, key)
   if (!target) return
-  const { text, fill, stroke } = override
+  const { text } = override
   const parent = (target.group ?? group) as fabric.Group
   if (text !== undefined) {
     if (isTextObject(target)) setNodeText(target, text, parent.getObjects())
     else if (canHaveLabel(target)) setLabel(target, { text })
   }
-  const refs = { ...target.data?.tokenRefs }
-  if (fill !== undefined) {
-    target.set({ fill })
-    delete refs.fill
-    if (isArrowObject(target)) target.set({ stroke: fill })
-  }
-  if (stroke !== undefined) {
-    target.set({ stroke })
-    delete refs.stroke
-  }
-  // 上書きした色が、トークンの再解決で元に戻らないよう参照を外す
-  if (target.data) {
-    const hasColor = fill !== undefined || stroke !== undefined
-    // 上書きした色はテーマ切替の自動変換も受けない
-    target.data = { ...target.data, tokenRefs: refs, ...(hasColor && { baseTheme: undefined }) }
-  }
+  paintNode(target, override)
   markDirty(target)
   // 文字がはみ出した場合も、外側のグループの描画範囲に収める
   if (text !== undefined) refitAncestors(parent)

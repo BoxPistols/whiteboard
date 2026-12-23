@@ -14,12 +14,11 @@ import {
 import { refitSelection } from '../editor/objectGraph'
 import { getFollowers, isFrame } from '../frames/frames'
 import { getSceneBox, moveInScene } from '../geometry/absolute'
-import { isLinearObject } from '../geometry/linear'
 import { walkObjects } from '../geometry/resize'
 import { refitAncestors } from '../groups/containers'
 import { hasLabelStyle, markDirty, resolveLabelFill, setLabel } from '../label/shapeLabel'
 import { getActiveTarget } from '../text/editingOwner'
-import { isTextObject } from '../text/textTypes'
+import { dropTokenRefs, refKeysFor } from '../tokens/refKeys'
 import type { BindableProp } from '../tokens/tokenConstants'
 import { applyResolvedValue, coerceForProp, resolveToken } from '../tokens/tokenResolver'
 import { recordInstanceResize } from './componentsSlice'
@@ -44,12 +43,6 @@ const canBind = (obj: fabric.Object, key: BindableProp): boolean => {
 const bindTargets = (obj: fabric.Object): fabric.Object[] => {
   if (isInstance(obj)) return []
   return obj.type === 'group' ? (obj as fabric.Group).getObjects().flatMap(bindTargets) : [obj]
-}
-
-// 参照を書き込むキー。文字だけの要素の色は fill に、線は軸と矢じりの両方に持つ
-const refKeysFor = (obj: fabric.Object, key: BindableProp): BindableProp[] => {
-  if (isTextObject(obj)) return [key === 'textFill' ? 'fill' : key]
-  return isLinearObject(obj) && (key === 'fill' || key === 'stroke') ? ['fill', 'stroke'] : [key]
 }
 
 // 選択オブジェクトへの操作（プロパティ編集 / ナッジ移動 / トークン参照 / テキスト自動反転）のスライス。
@@ -168,12 +161,7 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       // 現在値は維持したまま参照だけ外す
       selectedObjectsOf(active)
         .flatMap(bindTargets)
-        .filter((obj) => obj.data?.tokenRefs)
-        .forEach((obj) => {
-          const removed = new Set<string>(refKeysFor(obj, key))
-          const refs = Object.entries(obj.data?.tokenRefs ?? {}).filter(([k]) => !removed.has(k))
-          obj.data = { ...obj.data, tokenRefs: Object.fromEntries(refs) }
-        })
+        .forEach((obj) => dropTokenRefs(obj, key))
       commit(canvas, active)
     },
     moveSelectedObject: (direction, useNudge) => {
