@@ -29,7 +29,7 @@ interface FloatingBarProps {
   // 選択中の要素の範囲（キャンバスの左上から測った画面上の位置）
   box: SceneBox
   kind: SelectionKind
-  // 中身が「完了」だけのとき。Esc の無い、指で操作する端末でだけ出す
+  // 中身が「貼り付け」や「完了」だけのとき。キーの無い、指で操作する端末でだけ出す
   isTouchOnly?: boolean
   children: ReactNode
 }
@@ -84,7 +84,9 @@ export default function SelectionBar({ isFloating }: SelectionBarProps) {
   useSelectionAnchor(canvas, setBox)
   if (!canvas || !box || !props?.kind) return null
 
-  const actions = <SelectionActions props={props} isWriting={isWriting} isDocked={!isFloating} />
+  const actions = (
+    <SelectionActions canvas={canvas} props={props} isWriting={isWriting} isDocked={!isFloating} />
+  )
   if (isFloating) {
     return (
       <FloatingBar

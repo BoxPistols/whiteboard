@@ -188,6 +188,10 @@ export const NOTICE_LABELS = {
   show: '戻す',
   locked: 'ロックしました',
   unlock: '解除',
+  copied: 'コピーしました',
+  copyFailed: 'コピーできませんでした',
+  pasteEmpty: '貼り付けられる文字がありません',
+  pasteFailed: 'クリップボードを読み取れませんでした。ブラウザの許可を確かめてください',
 } as const
 
 // 保存・読み込みの失敗の種類（lib/storage.ts の SaveError）ごとの知らせ

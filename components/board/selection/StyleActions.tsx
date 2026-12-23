@@ -29,7 +29,7 @@ export default function StyleActions({ props, isWriting, isCompact }: StyleActio
   const isSticky = kind === 'sticky'
   const isText = kind === 'text' || isSticky
   // 図形や線では、文字があるか、書いている間だけ文字の操作を出す。
-  // 部品の中の文字は、書いている間も書式を変えられない
+  // 部品の中の文字は、置いた先では太字（⌘B）しか変えられないため、ここには出さない
   const hasText = isText || (isWriting && hasValue(props, 'fontSize')) || (count === 1 && !!text)
   // ダブルクリックや Enter を知らなくても、図形や線に文字を書けるようにする
   const canWrite = !isWriting && !hasText && count === 1 && (kind === 'shape' || kind === 'linear')
