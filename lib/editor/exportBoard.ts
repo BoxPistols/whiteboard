@@ -7,6 +7,7 @@ import { downloadBlob } from '../dom/download'
 import { getFollowers, isFrame } from '../frames/frames'
 import { getSceneBox, unionBoxes, type SceneBox } from '../geometry/absolute'
 import { withClosedGroups } from '../groups/groupEditing'
+import { getPaintedBox } from '../label/lineLabel'
 import type { PageContent } from '../slices/pagesSlice'
 import { useCanvasStore } from '../store'
 import { stopTextEditing } from '../text/inlineEditor'
@@ -44,7 +45,7 @@ const readPages = (file: BoardFile): PageContent[] => {
 const isExported = (obj: fabric.Object): boolean => !obj.excludeFromExport && obj.visible !== false
 
 const boxOf = (objects: fabric.Object[], margin: number): SceneBox => {
-  const { left, top, width, height } = unionBoxes(objects.map(getSceneBox))
+  const { left, top, width, height } = unionBoxes(objects.map(getPaintedBox))
   return {
     left: left - margin,
     top: top - margin,

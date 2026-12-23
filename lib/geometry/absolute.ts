@@ -31,6 +31,15 @@ export const toParentPoint = (obj: fabric.Object, p: Point2D): Point2D => {
 export const getSceneCenter = (obj: fabric.Object): Point2D =>
   toScenePoint(obj, obj.getCenterPoint())
 
+// 点をすべて含む、いちばん小さな長方形
+export const boxOfPoints = (points: Point2D[]): SceneBox => {
+  const xs = points.map((p) => p.x)
+  const ys = points.map((p) => p.y)
+  const left = Math.min(...xs)
+  const top = Math.min(...ys)
+  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top }
+}
+
 // ボード全体の座標での外接矩形（回転・グループの変形込み、線幅を含む）
 export const getSceneBox = (obj: fabric.Object): SceneBox => {
   const { x: w, y: h } = (
@@ -49,11 +58,7 @@ export const getSceneBox = (obj: fabric.Object): SceneBox => {
       y: center.y + dx * Math.sin(rad) + dy * Math.cos(rad),
     })
   )
-  const xs = corners.map((c) => c.x)
-  const ys = corners.map((c) => c.y)
-  const left = Math.min(...xs)
-  const top = Math.min(...ys)
-  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top }
+  return boxOfPoints(corners)
 }
 
 export const unionBoxes = (boxes: SceneBox[]): SceneBox => {

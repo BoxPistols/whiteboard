@@ -11,3 +11,15 @@ export const strokePoints = (
   if (isClosed) ctx.closePath()
   ctx.stroke()
 }
+
+// ボードより十分に大きい範囲
+export const CLIP_EXTENT = 100_000
+
+// 点を結んだ範囲の中には、この後の描画が掛からないようにする
+export const clipOutside = (ctx: CanvasRenderingContext2D, points: Point2D[]): void => {
+  ctx.beginPath()
+  ctx.rect(-CLIP_EXTENT, -CLIP_EXTENT, CLIP_EXTENT * 2, CLIP_EXTENT * 2)
+  points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)))
+  ctx.closePath()
+  ctx.clip('evenodd')
+}

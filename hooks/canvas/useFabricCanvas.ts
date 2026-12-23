@@ -10,7 +10,7 @@ import {
   LINE_HIT_TOLERANCE,
 } from '@/lib/editor/objectBehavior'
 import { MARQUEE_FILL, SELECTION_COLOR } from '@/lib/editor/uiColors'
-import { installLabelRendering } from '@/lib/label/shapeLabel'
+import { installLabelRendering } from '@/lib/label/labelRender'
 import { installSmartWrap } from '@/lib/label/smartWrap'
 import { useCanvasStore } from '@/lib/store'
 

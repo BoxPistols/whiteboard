@@ -1,5 +1,6 @@
 'use client'
 
+import CommandButton from '@/components/board/CommandButton'
 import ColorButton from '@/components/color/ColorButton'
 import HeadsControl from '@/components/controls/HeadsControl'
 import StrokeControl from '@/components/controls/StrokeControl'
@@ -27,8 +28,11 @@ export default function StyleActions({ props, isWriting, isCompact }: StyleActio
   const isLine = kind === 'linear' || kind === 'pen'
   const isSticky = kind === 'sticky'
   const isText = kind === 'text' || isSticky
-  // 図形では、文字があるか、書いている間だけ文字の操作を出す
-  const hasText = isText || isWriting || (count === 1 && !!text)
+  // 図形や線では、文字があるか、書いている間だけ文字の操作を出す。
+  // 部品の中の文字は、書いている間も書式を変えられない
+  const hasText = isText || (isWriting && hasValue(props, 'fontSize')) || (count === 1 && !!text)
+  // ダブルクリックや Enter を知らなくても、図形や線に文字を書けるようにする
+  const canWrite = !isWriting && !hasText && count === 1 && (kind === 'shape' || kind === 'linear')
 
   const renderColor = (key: ColorKey, label: string, face: 'fill' | 'stroke' | 'text') =>
     hasValue(props, key) && (
@@ -77,6 +81,7 @@ export default function StyleActions({ props, isWriting, isCompact }: StyleActio
           onChange={(heads) => update('heads', heads)}
         />
       )}
+      {canWrite && <CommandButton id="openSelection" Icon={TextIcon} label={STYLE_LABELS.write} />}
       {textActions && isCompact ? (
         <PopoverButton
           label={PANEL_LABELS.text}

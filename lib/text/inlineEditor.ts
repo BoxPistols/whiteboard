@@ -1,14 +1,18 @@
 import { fabric } from 'fabric'
 import { getNodeKey } from '../components/nodePaths'
 import { getOutline, isInsideOutline } from '../connectors/connectorGeometry'
-import type { Point2D } from '../geometry/linear'
+import { isLinearObject, type Point2D } from '../geometry/linear'
+import { getLineLabelArea, isOverLineLabel } from '../label/lineLabel'
 import {
   canHaveLabel,
   createLabel,
   fitLabel,
+  fitLabelWidth,
   getLabelCenterY,
   labelTextOptions,
-  setLabelHidden,
+  markDirty,
+  removeLabel,
+  setLabelEditor,
 } from '../label/shapeLabel'
 import { useCanvasStore } from '../store'
 import { setEditingOwner } from './editingOwner'
@@ -21,7 +25,7 @@ interface EditorInternals {
   calcTextHeight: () => number
 }
 
-// 図形の中の文字を編集している間の控え。node は文字を持つ要素、owner は選択の対象になる要素
+// 図形の中や線の上の文字を編集している間の控え。node は文字を持つ要素、owner は選択の対象になる要素
 // （ふつうは同じもの。部品のインスタンスの中では、owner がインスタンス）
 export interface TextSession {
   editor: fabric.Textbox
@@ -55,26 +59,47 @@ export const isTextEditable = (obj: fabric.Object | null | undefined): obj is fa
   isTextObject(obj) || canHaveLabel(obj)
 
 // 入力欄が反応する範囲。図形の余白をクリックしても、入力を続けられるようにする
-export const isInsideTextSession = (session: TextSession, point: Point2D): boolean =>
-  isTextObject(session.node) ? false : isInsideOutline(getOutline(session.node), point)
+export const isInsideTextSession = ({ node }: TextSession, point: Point2D): boolean => {
+  if (isTextObject(node)) return false
+  return isLinearObject(node)
+    ? isOverLineLabel(node, point)
+    : isInsideOutline(getOutline(node), point)
+}
 
-// 入力欄を、文字が描かれている場所にぴったり重ねる
-const placeEditor = ({ editor, node }: TextSession): void => {
+interface TextPlacement {
+  center: Point2D
+  angle: number
+  scaleX: number
+  scaleY: number
+}
+
+// 文字が描かれている場所と向き。図形の中の文字は図形と一緒に傾き、線の上の文字はいつも水平になる。
+// 図形自身の拡大率は文字に掛からないため、親の分だけを使う
+const getTextPlacement = (node: fabric.Object, textHeight: number): TextPlacement => {
+  const area = getLineLabelArea(node)
+  if (area) return { center: area.center, angle: 0, scaleX: area.scale, scaleY: area.scale }
   const { angle, scaleX, scaleY, translateX, translateY } = fabric.util.qrDecompose(
     node.calcTransformMatrix() as number[]
   ) as Record<'angle' | 'scaleX' | 'scaleY' | 'translateX' | 'translateY', number>
-  // 図形自身の拡大率は文字に掛からないため、親の分だけを使う
-  const isText = isTextObject(node)
-  const kx = isText ? scaleX : scaleX / (node.scaleX || 1)
-  const ky = isText ? scaleY : scaleY / (node.scaleY || 1)
-  const offset = isText ? 0 : getLabelCenterY(node, internalsOf(editor).calcTextHeight()) * ky
+  if (isTextObject(node)) {
+    return { center: { x: translateX, y: translateY }, angle, scaleX, scaleY }
+  }
+  const kx = scaleX / (node.scaleX || 1)
+  const ky = scaleY / (node.scaleY || 1)
+  const offset = getLabelCenterY(node, textHeight) * ky
   const rad = (angle * Math.PI) / 180
-  editor.set({ angle, scaleX: kx, scaleY: ky })
-  editor.setPositionByOrigin(
-    new fabric.Point(translateX - Math.sin(rad) * offset, translateY + Math.cos(rad) * offset),
-    'center',
-    'center'
-  )
+  const center = {
+    x: translateX - Math.sin(rad) * offset,
+    y: translateY + Math.cos(rad) * offset,
+  }
+  return { center, angle, scaleX: kx, scaleY: ky }
+}
+
+// 入力欄を、文字が描かれている場所にぴったり重ねる
+const placeEditor = ({ editor, node }: TextSession): void => {
+  const { center, ...plane } = getTextPlacement(node, internalsOf(editor).calcTextHeight())
+  editor.set(plane)
+  editor.setPositionByOrigin(new fabric.Point(center.x, center.y), 'center', 'center')
   editor.setCoords()
 }
 
@@ -87,7 +112,7 @@ const createEditor = (node: fabric.Object): fabric.Textbox => {
       }
     : labelTextOptions(node, createLabel(node))
   const text = isTextObject(node) ? (node.text ?? '') : createLabel(node).text
-  return new fabric.Textbox(text, {
+  const editor = new fabric.Textbox(text, {
     ...options,
     originX: 'center',
     originY: 'center',
@@ -99,9 +124,11 @@ const createEditor = (node: fabric.Object): fabric.Textbox => {
     lockMovementY: true,
     objectCaching: false,
   } as fabric.ITextboxOptions)
+  fitLabelWidth(node, editor)
+  return editor
 }
 
-// 図形や部品の中の文字は、その場に重ねた入力欄で編集し、終わったら書き戻す
+// 図形の中・線の上・部品の中の文字は、その場に重ねた入力欄で編集し、終わったら書き戻す
 const editInPlace = (
   canvas: fabric.Canvas,
   node: fabric.Object,
@@ -109,7 +136,7 @@ const editInPlace = (
   isSelectAll: boolean
 ): void => {
   const isInInstance = owner !== node
-  const dataBefore = node.data
+  const hadLabel = !!node.data?.label
   if (!isTextObject(node)) node.data = { ...node.data, label: createLabel(node) }
   const editor = createEditor(node)
   const session: TextSession = { editor, node, owner }
@@ -122,8 +149,19 @@ const editInPlace = (
       fitLabel(node, internalsOf(editor).calcTextHeight())
     }
     if (isTextObject(node)) fitTextWidth(editor)
-    else placeEditor(session)
+    else {
+      fitLabelWidth(node, editor)
+      placeEditor(session)
+    }
+    markDirty(node)
     canvas.requestRenderAll()
+  }
+
+  // 書いている途中で書式を変えたら、入力欄にもすぐに反映する
+  const handleStyleChange = ({ target }: fabric.IEvent) => {
+    if (target !== node || !node.data?.label) return
+    editor.set(labelTextOptions(node, node.data.label))
+    handleChange()
   }
 
   const handleExit = () => {
@@ -133,10 +171,12 @@ const editInPlace = (
     const isSelectingOwner = !isLeaving
     // fabric が続けて出すイベントは、入力欄を対象にしたものなので、先に取り外して止める
     canvas.off('mouse:move', internalsOf(editor).mouseMoveHandler)
+    canvas.off('object:modified', handleStyleChange)
     canvas.remove(editor)
     sessions.delete(canvas)
-    setLabelHidden(node, false)
-    if (!isChanged) node.data = dataBefore
+    setLabelEditor(node, null)
+    // 何も書かなかった要素や、文字を消した線に、書式だけを残さない
+    if (!text.trim() && (!hadLabel || isLinearObject(node))) removeLabel(node)
     if (isSelectingOwner) canvas.setActiveObject(owner)
     canvas.requestRenderAll()
     if (!isChanged) return
@@ -153,10 +193,11 @@ const editInPlace = (
   }
   editor.on('changed', handleChange)
   editor.on('editing:exited', handleExit)
+  canvas.on('object:modified', handleStyleChange)
 
   sessions.set(canvas, session)
   setEditingOwner(editor, owner)
-  setLabelHidden(node, true)
+  setLabelEditor(node, editor)
   canvas.add(editor)
   placeEditor(session)
   canvas.setActiveObject(editor)

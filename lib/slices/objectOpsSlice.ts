@@ -16,7 +16,7 @@ import { getSceneBox, moveInScene } from '../geometry/absolute'
 import { isLinearObject } from '../geometry/linear'
 import { refitGroupInPlace, walkObjects } from '../geometry/resize'
 import { refitAncestors } from '../groups/containers'
-import { canHaveLabel, markDirty, resolveLabelFill, setLabel } from '../label/shapeLabel'
+import { hasLabelStyle, markDirty, resolveLabelFill, setLabel } from '../label/shapeLabel'
 import { getActiveTarget } from '../text/editingOwner'
 import { isTextObject } from '../text/textTypes'
 import type { BindableProp } from '../tokens/tokenConstants'
@@ -32,7 +32,7 @@ const canBind = (obj: fabric.Object, key: BindableProp): boolean => {
   const kind = kindOfObject(obj)
   if (kind === 'image') return false
   if (kind === 'text') return key === 'textFill' || key === 'fill' || key === 'fontSize'
-  if (key === 'textFill' || key === 'fontSize') return canHaveLabel(obj)
+  if (key === 'textFill' || key === 'fontSize') return hasLabelStyle(obj)
   if (key === 'cornerRadius') return obj.type === 'rect' && kind !== 'sticky'
   if (key === 'fill') return kind !== 'pen'
   return kind !== 'sticky'

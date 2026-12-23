@@ -8,6 +8,7 @@ import { useSelectionAnchor } from '@/hooks/canvas/useSelectionAnchor'
 import { useFloating } from '@/hooks/useFloating'
 import type { AnchorRect } from '@/lib/dom/placement'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
+import { hasValue } from '@/lib/editor/selectionValues'
 import type { SceneBox } from '@/lib/geometry/absolute'
 import { useCanvasStore, type SelectionKind } from '@/lib/store'
 import SelectionActions from './selection/SelectionActions'
@@ -28,10 +29,12 @@ interface FloatingBarProps {
   // 選択中の要素の範囲（キャンバスの左上から測った画面上の位置）
   box: SceneBox
   kind: SelectionKind
+  // 中身が「完了」だけのとき。Esc の無い、指で操作する端末でだけ出す
+  isTouchOnly?: boolean
   children: ReactNode
 }
 
-function FloatingBar({ canvas, box, kind, children }: FloatingBarProps) {
+function FloatingBar({ canvas, box, kind, isTouchOnly, children }: FloatingBarProps) {
   const ref = useRef<HTMLDivElement>(null)
   const getBounds = (): AnchorRect => {
     const { left, right, top, bottom } = canvas.getElement().getBoundingClientRect()
@@ -60,7 +63,7 @@ function FloatingBar({ canvas, box, kind, children }: FloatingBarProps) {
       role="toolbar"
       aria-label={EDITOR_LABELS.selectionBar}
       style={style}
-      className={`fixed z-20 ${BAR_CLASS}`}
+      className={`fixed z-20 ${BAR_CLASS} ${isTouchOnly ? 'hidden touch:flex' : ''}`}
     >
       {children}
     </div>
@@ -84,7 +87,12 @@ export default function SelectionBar({ isFloating }: SelectionBarProps) {
   const actions = <SelectionActions props={props} isWriting={isWriting} isDocked={!isFloating} />
   if (isFloating) {
     return (
-      <FloatingBar canvas={canvas} box={box} kind={props.kind}>
+      <FloatingBar
+        canvas={canvas}
+        box={box}
+        kind={props.kind}
+        isTouchOnly={isWriting && !hasValue(props, 'fontSize')}
+      >
         {actions}
       </FloatingBar>
     )

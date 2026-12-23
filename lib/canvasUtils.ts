@@ -3,8 +3,8 @@ import { fabric } from 'fabric'
 // 矢じりを付ける端。none はただの線
 export type LineHeads = 'none' | 'end' | 'both'
 
-const ARROW_HEAD_LENGTH = 15
-const ARROW_HEAD_WIDTH = 12
+export const ARROW_HEAD_LENGTH = 15
+export const ARROW_HEAD_WIDTH = 12
 
 /**
  * 線・矢印のSVGパス文字列を生成する（ローカル座標系、水平方向）

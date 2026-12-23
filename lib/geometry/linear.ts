@@ -25,9 +25,8 @@ export const isArrowObject = (obj: fabric.Object): boolean => {
   if (obj.type !== 'path') return false
   if (obj.data?.type === 'arrow') return true
   const commands = pathOf(obj).path
-  return (
-    commands?.map((c) => c[0]).join('') === ARROW_COMMANDS && commands[0][1] === -commands[3][1]
-  )
+  if (commands?.length !== ARROW_COMMANDS.length) return false
+  return commands.map((c) => c[0]).join('') === ARROW_COMMANDS && commands[0][1] === -commands[3][1]
 }
 
 export const isLinearObject = (obj: fabric.Object): boolean =>

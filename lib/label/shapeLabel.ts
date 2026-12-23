@@ -1,7 +1,9 @@
 import { fabric } from 'fabric'
 import { parseRgba, hexToRgb } from '../colorUtils'
+import { isLinearObject } from '../geometry/linear'
 import { setPolygonSize } from '../geometry/polygon'
 import type { ShapeLabel } from './labelTypes'
+import { measureAutoWidth } from './smartWrap'
 
 export const LABEL_FONT_FAMILY = 'Arial'
 export const LABEL_FONT_SIZE = 16
@@ -14,8 +16,15 @@ const STICKY_PADDING = 16
 const LUMINANCE_THRESHOLD = 0.5
 const DEFAULT_SURFACE = '#ffffff'
 const LABEL_TYPES = new Set(['rect', 'ellipse', 'circle', 'polygon'])
+// 線の上の文字は、この長さ（文字の大きさの何倍か）まで横に伸び、それより長い文は折り返す
+const MAX_LINE_LABEL_EM = 12
 
 type LabelledObject = fabric.Object & { data: { label: ShapeLabel } }
+
+export interface TextSize {
+  width: number
+  height: number
+}
 
 // 文字を置ける範囲。図形の輪郭に内接する長方形を、図形の中心からの相対位置で表す
 export interface LabelBox {
@@ -28,7 +37,11 @@ export interface LabelBox {
 }
 
 export const canHaveLabel = (obj: fabric.Object | null | undefined): obj is fabric.Object =>
-  !!obj && LABEL_TYPES.has(obj.type ?? '') && obj.data?.type !== 'frame'
+  !!obj && ((LABEL_TYPES.has(obj.type ?? '') && obj.data?.type !== 'frame') || isLinearObject(obj))
+
+// 文字の書式を持つか。図形はいつでも持ち、線は文字を書いてから持つ
+export const hasLabelStyle = (obj: fabric.Object | null | undefined): obj is fabric.Object =>
+  canHaveLabel(obj) && (!!obj.data?.label || !isLinearObject(obj))
 
 export const hasLabelText = (obj: fabric.Object | null | undefined): obj is LabelledObject =>
   !!obj?.data?.label?.text
@@ -87,8 +100,10 @@ export const pickReadableTextColor = (fill: unknown, surface: unknown): string =
   return luminance < LUMINANCE_THRESHOLD ? TEXT_ON_DARK : TEXT_ON_LIGHT
 }
 
+// 線の上の文字は、線の色ではなくボードの色の上に載る
 export const resolveLabelFill = (obj: fabric.Object): string =>
-  obj.data?.label?.fill ?? pickReadableTextColor(obj.fill, obj.canvas?.backgroundColor)
+  obj.data?.label?.fill ??
+  pickReadableTextColor(isLinearObject(obj) ? null : obj.fill, obj.canvas?.backgroundColor)
 
 export const labelTextOptions = (
   obj: fabric.Object,
@@ -97,7 +112,7 @@ export const labelTextOptions = (
   // 読み込んだデータに書式が欠けていても描けるよう、既定の書式で補う
   const { fontSize, align, bold } = createLabel(obj, label)
   return {
-    width: getLabelBox(obj).width,
+    width: isLinearObject(obj) ? fontSize * MAX_LINE_LABEL_EM : getLabelBox(obj).width,
     fontSize,
     fontFamily: LABEL_FONT_FAMILY,
     fontWeight: bold ? 'bold' : 'normal',
@@ -110,6 +125,13 @@ export const labelTextOptions = (
   }
 }
 
+// 線の上の文字は、書いた長さに合わせて幅を詰める（図形の中の文字は、内側の幅で折り返す）
+export const fitLabelWidth = (obj: fabric.Object, textbox: fabric.Textbox): void => {
+  if (!isLinearObject(obj)) return
+  const limit = (textbox.fontSize ?? LABEL_FONT_SIZE) * MAX_LINE_LABEL_EM
+  textbox.set({ width: measureAutoWidth(textbox, limit) })
+}
+
 interface LayoutCache {
   key: string
   textbox: fabric.Textbox
@@ -117,13 +139,14 @@ interface LayoutCache {
 const layouts = new WeakMap<fabric.Object, LayoutCache>()
 
 // 折り返しの計算は重いため、文字・書式・幅が変わったときだけやり直す
-const layoutLabel = (obj: LabelledObject): fabric.Textbox => {
+export const layoutLabel = (obj: LabelledObject): fabric.Textbox => {
   const { label } = obj.data
   const options = labelTextOptions(obj, label)
   const key = JSON.stringify([label.text, options])
   const cached = layouts.get(obj)
   if (cached?.key === key) return cached.textbox
   const textbox = new fabric.Textbox(label.text, options)
+  fitLabelWidth(obj, textbox)
   layouts.set(obj, { key, textbox })
   return textbox
 }
@@ -135,14 +158,6 @@ export const getLabelCenterY = (obj: fabric.Object, textHeight: number): number 
   return box.offsetY - box.height / 2 + textHeight / 2
 }
 
-// 編集中は、同じ場所に置いた入力欄と二重に見えないよう図形側の文字を描かない
-const hiddenOwners = new WeakSet<fabric.Object>()
-export const setLabelHidden = (obj: fabric.Object, hidden: boolean): void => {
-  if (hidden) hiddenOwners.add(obj)
-  else hiddenOwners.delete(obj)
-  markDirty(obj)
-}
-
 // 描画キャッシュを持つ親グループまで、描き直しの印を付ける
 export const markDirty = (obj: fabric.Object): void => {
   let current: fabric.Object | undefined = obj
@@ -152,61 +167,21 @@ export const markDirty = (obj: fabric.Object): void => {
   }
 }
 
-interface RenderInternals {
-  _render: (ctx: CanvasRenderingContext2D) => void
-  _removeShadow: (ctx: CanvasRenderingContext2D) => void
-  _toSVG: (reviver?: (markup: string) => string) => string[]
-}
-const internals = (obj: fabric.Object) => obj as unknown as RenderInternals
+// 書いている間だけ、文字の上に重ねる入力欄。二重に見えないよう、その間は要素側の文字を描かない
+const labelEditors = new WeakMap<fabric.Object, fabric.Textbox>()
 
-// 図形の拡大率や反転が、文字に掛からないよう打ち消す倍率
-const getInverseScale = (obj: fabric.Object): { x: number; y: number } => ({
-  x: 1 / ((obj.scaleX || 1) * (obj.flipX ? -1 : 1)),
-  y: 1 / ((obj.scaleY || 1) * (obj.flipY ? -1 : 1)),
-})
-
-const renderLabel = (obj: fabric.Object, ctx: CanvasRenderingContext2D): void => {
-  if (!hasLabelText(obj) || hiddenOwners.has(obj)) return
-  const textbox = layoutLabel(obj)
-  const { x, y } = getInverseScale(obj)
-  ctx.save()
-  internals(obj)._removeShadow(ctx)
-  ctx.scale(x, y)
-  ctx.translate(0, getLabelCenterY(obj, textbox.height ?? 0))
-  internals(textbox)._render(ctx)
-  ctx.restore()
+export const setLabelEditor = (obj: fabric.Object, editor: fabric.Textbox | null): void => {
+  if (editor) labelEditors.set(obj, editor)
+  else labelEditors.delete(obj)
+  markDirty(obj)
 }
 
-const labelToSvg = (obj: fabric.Object): string[] => {
-  if (!hasLabelText(obj) || hiddenOwners.has(obj)) return []
-  const textbox = layoutLabel(obj)
-  const { x, y } = getInverseScale(obj)
-  textbox.set({ left: 0, top: getLabelCenterY(obj, textbox.height ?? 0) })
-  return [`<g transform="scale(${x} ${y})">`, textbox.toSVG(), '</g>']
-}
+export const isLabelInEditor = (obj: fabric.Object): boolean => labelEditors.has(obj)
 
-let isInstalled = false
-
-// 図形の描画に続けて、その図形が持つ文字を描くようにする（アプリ起動時に一度だけ呼ぶ）
-export const installLabelRendering = (): void => {
-  if (isInstalled) return
-  isInstalled = true
-  ;[fabric.Rect, fabric.Ellipse, fabric.Circle, fabric.Polygon].forEach((shape) => {
-    const proto = shape.prototype as unknown as RenderInternals & fabric.Object
-    const { _render: render, _toSVG: toSVG } = proto
-    proto._render = function (this: fabric.Object, ctx) {
-      render.call(this, ctx)
-      renderLabel(this, ctx)
-    }
-    proto._toSVG = function (this: fabric.Object, reviver) {
-      return [...toSVG.call(this, reviver), ...labelToSvg(this)]
-    }
-  })
-  const textProto = fabric.IText.prototype as fabric.IText
-  const originalRender = textProto.render
-  textProto.render = function (this: fabric.IText, ctx) {
-    if (!hiddenOwners.has(this)) originalRender.call(this, ctx)
-  }
+// 文字が占める大きさ。文字が無ければ null
+export const getLabelSize = (obj: fabric.Object): TextSize | null => {
+  const textbox = labelEditors.get(obj) ?? (hasLabelText(obj) ? layoutLabel(obj) : null)
+  return textbox && { width: textbox.width ?? 0, height: textbox.height ?? 0 }
 }
 
 // 文字を収めるのに必要な図形の高さ（拡大率を掛けた後の値）
@@ -219,7 +194,7 @@ export const getRequiredHeight = (obj: fabric.Object, textHeight?: number): numb
 
 // 文字がはみ出さないよう図形の高さを合わせる。上端は動かさず、手で決めた高さより小さくはしない
 export const fitLabel = (obj: fabric.Object, textHeight?: number): boolean => {
-  if (!obj.data || !canHaveLabel(obj)) return false
+  if (!obj.data || !canHaveLabel(obj) || isLinearObject(obj)) return false
   const current = (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1)
   const minimum = obj.data.minHeight ?? current
   const next = Math.max(minimum, getRequiredHeight(obj, textHeight))
@@ -241,5 +216,11 @@ export const fitLabel = (obj: fabric.Object, textHeight?: number): boolean => {
 export const setLabel = (obj: fabric.Object, patch: Partial<ShapeLabel>): void => {
   obj.data = { ...obj.data, label: createLabel(obj, patch) }
   fitLabel(obj)
+  markDirty(obj)
+}
+
+export const removeLabel = (obj: fabric.Object): void => {
+  const { label: _removed, ...data } = obj.data ?? {}
+  obj.data = data
   markDirty(obj)
 }

@@ -9,7 +9,7 @@ import {
   type Point2D,
 } from './linear'
 import { setPolygonSize } from './polygon'
-import { fitLabel } from '../label/shapeLabel'
+import { fitLabel, setLabel } from '../label/shapeLabel'
 import { fitTextWidth } from '../text/textObject'
 import { dashFor } from '../editor/dash'
 
@@ -222,6 +222,15 @@ const applyLabel = (snap: GeometrySnapshot, ay: number, styleScale: number): voi
   fitLabel(obj)
 }
 
+// 線の太さ・矢じり・線の上の文字の大きさを変える
+const scaleLineStyle = (snap: GeometrySnapshot, styleScale: number): void => {
+  const { obj } = snap
+  const label = obj.data?.label
+  if (obj.data) obj.data.headScale = snap.headScale * styleScale
+  if (label) setLabel(obj, { fontSize: snap.labelFontSize * styleScale })
+  setLineWidth(obj, snap.strokeWidth * styleScale)
+}
+
 // オブジェクト自身の軸に沿って (ax, ay) 倍の寸法にする。styleScale は線幅・文字などの倍率
 const applyOwnAxes = (
   snap: GeometrySnapshot,
@@ -317,8 +326,7 @@ const applyInGroup = (
 ): void => {
   const { obj } = child
   if (child.kind === 'linear' && child.endpoints) {
-    if (obj.data) obj.data.headScale = child.headScale * styleScale
-    setLineWidth(obj, child.strokeWidth * styleScale)
+    scaleLineStyle(child, styleScale)
     const [a, b] = child.endpoints
     setLinearEndpoints(obj, { x: a.x * sx, y: a.y * sy }, { x: b.x * sx, y: b.y * sy })
     return
@@ -375,10 +383,7 @@ export const applyResize = (
   const factor = Math.max(Math.abs(fx), 0.001)
   const factorY = uniform ? factor : Math.max(Math.abs(fy), 0.001)
   if (snap.kind === 'linear' && snap.endpoints) {
-    if (mode === 'scale') {
-      if (obj.data) obj.data.headScale = snap.headScale * factor
-      setLineWidth(obj, snap.strokeWidth * factor)
-    }
+    if (mode === 'scale') scaleLineStyle(snap, factor)
     const [a, b] = snap.endpoints
     setLinearEndpoints(obj, a, b)
     setLinearLength(obj, Math.hypot(b.x - a.x, b.y - a.y) * factor)

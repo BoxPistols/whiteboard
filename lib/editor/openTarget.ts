@@ -1,9 +1,8 @@
 import type { fabric } from 'fabric'
 import { FRAME_RENAME_EVENT } from '../canvas/events'
-import { objectAt } from '../canvas/hitTest'
+import { isOverObject, objectAt } from '../canvas/hitTest'
 import { toScreen } from '../canvas/viewport'
 import { isInstance } from '../components/nodePaths'
-import { getOutline, isInsideOutline } from '../connectors/connectorGeometry'
 import { isFrame } from '../frames/frames'
 import { isOnTitle } from '../frames/frameTitle'
 import type { Point2D } from '../geometry/linear'
@@ -12,14 +11,18 @@ import { createTextAt } from '../text/createText'
 import { isTextEditable, startTextEditing } from '../text/inlineEditor'
 
 // 部品の中から、文字を書き換えられる要素を探す（point の下にあるものを優先する）
-const findTextIn = (group: fabric.Group, point: Point2D): fabric.Object | null => {
+const findTextIn = (
+  canvas: fabric.Canvas,
+  group: fabric.Group,
+  point: Point2D
+): fabric.Object | null => {
   const found: fabric.Object[] = []
   const visit = (obj: fabric.Object): void => {
     if (obj.type === 'group') (obj as fabric.Group).getObjects().forEach(visit)
     else if (obj.visible !== false && isTextEditable(obj)) found.unshift(obj)
   }
   visit(group)
-  const isUnder = (obj: fabric.Object) => isInsideOutline(getOutline(obj), point)
+  const isUnder = (obj: fabric.Object) => isOverObject(canvas, obj, point)
   // 文字を持つものを、文字の無い背景の図形より優先する
   const hasText = (obj: fabric.Object) =>
     !!(obj as fabric.IText).text || !!obj.data?.label?.text || obj.type === 'textbox'
@@ -52,7 +55,7 @@ export const openTarget = (
     canvas.fire(FRAME_RENAME_EVENT, { target })
   } else if (!target || isFrame(target)) writeTextAt(canvas, point)
   else if (isInstance(target)) {
-    const node = findTextIn(target, point)
+    const node = findTextIn(canvas, target, point)
     if (node) startTextEditing(canvas, node, { instance: target })
   } else if (target.type === 'group') enterGroupAt(canvas, target, point)
   else startTextEditing(canvas, target)

@@ -1,6 +1,6 @@
 export type LabelAlign = 'left' | 'center' | 'right'
 
-// 図形・付箋の中に書く文字。図形そのものが持つため、移動・回転・複製しても離れない
+// 図形・付箋の中や、線の上に書く文字。その要素が持つため、移動・回転・複製しても離れない
 export interface ShapeLabel {
   text: string
   fontSize: number

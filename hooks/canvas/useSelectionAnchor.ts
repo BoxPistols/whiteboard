@@ -4,7 +4,8 @@ import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
 import { internalsOf } from '@/lib/canvas/internals'
 import { ACTION_CANCEL_EVENT, isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { boxToScreen } from '@/lib/canvas/viewport'
-import { getSceneBox, type SceneBox } from '@/lib/geometry/absolute'
+import type { SceneBox } from '@/lib/geometry/absolute'
+import { getPaintedBox } from '@/lib/label/lineLabel'
 import { getActiveTarget } from '@/lib/text/editingOwner'
 
 const isSameBox = (a: SceneBox | null, b: SceneBox | null): boolean =>
@@ -34,7 +35,7 @@ export const useSelectionAnchor = (
       if (!isScreenRender(canvas, event)) return
       const target = getActiveTarget(canvas)
       const isBusy = isPointerActionActive(canvas) || !!internalsOf(canvas)._currentTransform
-      emit(target && !isBusy ? boxToScreen(canvas, getSceneBox(target)) : null)
+      emit(target && !isBusy ? boxToScreen(canvas, getPaintedBox(target)) : null)
     }
     const refresh = () => canvas.requestRenderAll()
     const unlisten = listen(canvas, {

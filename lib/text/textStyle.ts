@@ -3,6 +3,7 @@ import type { LabelAlign } from '../label/labelTypes'
 import {
   canHaveLabel,
   createLabel,
+  hasLabelStyle,
   markDirty,
   resolveLabelFill,
   setLabel,
@@ -10,7 +11,7 @@ import {
 import { fitTextWidth } from './textObject'
 import { isTextObject } from './textTypes'
 
-// 文字だけの要素と図形の中の文字を、同じ形で読み書きするための値
+// 文字だけの要素と、図形の中や線の上の文字を、同じ形で読み書きするための値
 export interface TextStyle {
   text?: string
   fontSize?: number
@@ -32,7 +33,7 @@ export const readTextStyle = (obj: fabric.Object): TextStyle | null => {
       bold: isBoldWeight(obj.fontWeight),
     }
   }
-  if (!canHaveLabel(obj)) return null
+  if (!hasLabelStyle(obj)) return null
   const label = createLabel(obj)
   return {
     text: label.text,
@@ -64,7 +65,7 @@ export const writeTextStyle = (
     markDirty(obj)
     return
   }
-  if (!canHaveLabel(obj)) return
+  if (!canHaveLabel(obj) || (!hasLabelStyle(obj) && !text)) return
   setLabel(obj, {
     ...(text !== undefined && { text }),
     ...(fontSize !== undefined && { fontSize }),

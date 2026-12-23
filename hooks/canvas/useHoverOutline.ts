@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
-import { strokePoints } from '@/lib/canvas/paint'
+import { clipOutside, strokePoints } from '@/lib/canvas/paint'
 import { isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { toScreen } from '@/lib/canvas/viewport'
 import { isInstance } from '@/lib/components/nodePaths'
@@ -9,6 +9,7 @@ import { getOutline, getOutlinePoints } from '@/lib/connectors/connectorGeometry
 import { getSceneEndpoints } from '@/lib/connectors/connectors'
 import { COMPONENT_COLOR, SELECTION_COLOR } from '@/lib/editor/uiColors'
 import { isLinearObject } from '@/lib/geometry/linear'
+import { getLineLabelCorners } from '@/lib/label/lineLabel'
 import { useCanvasStore } from '@/lib/store'
 import { findFabricObject } from '@/lib/storeHelpers'
 import { getTextSession } from '@/lib/text/inlineEditor'
@@ -18,8 +19,10 @@ const LINE_WIDTH = 2
 const draw = (canvas: fabric.Canvas, target: fabric.Object): void => {
   const isLinear = isLinearObject(target)
   const points = isLinear ? getSceneEndpoints(target) : getOutlinePoints(getOutline(target))
+  const label = isLinear ? getLineLabelCorners(target).map((p) => toScreen(canvas, p)) : []
   const ctx = canvas.getContext()
   ctx.save()
+  if (label.length > 0) clipOutside(ctx, label)
   ctx.strokeStyle = isInstance(target) ? COMPONENT_COLOR : SELECTION_COLOR
   ctx.lineWidth = LINE_WIDTH
   strokePoints(

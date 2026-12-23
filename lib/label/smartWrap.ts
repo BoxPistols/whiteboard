@@ -51,6 +51,10 @@ export const measureUnwrappedWidth = (textbox: fabric.Textbox): number => {
   return Math.max(0, ...widths)
 }
 
+// 書いた長さに合わせた幅。limit より長い文は、その幅で折り返す
+export const measureAutoWidth = (textbox: fabric.Textbox, limit: number): number =>
+  Math.min(limit, Math.ceil(measureUnwrappedWidth(textbox)) + 1)
+
 let isInstalled = false
 
 // 日本語は文字単位、英単語は単語単位で折り返す。

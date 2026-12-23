@@ -69,6 +69,7 @@ export const STYLE_LABELS = {
   headNone: '矢じりなし',
   headEnd: '片側だけ',
   headBoth: '両側',
+  write: '文字を書く',
   textSize: '文字の大きさ',
   bold: '太字',
   textAlign: '文字の位置',
