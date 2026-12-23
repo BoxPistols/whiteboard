@@ -112,8 +112,9 @@ export const findHandle = (
   const [width, height] = [frame.width * zoom, frame.height * zoom]
   const local = toOutlineSpace(frame, point)
   const p = { x: local.x * zoom, y: local.y * zoom }
+  const selected = canvas.getActiveObjects()
   // フレームは名前を押して動かすため、名前の上では、見えているつまみの中だけをつまみとみなす
-  const isOnName = isFrame(obj) && isOnTitle(canvas, obj, pointer)
+  const isOnName = selected.some((other) => isFrame(other) && isOnTitle(canvas, other, pointer))
   const reach = (isOnName ? HANDLE_SIZE : grip.size) / 2
 
   const isOnFrame = (control: fabric.Control): boolean => {
@@ -134,7 +135,6 @@ export const findHandle = (
   if (!nearest) return null
   if (nearest.isAround) return nearest.key
   // 外側へ広げた所に別の要素が見えているときは、そちらを押したとみなす
-  const selected = canvas.getActiveObjects()
   const isOther = (other: fabric.Object) => !selected.includes(other)
   return isOnName || objectAt(canvas, point, isOther) ? null : nearest.key
 }

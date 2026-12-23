@@ -133,10 +133,16 @@ describe('つまみをつかめる範囲', () => {
     expect(findHandle(icon, { x: 346, y: 194 }, true)).toBe('tr')
   })
 
-  it('選んだフレームの名前の上では、見えているつまみのほかは、どこを押しても動かせる', () => {
-    const frame = createBoxShape('frame', { left: 100, top: 200, width: 500, height: 300 }, STYLE)
-    frame.data = { ...frame.data, name: 'A' }
-    select(add(frame))
+  it.each([
+    ['1つ', 1],
+    ['2つ', 2],
+  ])('フレームを%s選んで名前を押すと、見えているつまみの上のほかは動かせる', (_name, count) => {
+    const frames = [200, 400].slice(0, count).map((top) => {
+      const made = createBoxShape('frame', { left: 100, top, width: 500, height: 150 }, STYLE)
+      made.data = { ...made.data, name: 'A' }
+      return add(made)
+    })
+    const frame = select(count === 1 ? frames[0] : new fabric.ActiveSelection(frames, { canvas }))
     for (const isTouch of [false, true]) {
       for (const [x, y] of [
         [102, 192],

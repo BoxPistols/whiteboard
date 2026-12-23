@@ -26,7 +26,15 @@ export const installInteractionPolicy = (): void => {
   if (isInstalled) return
   isInstalled = true
   const proto = fabric.Canvas.prototype as unknown as CanvasInternals
-  const { _searchPossibleTargets: search, _collectObjects: collectObjects } = proto
+  const { findTarget, _searchPossibleTargets: search, _collectObjects: collectObjects } = proto
+  // まとめて選んだものが、選択の枠の外に出ている所（フレームの名前や、線のすぐ横）を押したときも、
+  // その1つだけではなく、選んだもの全体をつかむ
+  proto.findTarget = function (this: CanvasInternals, e, skipGroup) {
+    const target = findTarget.call(this, e, skipGroup)
+    const { _activeObject: active } = this
+    if (skipGroup || !target || active?.type !== 'activeSelection') return target
+    return (active as fabric.ActiveSelection).contains(target) ? active : target
+  }
   proto._searchPossibleTargets = function (this: CanvasInternals, objects, pointer) {
     const pick = policies.get(this)?.pick
     return pick ? pick(objects, pointer) : search.call(this, objects, pointer)

@@ -4,8 +4,9 @@ import { fabric } from 'fabric'
 import { useInteractionRules } from '@/hooks/canvas/useInteractionRules'
 import { useSelectionGestures } from '@/hooks/canvas/useSelectionGestures'
 import { installInteractionPolicy } from '@/lib/canvas/interaction'
+import { getSceneEndpoints } from '@/lib/connectors/connectors'
 import { applySelectionStyle } from '@/lib/editor/objectBehavior'
-import { createBoxShape, type DrawStyle } from '@/lib/editor/shapeFactory'
+import { createBoxShape, createLinear, type DrawStyle } from '@/lib/editor/shapeFactory'
 import { useCanvasStore } from '@/lib/store'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import { createPointer } from '@/tests/pointer'
@@ -15,6 +16,7 @@ const STYLE: DrawStyle = {
   theme: 'light',
 }
 const COMMAND = { ctrlKey: true }
+const SHIFT = { shiftKey: true }
 
 let canvas: fabric.Canvas
 let pointer: ReturnType<typeof createPointer>
@@ -100,5 +102,40 @@ describe('⌘/Ctrl を押しながらのクリック', () => {
     expect(new Set(canvas.getActiveObjects())).toEqual(new Set([b, c]))
     canvas.discardActiveObject()
     expect(b.left).toBeCloseTo(250)
+  })
+})
+
+describe('まとめて選んだものの、選択の枠の外に出ている所', () => {
+  const putLine = (y: number): fabric.Object => {
+    const line = createLinear('line', { x: 100, y }, { x: 300, y }, STYLE)
+    canvas.add(line)
+    return line
+  }
+  // 横線のすぐ下。2本の線を囲む枠の外になる
+  const below = { x: 140, y: 304 }
+  let lines: fabric.Object[]
+  beforeEach(() => {
+    lines = [200, 300].map(putLine)
+    pointer.click({ x: 140, y: 200 })
+    pointer.click(below, SHIFT)
+    expect(canvas.getActiveObjects()).toEqual(lines)
+  })
+
+  it('そこから引くと、選んだもの全体が動く', () => {
+    pointer.drag(below, { x: below.x + 50, y: below.y + 40 })
+    expect(canvas.getActiveObjects()).toEqual(lines)
+    const starts = lines.map((line) => getSceneEndpoints(line)[0])
+    expect(starts.map(({ x, y }) => [Math.round(x), Math.round(y)])).toEqual([
+      [150, 240],
+      [150, 340],
+    ])
+  })
+
+  it('押すだけなら、その1つを選び直す。Shift を押していれば、選択から外す', () => {
+    pointer.click(below, SHIFT)
+    expect(canvas.getActiveObjects()).toEqual([lines[0]])
+    pointer.click(below, SHIFT)
+    pointer.click(below)
+    expect(canvas.getActiveObjects()).toEqual([lines[1]])
   })
 })

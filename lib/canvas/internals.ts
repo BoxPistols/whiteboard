@@ -18,6 +18,7 @@ export interface CanvasInternals {
   wrapperEl: HTMLDivElement
   contextTop: CanvasRenderingContext2D
   _toObject: (obj: fabric.Object, method: 'toObject', props: string[]) => unknown
+  findTarget: (e: Event, skipGroup?: boolean) => fabric.Object | undefined
   _searchPossibleTargets: (objects: fabric.Object[], pointer: Point2D) => fabric.Object | undefined
   _collectObjects: (e: Event) => fabric.Object[]
   _performTransformAction: (e: Event, transform: ActiveTransform, pointer: Point2D) => void
