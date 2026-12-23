@@ -83,15 +83,10 @@ export const downscaleImageDataUrl = (
       }
       ctx.drawImage(img, 0, 0, w, h)
       try {
-        // PNG / WebP はアルファチャネルを持ち得るため、JPEG 化すると透過部分が
-        // 黒/白で塗り潰されてしまう。元のフォーマットを保ってロスレスを優先し、
-        // JPEG 由来（または不明）の写真系のみ JPEG 再エンコードでサイズ削減を狙う
-        const mimeMatch = /^data:(image\/[a-z0-9.+-]+)/i.exec(dataUrl)
-        const srcMime = mimeMatch?.[1]?.toLowerCase()
-        const preserveAlpha = srcMime === 'image/png' || srcMime === 'image/webp'
-        const outMime = preserveAlpha ? srcMime! : 'image/jpeg'
-        const out = preserveAlpha ? tmp.toDataURL(outMime) : tmp.toDataURL(outMime, quality)
-        resolve(out)
+        // JPEG は透明を持てず、透けた所が黒くなる。もともと透明の無い JPEG だけを JPEG で書き出す
+        const source = /^data:(image\/[a-z0-9.+-]+)/i.exec(dataUrl)?.[1]?.toLowerCase()
+        if (source === 'image/jpeg') resolve(tmp.toDataURL(source, quality))
+        else resolve(tmp.toDataURL(source === 'image/webp' ? source : 'image/png'))
       } catch {
         resolve(dataUrl)
       }

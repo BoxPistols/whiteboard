@@ -7,10 +7,8 @@ import { insertImageFiles, isImageFile } from './images'
 export const openFiles = async (files: File[], at?: Point2D | null): Promise<void> => {
   const { setLoadNotice } = useCanvasStore.getState()
   setLoadNotice(null)
-  const images = files.filter(isImageFile)
   try {
-    const placed = await insertImageFiles(images, at)
-    if (placed < images.length) throw new Error('Failed to read an image')
+    if (!(await insertImageFiles(files, at))) throw new Error('Failed to read an image')
     for (const file of files.filter((f) => !isImageFile(f))) await importBoardFile(file)
   } catch (e) {
     console.error('Failed to open a file:', e)
