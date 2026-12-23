@@ -169,11 +169,13 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     const reopenPage = async (pages: Page[], pageId: string) => {
       const place = readWritingPlace(canvas)
       const { componentEdit } = getState()
+      keepView()
+      loadedId = null
+      // 区切るために消した空の文字などで、別のタブの内容を、手元の古い内容で上書きしないようにする
+      getState().setLoadedPageId(LOADING_PAGE_ID)
       stopTextEditing(canvas)
       getState().exitAllGroups()
       const knownIds = new Set(listIds(canvas))
-      keepView()
-      loadedId = null
       setState({ pages, currentPageId: pageId })
       await openCurrentPage()
       if (isDisposed) return

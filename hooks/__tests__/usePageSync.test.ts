@@ -555,6 +555,79 @@ describe('別のタブで保存されたとき', () => {
       expect(pageOf('page-a').canvasData).toContain('打ったばかり')
     })
 
+    it('まだ何も書いていない文字を置いていても、別のタブで描いたものを消さず、そのまま書ける', async () => {
+      await open()
+      const text = new fabric.Textbox('', { data: { id: 'blank' } })
+      store().insertObjects([text], { record: false })
+      startTextEditing(canvas, text)
+      await wait(SAVE_DELAY_MS * 2)
+      vi.mocked(savePagesToDB).mockClear()
+      for (const id of ['first', 'second']) {
+        await drawElsewhere(id)
+        expect(objectOf(id)).toBeDefined()
+        expect(getActiveEditor(canvas)?.data?.id).toBe('blank')
+      }
+      // 保存し返すと、別のタブの取り消しの記録まで消えてしまう
+      expect(savePagesToDB).not.toHaveBeenCalled()
+
+      type('後から書いた文')
+      stopTextEditing(canvas)
+      await wait(SAVE_DELAY_MS * 2)
+      expect(savedIds('page-a')).toEqual(['a', 'first', 'second', 'blank'])
+      expect(store().layers.map((l) => l.objectId)).toEqual(['blank', 'second', 'first', 'a'])
+    })
+
+    it('何も書かずに終えた文字は、取り込んだ後でも残らない', async () => {
+      await open()
+      const text = new fabric.Textbox('', { data: { id: 'blank' } })
+      store().insertObjects([text], { record: false })
+      startTextEditing(canvas, text)
+      // ボードでは useInlineText が行う片付け
+      text.on('editing:exited', () => store().removeLayers([store().layers[0].id]))
+      await wait(SAVE_DELAY_MS * 2)
+      await drawElsewhere('elsewhere')
+      expect(savedIds('page-a')).toContain('elsewhere')
+      stopTextEditing(canvas)
+      await wait(SAVE_DELAY_MS * 2)
+      expect(savedIds('page-a')).toEqual(['a', 'elsewhere'])
+    })
+
+    it('グループの中の文字でも、グループを開き直して書き続けられる', async () => {
+      await open()
+      store().insertObjects([createShape('b', 200)])
+      selectObjects(canvas, [objectOf('a'), objectOf('b')])
+      store().groupSelection()
+      const [group] = canvas.getObjects()
+      store().enterGroup(group)
+      startTextEditing(canvas, objectOf('b'))
+      type('中の文字')
+      await wait(SAVE_DELAY_MS * 2)
+      await drawElsewhere('elsewhere')
+      expect(store().openGroupIds).toEqual([group.data?.id])
+      expect(getActiveEditor(canvas)?.text).toBe('中の文字')
+      stopTextEditing(canvas)
+      store().exitAllGroups()
+      await wait(SAVE_DELAY_MS * 2)
+      expect(savedIds('page-a')).toEqual([group.data?.id, 'elsewhere'])
+    })
+
+    it('置いた部品の中の文字でも、書き続けられる', async () => {
+      vi.spyOn(fabric.Object.prototype, 'toDataURL').mockReturnValue('data:,')
+      await open()
+      selectObjects(canvas, [objectOf('a')])
+      await store().createComponentFromSelection()
+      const instance = canvas.getObjects()[0] as fabric.Group
+      startTextEditing(canvas, instance.getObjects()[0], { instance })
+      type('置いた先の文字')
+      await wait(SAVE_DELAY_MS * 2)
+      await drawElsewhere('elsewhere')
+      expect(getActiveEditor(canvas)?.text).toBe('置いた先の文字')
+      type('置いた先の文字の続き')
+      stopTextEditing(canvas)
+      await wait(SAVE_DELAY_MS * 2)
+      expect(pageOf('page-a').canvasData).toContain('置いた先の文字の続き')
+    })
+
     it('書いていた要素が別のタブで消されていたら、書くのを終える', async () => {
       await open()
       startTextEditing(canvas, objectOf('a'))
