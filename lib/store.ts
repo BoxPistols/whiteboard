@@ -21,6 +21,7 @@ import {
   type StyleDefaults,
 } from './slices/styleDefaultsSlice'
 import { createNudgeSlice, type NudgeSlice } from './slices/nudgeSlice'
+import { createNoticeSlice, type NoticeSlice } from './slices/noticeSlice'
 import { type Page, CANVAS_SERIALIZE_PROPS, isBackgroundDark } from './storeHelpers'
 import { createViewportSlice, type ViewportSlice, MIN_ZOOM, MAX_ZOOM } from './slices/viewportSlice'
 import { createLayersSlice, type LayersSlice } from './slices/layersSlice'
@@ -109,6 +110,7 @@ export interface CanvasStore
     ThemeSlice,
     StyleDefaultsSlice,
     NudgeSlice,
+    NoticeSlice,
     ViewportSlice,
     LayersSlice,
     HistorySlice,
@@ -171,6 +173,7 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
   ...createGridSlice(set, get, store),
   ...createShortcutsSlice(set, get, store),
   ...createNudgeSlice(set, get, store),
+  ...createNoticeSlice(set, get, store),
   ...createViewportSlice(set, get, store),
   // ボードの中身
   ...createPagesSlice(set, get, store),

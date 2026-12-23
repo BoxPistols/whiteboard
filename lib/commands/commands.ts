@@ -11,12 +11,11 @@ import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
 import type { AlignMode } from '../slices/editSlice'
 import type { Command, CommandContext, CommandTable } from './commandTypes'
+import { lockCommand, hideCommand } from './lockHide'
 import {
   canCloseSelection,
   closeSelection,
   escape,
-  hideSelection,
-  lockSelection,
   openSelection,
   selectAll,
   selectSibling,
@@ -136,8 +135,8 @@ const editCommands: CommandTable = {
     run: openSelection,
   },
   closeSelection: { isEnabled: canCloseSelection, run: closeSelection },
-  lock: { isEnabled: hasSelection, run: lockSelection },
-  hide: { isEnabled: hasSelection, run: hideSelection },
+  lock: lockCommand,
+  hide: hideCommand,
   toggleScaleMode: {
     run: ({ state }) => {
       const isOn = !state.scaleMode

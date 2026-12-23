@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   // primary は、その場面でいちばん使ってほしい操作の1つだけに使う
-  variant?: 'primary' | 'outline' | 'ghost' | 'danger'
+  variant?: 'primary' | 'outline' | 'ghost' | 'link' | 'danger'
   children: ReactNode
 }
 
@@ -10,6 +10,7 @@ const VARIANT_CLASS = {
   primary: 'bg-accent font-medium text-white enabled:hover:bg-accent-hover',
   outline: 'border border-line text-ink enabled:hover:bg-hover',
   ghost: 'text-ink enabled:hover:bg-hover',
+  link: 'font-medium text-accent-ink enabled:hover:bg-hover',
   danger: 'text-danger enabled:hover:bg-hover',
 }
 

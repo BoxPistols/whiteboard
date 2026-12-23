@@ -182,6 +182,14 @@ export const GUIDE_LABELS = {
   panTouch: '2本指で移動・拡大',
 } as const
 
+// 数秒で消える、操作の結果の知らせ
+export const NOTICE_LABELS = {
+  hidden: '隠しました',
+  show: '戻す',
+  locked: 'ロックしました',
+  unlock: '解除',
+} as const
+
 // 保存・読み込みの失敗の種類（lib/storage.ts の SaveError）ごとの知らせ
 export const SAVE_LABELS = {
   full: {

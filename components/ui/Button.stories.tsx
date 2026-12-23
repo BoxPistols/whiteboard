@@ -25,6 +25,9 @@ export const Outline: Story = { args: { variant: 'outline' } }
 /** 一覧やメニューの中など、枠があると騒がしい所で使う */
 export const Ghost: Story = { args: { variant: 'ghost' } }
 
+/** 文の中に添える操作。枠が無くても、押せることを色で伝える */
+export const Link: Story = { args: { variant: 'link' } }
+
 /** 消す操作 */
 export const Danger: Story = { args: { variant: 'danger', children: PAGE_LABELS.remove } }
 

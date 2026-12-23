@@ -116,10 +116,3 @@ export const escape = ({ canvas, state, active }: CommandContext): void => {
   else state.setSelectedLayerIds([])
   canvas.requestRenderAll()
 }
-
-// 選択中の要素をまとめてロックする（ロックした要素は、ボード上では選べなくなる）
-export const lockSelection = ({ state }: CommandContext): void =>
-  state.setLayersLocked(state.selectedLayerIds, true)
-
-export const hideSelection = ({ state }: CommandContext): void =>
-  state.setLayersVisible(state.selectedLayerIds, false)

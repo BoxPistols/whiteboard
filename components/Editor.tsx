@@ -8,8 +8,8 @@ import TopBar from '@/components/board/TopBar'
 import TopRightBar from '@/components/board/TopRightBar'
 import LeftPanel from '@/components/LeftPanel'
 import MobileSheet from '@/components/MobileSheet'
+import NoticeArea from '@/components/NoticeArea'
 import PropertiesPanel from '@/components/PropertiesPanel'
-import SaveIndicator from '@/components/SaveIndicator'
 import ShortcutsModal from '@/components/ShortcutsModal'
 import SidePanel from '@/components/SidePanel'
 import TokenManagerModal from '@/components/TokenManagerModal'
@@ -55,6 +55,7 @@ export default function Editor() {
         <EmptyGuide />
         {isWide && <SelectionBar isFloating />}
         {(isWide || !sheet) && <Dock isWide={isWide} />}
+        <NoticeArea />
       </div>
       {isWide && isRightOpen && (
         <SidePanel
@@ -72,7 +73,6 @@ export default function Editor() {
 
       <ShortcutsModal />
       <TokenManagerModal />
-      <SaveIndicator />
     </main>
   )
 }
