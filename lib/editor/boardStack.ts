@@ -126,7 +126,7 @@ export const applyStack = (canvas: fabric.StaticCanvas, order: fabric.Object[]):
 }
 
 // objects を、いまの順のまま、anchors のうちいちばん手前のもののすぐ上に置く
-export const placeAbove = (
+const placeAbove = (
   canvas: fabric.StaticCanvas,
   objects: fabric.Object[],
   anchors: fabric.Object[]
