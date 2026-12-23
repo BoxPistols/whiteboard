@@ -1,41 +1,49 @@
 import type { fabric } from 'fabric'
-import { fitLabel } from '../label/shapeLabel'
+import { fitLabel, keepHeight } from '../label/shapeLabel'
+import type { Point2D } from './linear'
 
 // 高さの計算で出る、端数の違いを吸収する幅
-const TOLERANCE = 1
+const TOLERANCE = 0.5
+// 隣り合うセルの辺が、これだけ離れていても、くっついているとみなす。枠線の太さは大きさを変えても
+// 変わらないため、広げた表ほど、セルの大きさに比べてわずかな重なりができる
+const JOIN_DISTANCE = 2
+const JOIN_RATIO = 0.05
+const MAX_TILT = 0.01
 
-// セルの上端の読み方と、上下への動かし方。グループの中と、ボードに直接置いた状態とで違う
-export interface RowPlane {
-  topOf: (obj: fabric.Object) => number
+// 要素の左上の読み方と、上下への動かし方。グループの中と、ボードに直接置いた状態とで違う
+export interface CellPlane {
+  cornerOf: (obj: fabric.Object) => Point2D
   shift: (obj: fabric.Object, distance: number) => void
 }
 
-const IN_GROUP: RowPlane = {
-  topOf: (obj) => obj.top ?? 0,
+const IN_GROUP: CellPlane = {
+  cornerOf: ({ left = 0, top = 0 }) => ({ x: left, y: top }),
   shift: (obj, distance) => obj.set({ top: (obj.top ?? 0) + distance }),
 }
+
+// セルと、文字に合わせて伸びる前の範囲。隣と重なる枠線の分は、右と下に含めない
+export interface CellBox {
+  obj: fabric.Object
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+// 傾いたセルは、上下の位置だけではそろえられないため除く。グループを組み直すと、角度に小さな端数が出る
+export const isTableCell = (obj: fabric.Object): boolean =>
+  obj.type === 'rect' && !!obj.data?.isCell && Math.abs(obj.angle ?? 0) < MAX_TILT
 
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)
 
 const heightOf = (obj: fabric.Object): number => (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1)
-// 並べたときの行の高さ。文字が増えると、セルはこれより高くなる
-const rowHeightOf = (obj: fabric.Object): number => obj.data?.minHeight ?? 0
 
-// いちばん多い値。利用者が手で動かしたセルに引きずられないようにする
-const mostCommon = (values: number[]): number => {
-  const counts = new Map<number, number>()
-  values.map(Math.round).forEach((key) => counts.set(key, (counts.get(key) ?? 0) + 1))
-  const [best] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0])
-  return values.find((value) => Math.round(value) === best) ?? 0
-}
-
-// 各行の高さ。縦に結合したセルに入りきらない分は、最後の行を高くする
+// 各行の高さ。minimums より低くはしない。縦に結合したセルに入りきらない分は、最後の行を高くする
 export const measureRowHeights = (
   cells: { row: number; rowSpan: number; height: number }[],
-  minHeight = 0
+  minimums: number[]
 ): number[] => {
-  const count = Math.max(0, ...cells.map(({ row, rowSpan }) => row + rowSpan))
-  const heights = new Array<number>(count).fill(minHeight)
+  const heights = [...minimums]
   ;[...cells]
     .sort((a, b) => a.rowSpan - b.rowSpan)
     .forEach(({ row, rowSpan, height }) => {
@@ -45,49 +53,80 @@ export const measureRowHeights = (
   return heights
 }
 
-const topOfRow = (heights: number[], row: number): number => sum(heights.slice(0, row))
+const meets = (a: number, b: number, size: number): boolean =>
+  Math.abs(a - b) <= Math.max(JOIN_DISTANCE, size * JOIN_RATIO)
 
-// 貼り付けた表のセルが、文字が増えて伸びたら、同じ行の高さをそろえ、下の行を送る。
-// 手で動かしたセルには触らない。並べ直したら true
-export const alignTableRows = (
-  objects: fabric.Object[],
-  { topOf, shift }: RowPlane = IN_GROUP
-): boolean => {
-  const cells = objects.flatMap((obj) =>
-    obj.type === 'rect' && !obj.angle && obj.data?.cell && obj.data.minHeight
-      ? [{ obj, ...obj.data.cell }]
-      : []
-  )
-  if (!cells.some(({ obj }) => heightOf(obj) - rowHeightOf(obj) >= TOLERANCE)) return false
-  // 2つの表を1つのグループにまとめると、同じ番号のセルが重なる。どちらの行か分からないため並べない
-  if (new Set(cells.map(({ row, col }) => `${row},${col}`)).size < cells.length) return false
+const isJoined = (a: CellBox, b: CellBox): boolean => {
+  const width = Math.min(a.right - a.left, b.right - b.left)
+  const height = Math.min(a.bottom - a.top, b.bottom - b.top)
+  const isBeside = meets(a.right, b.left, width) || meets(b.right, a.left, width)
+  if (isBeside && (meets(a.top, b.top, height) || meets(a.bottom, b.bottom, height))) return true
+  const isStacked = meets(a.bottom, b.top, height) || meets(b.bottom, a.top, height)
+  return isStacked && Math.min(a.right, b.right) - Math.max(a.left, b.left) > JOIN_DISTANCE
+}
 
-  const before = Array.from(
-    { length: Math.max(...cells.map(({ row, rowSpan }) => row + rowSpan)) },
-    (_, row) =>
-      mostCommon(
-        cells.filter((c) => c.row === row && c.rowSpan === 1).map(({ obj }) => rowHeightOf(obj))
-      )
+// くっついているセルどうしを、1つの表とみなす。行を複製して足したり、2つの表をまとめたりしても、
+// 手でほかへ動かしたセルがあっても、見たとおりの表として並べられる
+const findTables = (cells: CellBox[]): CellBox[][] => {
+  const rest = new Set(cells)
+  const tables: CellBox[][] = []
+  for (const first of rest) {
+    const table = new Set([first])
+    rest.delete(first)
+    for (const cell of table) {
+      rest.forEach((other) => {
+        if (!isJoined(cell, other)) return
+        table.add(other)
+        rest.delete(other)
+      })
+    }
+    tables.push([...table])
+  }
+  return tables
+}
+
+// 行の高さを決め直し、セルをすき間なく並べる。scale は、行の高さに掛ける倍率
+const layoutTable = (table: CellBox[], { cornerOf, shift }: CellPlane, scale = 1): void => {
+  const lines = table
+    .flatMap(({ top, bottom }) => [top, bottom])
+    .sort((a, b) => a - b)
+    .filter((y, i, all) => i === 0 || y - all[i - 1] > TOLERANCE)
+  const lineAt = (y: number): number => lines.filter((line) => line <= y + TOLERANCE).length - 1
+  const cells = table.map(({ obj, top, bottom }) => {
+    const row = lineAt(top)
+    return { obj, row, rowSpan: Math.max(1, lineAt(bottom) - row), height: heightOf(obj) }
+  })
+  const heights = measureRowHeights(
+    cells,
+    lines.slice(1).map((line, i) => (line - lines[i]) * scale)
   )
-  // 伸びる前の上端。文字を書いたときは上端を、大きさを変えたときは中心を動かさずに伸びている
-  const topsOf = (obj: fabric.Object): number[] => [
-    topOf(obj) + (heightOf(obj) - rowHeightOf(obj)) / 2,
-    topOf(obj),
-  ]
-  const start = mostCommon(cells.map(({ obj, row }) => topsOf(obj)[0] - topOfRow(before, row)))
-  const placed = cells.filter(({ obj, row }) =>
-    topsOf(obj).some((top) => Math.abs(top - start - topOfRow(before, row)) <= TOLERANCE)
-  )
-  const after = measureRowHeights(
-    placed.map(({ obj, row, rowSpan }) => ({ row, rowSpan, height: heightOf(obj) }))
-  )
-  placed.forEach(({ obj, row, rowSpan }) => {
-    const minHeight = sum(after.slice(row, row + rowSpan))
-    obj.data = { ...obj.data, minHeight }
+  cells.forEach(({ obj, row, rowSpan }) => {
+    keepHeight(obj, sum(heights.slice(row, row + rowSpan)))
     fitLabel(obj)
-    shift(obj, start + topOfRow(after, row) - topOf(obj))
+    shift(obj, lines[0] * scale + sum(heights.slice(0, row)) - cornerOf(obj).y)
     obj.setCoords()
     obj.dirty = true
   })
+}
+
+// 表のセルの文字が増えて伸びたら、同じ行の高さをそろえ、下の行を送る。並べ直したら true
+export const alignTableRows = (objects: fabric.Object[], plane = IN_GROUP): boolean => {
+  const heightBefore = (obj: fabric.Object): number => obj.data?.minHeight ?? heightOf(obj)
+  const isGrown = (obj: fabric.Object): boolean => heightOf(obj) - heightBefore(obj) >= TOLERANCE
+  const cells = objects.filter(isTableCell)
+  if (!cells.some(isGrown)) return false
+  const boxes = cells.map((obj) => {
+    const { x, y } = plane.cornerOf(obj)
+    const width = (obj.width ?? 0) * Math.abs(obj.scaleX ?? 1)
+    return { obj, left: x, top: y, right: x + width, bottom: y + heightBefore(obj) }
+  })
+  findTables(boxes)
+    .filter((table) => table.some(({ obj }) => isGrown(obj)))
+    .forEach((table) => layoutTable(table, plane))
   return true
 }
+
+// 表の大きさを変えた後に並べ直す。cells は変える前の範囲で、scale は高さに掛けた倍率。
+// 文字の入るセルは縮みきらず、枠線は太さが変わらないため、掛け算だけでは行がずれる
+export const alignResizedTables = (cells: CellBox[], scale: number): void =>
+  findTables(cells).forEach((table) => layoutTable(table, IN_GROUP, scale))

@@ -4,7 +4,7 @@ import { arrange, isShifted } from '../frames/frameLayout'
 import { setFrameSize } from '../frames/frames'
 import type { SceneBox } from '../geometry/absolute'
 import { getParentPlaneBox, refitGroupInPlace } from '../geometry/resize'
-import { alignTableRows } from '../geometry/tableRows'
+import { alignTableRows, isTableCell } from '../geometry/tableRows'
 import { markDirty } from '../label/shapeLabel'
 
 const childrenOf = (obj: fabric.Object): fabric.Object[] =>
@@ -62,5 +62,5 @@ export const layoutPlaced = (obj: fabric.Object, scale = obj.data?.styleScale): 
 // 並べ方を持つフレームか、表のセルが、中にあるか
 export const hasLayout = (group: fabric.Object): boolean =>
   childrenOf(group).some(
-    (child) => !!child.data?.frame?.layout || !!child.data?.cell || hasLayout(child)
+    (child) => !!child.data?.frame?.layout || isTableCell(child) || hasLayout(child)
   )

@@ -7,6 +7,7 @@ import { settleTables } from '../editor/tableObject'
 import { overrideNodes } from '../components/instance'
 import { getSceneBox } from '../geometry/absolute'
 import { resizeObjectTo } from '../geometry/resize'
+import { alignTableRows } from '../geometry/tableRows'
 import { openGroup } from '../groups/groupEditing'
 import { fitLabel, setLabel } from '../label/shapeLabel'
 import { useCanvasStore } from '../store'
@@ -201,6 +202,67 @@ describe('表の貼り付け', () => {
     expect([b.height, b.top]).toEqual([a.height, a.top])
     expect(d.top).toBe(c.top)
     expect(c.top! - a.top!).toBeCloseTo(a.height!)
+  })
+
+  // 行ごとに、上端と高さがそろい、下の行とすき間なく並んでいるか
+  const expectTiled = (rows: fabric.Object[][]) => {
+    rows.forEach((row) =>
+      row.forEach((cell) => {
+        expect(cell.top!).toBeCloseTo(row[0].top!)
+        expect(cell.height!).toBeCloseTo(row[0].height!)
+      })
+    )
+    rows
+      .slice(1)
+      .forEach(([cell], i) => expect(cell.top!).toBeCloseTo(rows[i][0].top! + rows[i][0].height!))
+  }
+  const LONG_HTML = `<table>${'<tr><td>あいうえお</td><td>b</td></tr>'.repeat(8)}</table>`
+  const rowsOf = (cells: fabric.Object[]) =>
+    Array.from({ length: cells.length / 2 }, (_, i) => cells.slice(i * 2, i * 2 + 2))
+
+  it.each([
+    ['低くする', { height: 40 }],
+    ['細くする', { width: 60 }],
+    ['大きくする', { width: 600, height: 900 }],
+    ['小さくする', { width: 60, height: 40 }],
+  ])('行の多い表を%sと、行がそろい、そのあと文字を増やしても重ならない', (_label, size) => {
+    paste(LONG_HTML)
+    const cells = tableAt().getObjects()
+    resizeObjectTo(tableAt(), size)
+    expectTiled(rowsOf(cells))
+    setLabel(cells[6], { text: '長い文字\n'.repeat(12) })
+    expect(settleTables(canvas)).toBe(true)
+    expectTiled(rowsOf(cells))
+  })
+
+  it('複製して下に足した行も、表の行として送られる', () => {
+    paste(HTML)
+    const [a, b, c, d] = tableAt().getObjects()
+    const added = [c, d].map((cell) => {
+      const copy = new fabric.Rect({ ...cell.toObject(['data']) })
+      return copy.set({ top: cell.top! + cell.height! })
+    })
+    setLabel(a, { text: '1\n2\n3\n4' })
+    expect(alignTableRows([a, b, c, d, ...added])).toBe(true)
+    expectTiled([[a, b], [c, d], added])
+  })
+
+  it('離れた表や、手で動かしたセルは、別の表の文字が増えても動かさない', () => {
+    paste(`<table>${'<tr><td>a</td><td>b</td></tr>'.repeat(3)}</table>`)
+    const cells = tableAt().getObjects()
+    const [a, b, c, d] = cells
+    cells.slice(4).forEach((cell) => cell.set({ top: cell.top! + 15 }))
+    const before = cells.slice(4).map((cell) => [cell.top, cell.height])
+    const start = a.top!
+    setLabel(a, { text: '1\n2\n3\n4' })
+    settleTables(canvas)
+    // グループの大きさを合わせ直すと、中の座標が同じだけずれる
+    const shift = a.top! - start
+    expectTiled([
+      [a, b],
+      [c, d],
+    ])
+    expect(cells.slice(4).map((cell) => [cell.top! - shift, cell.height])).toEqual(before)
   })
 
   it('グループを開いてセルを伸ばしても、行がそろう', () => {

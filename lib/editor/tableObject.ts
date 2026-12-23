@@ -3,7 +3,7 @@ import { isInstance } from '../components/nodePaths'
 import { getSceneBox, moveInScene } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { refitGroupInPlace } from '../geometry/resize'
-import { alignTableRows, measureRowHeights, type RowPlane } from '../geometry/tableRows'
+import { alignTableRows, measureRowHeights, type CellPlane } from '../geometry/tableRows'
 import { isEditingInside, isInOpenGroup } from '../groups/groupEditing'
 import { labelTextOptions, setLabel } from '../label/shapeLabel'
 import { measureUnwrappedWidth } from '../label/smartWrap'
@@ -57,13 +57,13 @@ export const createTable = (table: TableData, center: Point2D, theme: Theme): fa
   )
   const heights = measureRowHeights(
     table.cells.map((cell, i) => ({ ...cell, height: rects[i].height ?? 0 })),
-    MIN_ROW_HEIGHT
+    new Array<number>(table.rows).fill(MIN_ROW_HEIGHT)
   )
   rects.forEach((rect, i) => {
     const { row, col, rowSpan } = table.cells[i]
     const height = sum(heights.slice(row, row + rowSpan))
     rect.set({ left: sum(widths.slice(0, col)), top: sum(heights.slice(0, row)), height })
-    rect.data = { ...rect.data, minHeight: height, cell: { row, col, rowSpan } }
+    rect.data = { ...rect.data, minHeight: height, isCell: true }
   })
   const group = new fabric.Group(rects, {
     data: { id: crypto.randomUUID() },
@@ -73,8 +73,11 @@ export const createTable = (table: TableData, center: Point2D, theme: Theme): fa
   return group
 }
 
-const ON_BOARD: RowPlane = {
-  topOf: (obj) => getSceneBox(obj).top,
+const ON_BOARD: CellPlane = {
+  cornerOf: (obj) => {
+    const { left, top } = getSceneBox(obj)
+    return { x: left, y: top }
+  },
   shift: (obj, distance) => moveInScene(obj, 0, distance),
 }
 
