@@ -37,7 +37,7 @@ describe('Toolbar', () => {
   })
 
   it('狭い画面では、2本指で代わりができる手のひらと、拡大縮小を省く', () => {
-    render(<Toolbar isWide={false} />)
+    render(<Toolbar isRoomy={false} />)
     expect(screen.queryByRole('button', { name: '手のひら' })).toBeNull()
     expect(screen.queryByRole('button', { name: '拡大縮小' })).toBeNull()
     expect(button('付箋')).toBeInTheDocument()

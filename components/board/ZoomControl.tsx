@@ -13,21 +13,27 @@ import CommandButton from './CommandButton'
 
 const VIEW_COMMANDS = ['zoomToFit', 'zoomToSelection', 'resetZoom']
 
+interface ZoomControlProps {
+  // 倍率だけを出す（画面の右上に置くとき）
+  isCompact?: boolean
+}
+
 // 倍率の表示と変更
-export default function ZoomControl() {
+export default function ZoomControl({ isCompact }: ZoomControlProps) {
   const zoom = Math.round(useCanvasStore((s) => s.zoom))
   const setZoom = useCanvasStore((s) => s.setZoom)
   const textOf = useShortcutText()
 
   return (
     <>
-      <CommandButton id="zoomOut" Icon={MinusIcon} />
+      {!isCompact && <CommandButton id="zoomOut" Icon={MinusIcon} />}
       <PopoverButton
         label={ZOOM_LABELS.menu}
         value={`${zoom}%`}
-        side="top"
+        side={isCompact ? 'bottom' : 'top'}
+        tipSide={isCompact ? 'bottom' : 'top'}
         gap={12}
-        className="px-1 text-sm tabular-nums"
+        className={`px-1 text-sm tabular-nums ${isCompact ? '[@container_(max-width:17rem)]:hidden' : ''}`}
         popoverClassName="w-60"
         face={<span className="w-11 text-center">{zoom}%</span>}
       >
@@ -62,7 +68,7 @@ export default function ZoomControl() {
           </>
         )}
       </PopoverButton>
-      <CommandButton id="zoomIn" Icon={PlusIcon} />
+      {!isCompact && <CommandButton id="zoomIn" Icon={PlusIcon} />}
     </>
   )
 }

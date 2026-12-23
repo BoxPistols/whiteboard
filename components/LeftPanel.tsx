@@ -36,7 +36,7 @@ export default function LeftPanel() {
         role="tablist"
         aria-label={PANEL_LABELS.leftPanel}
         onKeyDown={handleKeyDown}
-        className="flex flex-shrink-0 gap-1 border-b border-line px-2 pb-1.5 pt-0.5 max-lg:pr-14 max-lg:pt-1.5"
+        className="flex flex-shrink-0 gap-1 border-b border-line px-2 pb-1.5 pt-0.5 [container-type:inline-size] max-lg:pr-14 max-lg:pt-1.5"
       >
         {TABS.map(({ id, label }) => (
           <button
@@ -49,7 +49,7 @@ export default function LeftPanel() {
             tabIndex={active.id === id ? 0 : -1}
             onMouseDown={keepBoardFocus}
             onClick={() => setLeftTab(id)}
-            className={`h-8 whitespace-nowrap rounded-md px-2.5 text-sm touch:h-10 ${
+            className={`h-8 whitespace-nowrap rounded-md px-2.5 text-sm [@container_(max-width:13rem)]:px-1 touch:h-11 ${
               active.id === id ? 'bg-hover font-medium text-ink' : 'text-sub hover:text-ink'
             }`}
           >

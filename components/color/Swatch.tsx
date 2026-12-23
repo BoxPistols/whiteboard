@@ -24,7 +24,7 @@ export default function Swatch({ name, color, isSelected, onSelect }: SwatchProp
       onMouseDown={keepBoardFocus}
       onClick={onSelect}
       {...tipProps({ label: name })}
-      className="group/swatch flex h-[34px] w-full min-w-7 select-none items-center justify-center focus-visible:outline-none touch:h-11"
+      className="group/swatch flex h-[2.125rem] w-full min-w-7 select-none items-center justify-center focus-visible:outline-none touch:h-11"
     >
       <span
         className={`relative flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md group-hover/swatch:ring-ink group-focus-visible/swatch:outline group-focus-visible/swatch:outline-2 group-focus-visible/swatch:outline-offset-1 group-focus-visible/swatch:outline-focus touch:h-9 touch:w-9 ${COLOR_EDGE_CLASS}`}

@@ -92,7 +92,7 @@ export default function Menu({
       style={style}
       onKeyDown={handleKeyDown}
       onContextMenu={(e) => e.preventDefault()}
-      className={`fixed z-[70] max-h-[calc(100dvh-16px)] min-w-[208px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg p-1 outline-none ${FLOATING_CLASS}`}
+      className={`fixed z-[70] max-h-[calc(100dvh-16px)] min-w-[13rem] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg p-1 outline-none ${FLOATING_CLASS}`}
     >
       {groups.map((items, i) => (
         <div

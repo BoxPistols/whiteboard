@@ -28,7 +28,7 @@ export default function NumberRow({ label, prop, props, min, max }: NumberRowPro
         onChange={(value) => update(prop, value)}
         min={min}
         max={max}
-        className="w-[68px] flex-shrink-0"
+        className="w-[4.25rem] flex-shrink-0"
       />
     </div>
   )

@@ -133,7 +133,7 @@ export default function SelectionActions({
   isWriting,
   isDocked,
 }: SelectionActionsProps) {
-  if (isWriting) return <WritingActions canvas={canvas} props={props} isDocked={isDocked} />
+  if (isWriting) return <WritingActions canvas={canvas} props={props} />
 
   const actions = (
     <>
@@ -145,7 +145,7 @@ export default function SelectionActions({
   const panelItems = isDocked ? [[{ id: PANEL_ID, label: PANEL_LABELS.properties }]] : []
   return (
     <>
-      {isDocked ? <ScrollRow>{actions}</ScrollRow> : actions}
+      <ScrollRow>{actions}</ScrollRow>
       {isDocked && (
         <>
           <CommandButton id="duplicate" Icon={CopyIcon} />

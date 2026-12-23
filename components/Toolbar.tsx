@@ -197,26 +197,30 @@ function ScaleButton() {
   )
 }
 
-const Divider = () => <span className="mx-0.5 h-6 w-px flex-shrink-0 bg-line touch:hidden" />
+const Divider = () => (
+  <span className="mx-0.5 h-6 w-px flex-shrink-0 bg-line touch:hidden [@container_(max-width:27rem)]:hidden" />
+)
 
 interface ToolbarProps {
-  // 広い画面。指では2本指で動かせるため、狭い画面では手のひらなどを省く
-  isWide?: boolean
+  // 手のひらと拡大縮小も出す。指では2本指で動かせるため、指の端末と狭い窓では省く
+  isRoomy?: boolean
 }
 
 // 描く道具を選ぶバー（画面の下の中央）
-export default function Toolbar({ isWide = true }: ToolbarProps) {
+export default function Toolbar({ isRoomy = true }: ToolbarProps) {
   return (
     <div
       role="toolbar"
       aria-label={EDITOR_LABELS.toolbar}
       onKeyDown={handleToolbarKeys}
       className={`pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl p-1 touch:gap-0 ${
-        isWide ? 'flex-shrink-0' : 'min-w-0'
+        isRoomy
+          ? 'flex-shrink-0 flex-wrap justify-center stacked:flex-shrink'
+          : 'min-w-0 touch:[@container_(max-width:24rem)]:px-0'
       } ${FLOATING_CLASS}`}
     >
       <ToolButton tool="select" Icon={SelectIcon} />
-      {isWide && (
+      {isRoomy && (
         <>
           <ToolButton tool="hand" Icon={HandIcon} />
           <ScaleButton />

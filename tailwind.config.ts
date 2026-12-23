@@ -6,6 +6,8 @@ const token = (name: string) => `oklch(var(--${name}) / <alpha-value>)`
 
 const config: Config = {
   darkMode: 'class',
+  // 指の端末では、押した後も hover の見た目が残るため、マウスのある端末だけに当てる
+  future: { hoverOnlyWhenSupported: true },
   content: [
     './pages/**/*.{js,ts,jsx,tsx,mdx}',
     './components/**/*.{js,ts,jsx,tsx,mdx}',
@@ -43,10 +45,10 @@ const config: Config = {
       // 指で操作する端末だけに当てる見た目（押せる範囲を広げるなど）
       addVariant('touch', '@media (pointer: coarse)')
       // 画面の下の道具が1列に収まらない幅（ツールバー、表示の操作、余白の合計より狭い）。
-      // 指で操作する端末では、ボタンが大きい分だけ早く切り替える
+      // 指で操作する端末では、ボタンが大きい分だけ早く切り替える。文字を大きくしたときも切り替わるよう、rem で測る
       addVariant('stacked', [
-        '@container (max-width: 750px)',
-        '@media (pointer: coarse) { @container (max-width: 830px) }',
+        '@container (max-width: 47rem)',
+        '@media (pointer: coarse) { @container (max-width: 52rem) }',
       ])
     }),
   ],

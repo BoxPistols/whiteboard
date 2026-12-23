@@ -47,7 +47,7 @@ export default function TokensPanel() {
 
   if (isEmpty) {
     return (
-      <div className="space-y-2 p-3">
+      <div className="h-full space-y-2 overflow-y-auto overscroll-contain p-3">
         <p className="text-sm text-sub">{TOKEN_LABELS.empty}</p>
         <StarterPreview />
         <Button variant="primary" onClick={addStarterTokens} className="w-full">

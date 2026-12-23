@@ -6,6 +6,7 @@ import { PopoverScope } from '@/components/ui/PopoverScope'
 import { FLOATING_CLASS } from '@/components/ui/styles'
 import { useIsWriting } from '@/hooks/canvas/useIsWriting'
 import { useSelectionAnchor } from '@/hooks/canvas/useSelectionAnchor'
+import { useElementWidth } from '@/hooks/useElementWidth'
 import { useFloating } from '@/hooks/useFloating'
 import { getViewBounds, type AnchorRect } from '@/lib/dom/placement'
 import { handleToolbarKeys } from '@/lib/dom/toolbarKeys'
@@ -18,7 +19,7 @@ import type { SceneBox } from '@/lib/geometry/absolute'
 import { useCanvasStore, type SelectionKind } from '@/lib/store'
 import SelectionActions from './selection/SelectionActions'
 
-const BAR_CLASS = `pointer-events-auto flex h-10 items-center gap-0.5 rounded-lg p-1 touch:h-[52px] ${FLOATING_CLASS}`
+const BAR_CLASS = `pointer-events-auto flex h-10 items-center gap-0.5 rounded-lg p-1 touch:h-[3.25rem] ${FLOATING_CLASS}`
 
 // どちらのバーにも付ける。id は、キーでバーへ移るときの目印
 const BAR_PROPS = {
@@ -29,6 +30,8 @@ const BAR_PROPS = {
 }
 
 const GAP = 12
+// ボードの端との間
+const MARGIN = 8
 // フレームの上には見出しがある
 const FRAME_GAP = 32
 // 要素の下には回転のつまみがある
@@ -53,11 +56,18 @@ interface FloatingBarProps extends BarProps {
 // 要素のそばに浮かせるバー
 function FloatingBar({ canvas, getTarget, kind, isTouchOnly, children }: FloatingBarProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const boardWidth = useElementWidth(canvas.getElement())
   const getBounds = (): AnchorRect => {
     const { left, right, top, bottom } = canvas.getElement().getBoundingClientRect()
     // 部品の編集中は、上に出ている帯の「完了」も隠さない
-    const inset = Math.max(TOP_INSET, getClearArea(canvas).top)
-    return { left, right, top: top + inset, bottom: bottom - BOTTOM_INSET }
+    const area = getClearArea(canvas)
+    return {
+      left,
+      right,
+      top: top + Math.max(TOP_INSET, area.top),
+      // 下の道具が2段のときも、重ねない
+      bottom: Math.min(bottom - BOTTOM_INSET, top + area.bottom),
+    }
   }
   const style = useFloating(ref, getTarget, {
     side: 'top',
@@ -71,8 +81,9 @@ function FloatingBar({ canvas, getTarget, kind, isTouchOnly, children }: Floatin
     <div
       ref={ref}
       {...BAR_PROPS}
-      style={style}
-      className={`fixed z-20 ${BAR_CLASS} ${isTouchOnly ? 'hidden touch:flex' : ''}`}
+      // ボードの幅に入りきらない分は、中で横に送る
+      style={{ ...style, maxWidth: boardWidth - MARGIN * 2 }}
+      className={`fixed z-20 w-max ${BAR_CLASS} ${isTouchOnly ? 'hidden touch:flex' : ''}`}
     >
       {/* 描くたびに新しい値を渡し、バーが動いたら、開いている小窓も位置を合わせ直すようにする */}
       <PopoverScope.Provider value={{ getAvoid: getTarget }}>{children}</PopoverScope.Provider>

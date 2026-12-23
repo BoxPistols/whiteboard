@@ -1,5 +1,6 @@
 import { COMPONENT_LABELS } from '../components/componentConstants'
-import { EDITOR_LABELS } from '../editor/labels'
+import { EDITOR_LABELS, PANEL_LABELS } from '../editor/labels'
+import { getOpenSheet, isWideScreen } from '../editor/panels'
 import { isFrame } from '../frames/frames'
 import { getShortcutLabel } from '../shortcuts'
 import { useCanvasStore } from '../store'
@@ -46,6 +47,8 @@ const WRITING_ACTIONS = ['cut', 'copy', 'paste', 'selectAll']
 const labelOf = (id: string): string => {
   const { fabricCanvas, shortcuts } = useCanvasStore.getState()
   const active = getActiveTarget(fabricCanvas)
+  // 狭い画面で開くのは、右のパネルだけ。何も選んでいないため、中身はボードの設定になる
+  if (id === 'togglePanels' && !isWideScreen() && !getOpenSheet()) return PANEL_LABELS.board
   if (id === 'autoLayout' && isFrame(active) && active.data?.layout) {
     return EDITOR_LABELS.stopAutoLayout
   }

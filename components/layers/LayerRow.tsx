@@ -111,7 +111,7 @@ const LayerRow = memo(function LayerRow({
           tabIndex={-1}
           onMouseDown={keepBoardFocus}
           onClick={() => useCanvasStore.getState().toggleLayerExpanded(layer.id)}
-          className="relative flex-shrink-0 text-sub before:absolute before:-inset-1.5 hover:text-ink touch:before:-inset-3.5"
+          className="relative flex-shrink-0 text-sub before:absolute before:-inset-1.5 hover:text-ink touch:before:-inset-3.5 touch:before:-right-5"
         >
           <ToggleIcon size={16} />
         </button>

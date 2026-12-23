@@ -5,6 +5,9 @@ export type PanelSide = 'left' | 'right'
 // 左右にパネルを並べても、ボードを広く使える画面か。それより狭ければ、パネルは下から出す
 export const WIDE_QUERY = '(min-width: 1024px) and (min-height: 500px)'
 
+// マウス用の道具（手のひら・倍率・使い方）まで並べられる画面か。これより狭い窓と指の端末では、よく使う道具だけにする
+export const ROOMY_QUERY = `${WIDE_QUERY}, (pointer: fine) and (min-width: 640px) and (min-height: 500px)`
+
 export const isWideScreen = (): boolean => window.matchMedia(WIDE_QUERY).matches
 
 export const isPanelOpen = (side: PanelSide): boolean => {

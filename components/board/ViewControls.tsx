@@ -12,7 +12,7 @@ const GROUP_CLASS = `pointer-events-auto flex items-center rounded-lg p-1 ${FLOA
 // 取り消し・倍率・使い方（画面の右下）
 export default function ViewControls() {
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap justify-center gap-2">
       <div className={GROUP_CLASS}>
         <HistoryButtons />
       </div>

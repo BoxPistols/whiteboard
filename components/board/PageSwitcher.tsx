@@ -65,7 +65,7 @@ export default function PageSwitcher() {
       popoverClassName="w-64"
       face={
         <>
-          <span className="max-w-[140px] truncate">{name}</span>
+          <span className="max-w-[8.75rem] truncate">{name}</span>
           <ChevronDownIcon size={16} className="flex-shrink-0 text-sub" />
         </>
       }

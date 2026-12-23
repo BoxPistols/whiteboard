@@ -16,14 +16,14 @@ interface ColorRowProps extends ColorPickerProps {
 const toColor = (hex: string, percent: number): string =>
   percent >= 100 ? hex : hexToRgba(hex, percent / 100)
 
-// 色の見本・番号・不透明度を1行に並べる
+// 色の見本・番号・不透明度を並べる。番号が読めないほど狭いときは、不透明度を次の行に送る
 export default function ColorRow({ label, face, value, onChange, ...picker }: ColorRowProps) {
   const isEmpty = value === TRANSPARENT || value === ''
   const { hex, alpha } = parseColor(value ?? '')
   const percent = Math.round((isEmpty ? 0 : alpha) * 100)
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       <ColorButton
         label={label}
         face={face}
@@ -33,11 +33,13 @@ export default function ColorRow({ label, face, value, onChange, ...picker }: Co
         onChange={onChange}
         {...picker}
       />
-      <HexInput
-        label={label}
-        value={value === undefined ? undefined : isEmpty ? '' : hex}
-        onChange={(next) => onChange(toColor(next, percent || 100))}
-      />
+      <div className="min-w-[5.5rem] flex-1">
+        <HexInput
+          label={label}
+          value={value === undefined ? undefined : isEmpty ? '' : hex}
+          onChange={(next) => onChange(toColor(next, percent || 100))}
+        />
+      </div>
       <NumberInput
         label={`${label}${PANEL_LABELS.opacityOf}`}
         value={value === undefined ? undefined : percent}
@@ -45,7 +47,7 @@ export default function ColorRow({ label, face, value, onChange, ...picker }: Co
         min={0}
         max={100}
         unit="%"
-        className="w-[68px] flex-shrink-0"
+        className="ml-auto w-[4.25rem] flex-shrink-0"
       />
     </div>
   )

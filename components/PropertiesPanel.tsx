@@ -41,7 +41,7 @@ export default function PropertiesPanel() {
   return (
     <div className="flex h-full flex-col">
       {/* 右端には、パネルを閉じるボタンが重なる */}
-      <div className="flex h-12 flex-shrink-0 items-center gap-1 border-b border-line pl-3 pr-12 touch:h-[52px] touch:pr-14">
+      <div className="flex h-12 flex-shrink-0 items-center gap-1 border-b border-line pl-3 pr-12 touch:h-[3.25rem] touch:pr-[3.75rem]">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
         {canCreate && (
           <IconButton
@@ -55,7 +55,11 @@ export default function PropertiesPanel() {
           </IconButton>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {/* 中身が要素の設定とボードの設定で入れ替わったら、いちばん上から出す */}
+      <div
+        key={props ? 'selection' : 'board'}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
         {props ? (
           <div key={selectedId}>
             <ComponentSection props={props} />

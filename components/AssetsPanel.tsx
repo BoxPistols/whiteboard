@@ -29,10 +29,12 @@ export default function AssetsPanel() {
         {hasSearch && <SearchField value={query} onChange={setQuery} />}
       </div>
       {components.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 overflow-y-auto px-5 pb-12 text-center text-sm [word-break:auto-phrase]">
-          <ComponentIcon size={28} className="flex-shrink-0 text-sub" />
-          <p>{COMPONENT_LABELS.empty}</p>
-          <p className="text-sub">{COMPONENT_LABELS.emptyHint}</p>
+        <div className="flex min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4 text-center text-sm [word-break:auto-phrase]">
+          <div className="m-auto flex flex-col items-center gap-2">
+            <ComponentIcon size={28} className="text-sub" />
+            <p>{COMPONENT_LABELS.empty}</p>
+            <p className="text-sub">{COMPONENT_LABELS.emptyHint}</p>
+          </div>
         </div>
       ) : visible.length === 0 ? (
         <p className="px-3 py-6 text-center text-sm text-sub">{COMPONENT_LABELS.noMatch}</p>

@@ -3,6 +3,7 @@
 import { keepBoardFocus } from '@/lib/dom/focus'
 import { PANEL_LABELS } from '@/lib/editor/labels'
 import type { PanelSide } from '@/lib/editor/panels'
+import { shownPanelWidth, toPanelWidth } from '@/lib/editor/panelWidth'
 import { PANEL_WIDTHS } from '@/lib/slices/panelSlice'
 
 // 矢印キーを1回押したときに変わる幅
@@ -21,14 +22,14 @@ export default function PanelResizer({ side, width, onResize }: PanelResizerProp
 
   const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-    onResize(isLeft ? e.clientX : window.innerWidth - e.clientX)
+    onResize(toPanelWidth(isLeft ? e.clientX : window.innerWidth - e.clientX))
   }
   const handleKeyDown = (e: React.KeyboardEvent) => {
     const move = { ArrowLeft: -WIDTH_STEP, ArrowRight: WIDTH_STEP }[e.key]
     if (!move) return
     // 選んでいる要素が動かないようにする
     e.preventDefault()
-    onResize(width + (isLeft ? move : -move))
+    onResize(shownPanelWidth(width) + (isLeft ? move : -move))
   }
 
   return (

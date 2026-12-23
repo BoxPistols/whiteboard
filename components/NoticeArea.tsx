@@ -12,7 +12,7 @@ export default function NoticeArea() {
   return (
     <div
       className={`pointer-events-none absolute inset-x-2 z-[55] flex flex-col items-center gap-2 ${
-        isBelowBanner ? 'top-[108px] touch:top-[136px]' : 'top-16 touch:top-[72px]'
+        isBelowBanner ? 'top-[6.75rem] touch:top-[8.5rem]' : 'top-16 touch:top-[4.5rem]'
       }`}
     >
       <SaveIndicator />

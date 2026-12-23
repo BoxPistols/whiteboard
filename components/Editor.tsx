@@ -21,7 +21,7 @@ import { useSavedSettings } from '@/hooks/useSavedSettings'
 import { useSaveShortcut } from '@/hooks/useSaveShortcut'
 import { useSheetFolding } from '@/hooks/useSheetFolding'
 import { PANEL_LABELS } from '@/lib/editor/labels'
-import { WIDE_QUERY } from '@/lib/editor/panels'
+import { ROOMY_QUERY, WIDE_QUERY } from '@/lib/editor/panels'
 import { useCanvasStore } from '@/lib/store'
 
 // 画面全体の配置。ボードを広く見せ、道具はその上に浮かせる。
@@ -32,6 +32,7 @@ export default function Editor() {
   useSaveShortcut()
   useKeyboardInset()
   const isWide = useMediaQuery(WIDE_QUERY)
+  const isRoomy = useMediaQuery(ROOMY_QUERY)
   useSheetFolding(isWide)
   const isLeftOpen = useCanvasStore((s) => s.showLeftPanel)
   const isRightOpen = useCanvasStore((s) => s.showRightPanel)
@@ -58,8 +59,8 @@ export default function Editor() {
       <div className="relative min-h-0 min-w-0 flex-1">
         <Canvas />
         <EmptyGuide />
-        {isWide && <SelectionBar isFloating />}
-        {(isWide || !sheet) && <Dock isWide={isWide} />}
+        {isRoomy && (isWide || !sheet) && <SelectionBar isFloating />}
+        {(isWide || !sheet) && <Dock isRoomy={isRoomy} />}
         <NoticeArea />
       </div>
       {isWide && isRightOpen && (
@@ -72,8 +73,10 @@ export default function Editor() {
           <PropertiesPanel />
         </SidePanel>
       )}
-      <TopBar isWide={isWide} />
-      <TopRightBar isWide={isWide} />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-2 [container-type:inline-size]">
+        <TopBar isWide={isWide} />
+        <TopRightBar isWide={isWide} isRoomy={isRoomy} />
+      </div>
       {!isWide && sheet && <MobileSheet side={sheet} />}
 
       <ShortcutsModal />

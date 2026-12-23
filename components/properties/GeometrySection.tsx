@@ -87,7 +87,7 @@ export default function GeometrySection({ props }: GeometrySectionProps) {
           min={0}
           max={100}
           unit="%"
-          className="w-[68px] flex-shrink-0"
+          className="w-[4.25rem] flex-shrink-0"
         />
       </div>
       {!isLinear && (
