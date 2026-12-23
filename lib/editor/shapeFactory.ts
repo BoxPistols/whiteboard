@@ -81,11 +81,14 @@ const createByTool = (tool: BoxTool, { defaults, theme }: DrawStyle): fabric.Obj
   })
 }
 
+// 枠が線の太さより小さいときも、図形は残す
+const MIN_SIZE = 1
+
 // 枠線まで含めた外形を、box に合わせる
 export const setShapeBox = (obj: fabric.Object, box: SceneBox): void => {
   const stroke = obj.strokeWidth ?? 0
-  const width = Math.max(0, box.width - stroke)
-  const height = Math.max(0, box.height - stroke)
+  const width = Math.max(MIN_SIZE, box.width - stroke)
+  const height = Math.max(MIN_SIZE, box.height - stroke)
   if (obj.type === 'ellipse') (obj as fabric.Ellipse).set({ rx: width / 2, ry: height / 2 })
   else if (obj.type === 'polygon') setPolygonSize(obj, width, height)
   else obj.set({ width, height })
