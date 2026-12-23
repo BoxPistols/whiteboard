@@ -4,11 +4,12 @@ import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT, isActionCancelled, setCustomAction } from '@/lib/canvas/pointerAction'
 import { addDraft, releaseDraft } from '@/lib/editor/drafts'
 import {
-  finishTool,
   getDrawPoint,
   getDrawStyle,
   isClickDistance,
   isPrimaryDown,
+  placeDrawn,
+  toPlaceableTool,
 } from '@/lib/editor/drawing'
 import {
   boxFromClick,
@@ -20,7 +21,6 @@ import {
 } from '@/lib/editor/shapeFactory'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
-import { startTextEditing } from '@/lib/text/inlineEditor'
 
 interface Draft {
   tool: BoxTool
@@ -49,11 +49,13 @@ export const useShapeTools = (canvas: fabric.Canvas | null) => {
     }
 
     const handleDown = (event: CanvasEvent) => {
-      const { selectedTool, componentEdit } = useCanvasStore.getState()
+      const { selectedTool } = useCanvasStore.getState()
       if (!isBoxTool(selectedTool) || !isPrimaryDown(event)) return
-      // 部品の中にはフレームを置けないため、ふつうの四角にする
-      const tool = componentEdit && selectedTool === 'frame' ? 'rectangle' : selectedTool
-      draft = { tool, start: getDrawPoint(canvas, event.e), obj: null }
+      draft = {
+        tool: toPlaceableTool(selectedTool),
+        start: getDrawPoint(canvas, event.e),
+        obj: null,
+      }
       setCustomAction(canvas, true)
     }
 
@@ -77,12 +79,7 @@ export const useShapeTools = (canvas: fabric.Canvas | null) => {
       draft = null
       setCustomAction(canvas, false)
       releaseDraft(obj)
-      const { addFrame, insertObjects } = useCanvasStore.getState()
-      finishTool()
-      if (tool === 'frame') addFrame(obj)
-      else insertObjects([obj])
-      // 付箋は、置いたらすぐ書き始められるようにする
-      if (tool === 'sticky') startTextEditing(canvas, obj)
+      placeDrawn(canvas, obj)
     }
 
     const unlisten = listen(canvas, {

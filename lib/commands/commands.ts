@@ -11,9 +11,11 @@ import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
 import type { AlignMode } from '../slices/editSlice'
 import type { Command, CommandContext, CommandTable } from './commandTypes'
+import { connectCommand } from './connect'
 import { lockCommand, hideCommand } from './lockHide'
 import {
   canCloseSelection,
+  canOpenSelection,
   closeSelection,
   escape,
   openSelection,
@@ -130,10 +132,7 @@ const editCommands: CommandTable = {
   deselect: { run: escape },
   selectNext: { isEnabled: hasSelection, run: (context) => selectSibling(context, 1) },
   selectPrevious: { isEnabled: hasSelection, run: (context) => selectSibling(context, -1) },
-  openSelection: {
-    isEnabled: ({ active }) => !!active && active.type !== 'activeSelection',
-    run: openSelection,
-  },
+  openSelection: { isEnabled: canOpenSelection, run: openSelection },
   closeSelection: { isEnabled: canCloseSelection, run: closeSelection },
   lock: lockCommand,
   hide: hideCommand,
@@ -151,6 +150,7 @@ const editCommands: CommandTable = {
 }
 
 const structureCommands: CommandTable = {
+  connectSelection: connectCommand,
   group: {
     isEnabled: (context) => contentsOf(context).length > 1,
     run: ({ state }) => state.groupSelection(),

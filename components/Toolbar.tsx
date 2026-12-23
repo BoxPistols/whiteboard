@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ComponentType, type MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import {
   ArrowIcon,
   ChevronDownIcon,
@@ -25,7 +26,9 @@ import Popover from '@/components/ui/Popover'
 import { FLOATING_CLASS } from '@/components/ui/styles'
 import { useShortcutText } from '@/hooks/useShortcutText'
 import { runCommand } from '@/lib/commands/commands'
+import { focusBoard } from '@/lib/dom/focus'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
+import { isStarterTool } from '@/lib/editor/starters'
 import { useCanvasStore } from '@/lib/store'
 import type { Tool } from '@/types'
 
@@ -44,13 +47,6 @@ const LINES: ToolItem[] = [
   { tool: 'arrow', Icon: ArrowIcon },
   { tool: 'line', Icon: LineIcon },
 ]
-// 1つ描くと選択に戻るツール。もう一度押すと固定され、続けて使える
-const SINGLE_USE_TOOLS = new Set<Tool>([
-  'sticky',
-  'text',
-  'frame',
-  ...[...SHAPES, ...LINES].map((item) => item.tool),
-])
 
 // 狭い画面でも1列に収まるよう、ボタンの幅は縮められるようにする
 const TOOL_CLASS = 'touch:!min-w-0 touch:w-11 touch:!flex-shrink'
@@ -67,7 +63,14 @@ function ToolButton({ tool, Icon }: ToolItem) {
   const isLocked = useCanvasStore((s) => s.isToolLocked)
   const setSelectedTool = useCanvasStore((s) => s.setSelectedTool)
   const { label, keys } = useShortcutText()(`setTool:${tool}`)
-  const canLock = SINGLE_USE_TOOLS.has(tool)
+  // 1つ描くと選択に戻るツールは、もう一度押すと固定され、続けて使える
+  const isSingleUse = isStarterTool(tool)
+
+  const choose = () => {
+    setSelectedTool(tool, { isLocked: isSingleUse && isActive && !isLocked })
+    // キーで選んだときに、続けて Enter で置けるようにする
+    if (isSingleUse) focusBoard()
+  }
 
   return (
     <IconButton
@@ -76,11 +79,11 @@ function ToolButton({ tool, Icon }: ToolItem) {
       size="lg"
       tone="solid"
       isActive={isActive}
-      onClick={() => setSelectedTool(tool, { isLocked: canLock && isActive && !isLocked })}
+      onClick={choose}
       className={TOOL_CLASS}
     >
       <Icon />
-      {canLock && isActive && isLocked && <LockBadge />}
+      {isSingleUse && isActive && isLocked && <LockBadge />}
     </IconButton>
   )
 }
@@ -112,7 +115,9 @@ function ToolGroup({ label, items }: ToolGroupProps) {
   }
   const choose = (tool: Tool) => {
     setSelectedTool(tool, { isLocked })
-    setOpener(null)
+    // 小窓が閉じると、フォーカスは元のボタンへ戻る。続けて Enter で置けるよう、その後でボードへ返す
+    flushSync(() => setOpener(null))
+    focusBoard()
   }
 
   return (

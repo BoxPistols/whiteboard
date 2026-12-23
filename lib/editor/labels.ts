@@ -4,6 +4,7 @@ export const EDITOR_LABELS = {
   group: 'Group',
   text: 'text',
   unlock: 'ロックを解除',
+  connect: '矢印でつなぐ',
   stopAutoLayout: '自動で並べるのをやめる',
   boardMenu: 'ボードの操作',
   toolbar: 'ツール',
@@ -169,6 +170,7 @@ export const HELP_LABELS = {
   inUse: 'で使用中',
   resetKeys: 'はじめのキーに戻す',
   pan: '画面を動かす',
+  place: '画面の中央に置く',
   nudge: '動かす',
   nudgeBig: '大きく動かす',
 } as const

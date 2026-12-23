@@ -38,3 +38,17 @@ export const isTypingTarget = (target: EventTarget | null): boolean => {
 
 export const isActivatableTarget = (target: EventTarget | null): boolean =>
   !!elementOf(target)?.closest(ACTIVATABLE)
+
+// ボードの文字を書いている間だけ、fabric が body の直下に置く入力欄
+const BOARD_INPUT = '[data-fabric-hiddentextarea]'
+const MODAL = '[aria-modal="true"]'
+
+// フォーカスをボードへ返し、続けて押すキーがボードに効くようにする。
+// 文字を書いている途中なら、書き続けられるよう、その入力欄へ戻す
+export const focusBoard = (): void => {
+  // 画面を覆う表示の中で押したときは、背後の入力欄へは移さない
+  const isCovered = !!document.querySelector(MODAL)
+  const input = isCovered ? null : document.querySelector<HTMLElement>(BOARD_INPUT)
+  if (input) input.focus({ preventScroll: true })
+  else elementOf(document.activeElement)?.blur()
+}

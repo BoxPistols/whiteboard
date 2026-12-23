@@ -8,6 +8,8 @@ import { isInOpenGroup } from '../groups/groupEditing'
 import { selectObjects } from '../editor/objectGraph'
 import { openTarget } from '../editor/openTarget'
 import { revealBox } from '../editor/reveal'
+import { forgetSelectionOrder } from '../editor/selectionOrder'
+import { insertStarter, isStarterTool } from '../editor/starters'
 import type { CommandContext } from './commandTypes'
 
 const layerOf = (layers: Layer[], obj: fabric.Object | null): Layer | undefined =>
@@ -56,8 +58,10 @@ const getSiblings = (
   return candidates.filter((o) => !framedIds.has(o.data?.id))
 }
 
-export const selectAll = ({ canvas, state }: CommandContext): void =>
+export const selectAll = ({ canvas, state }: CommandContext): void => {
+  forgetSelectionOrder(canvas)
   selectObjects(canvas, getSiblings(canvas, state.layers, null))
+}
 
 // Tab で次、Shift+Tab で前の要素を選ぶ
 export const selectSibling = (
@@ -74,9 +78,16 @@ export const selectSibling = (
   show(canvas, [next])
 }
 
-// Enter で中へ入る。フレームは中身を選び、グループは中の要素を選び、図形は文字を書き始める
+export const canOpenSelection = ({ state, active }: CommandContext): boolean =>
+  active ? active.type !== 'activeSelection' : isStarterTool(state.selectedTool)
+
+// Enter で中へ入る。フレームは中身を選び、グループは中の要素を選び、図形は文字を書き始める。
+// 何も選ばずに描く道具を持っているときは、中央に1つ置く（マウスが無くても描けるようにする）
 export const openSelection = ({ canvas, state, active }: CommandContext): void => {
-  if (!active || active.type === 'activeSelection') return
+  if (!active) {
+    if (isStarterTool(state.selectedTool)) insertStarter(canvas, state.selectedTool)
+    return
+  }
   if (isFrame(active)) {
     show(
       canvas,

@@ -85,6 +85,32 @@ describe('Toolbar', () => {
     expect(useCanvasStore.getState().selectedTool).toBe('diamond')
   })
 
+  it('キーで描く道具を選ぶと、続けて押すキーがボードに届くよう、フォーカスがボタンから離れる', async () => {
+    const user = userEvent.setup()
+    render(<Toolbar />)
+    button('付箋').focus()
+    await user.keyboard('{Enter}')
+    expect(useCanvasStore.getState().selectedTool).toBe('sticky')
+    expect(document.body).toHaveFocus()
+
+    button('図形').focus()
+    await user.keyboard('{Enter}')
+    within(screen.getByRole('dialog', { name: '図形' }))
+      .getByLabelText('丸')
+      .focus()
+    await user.keyboard('{Enter}')
+    expect(useCanvasStore.getState().selectedTool).toBe('circle')
+    expect(document.body).toHaveFocus()
+  })
+
+  it('選択のように、続けて置かない道具では、フォーカスはボタンに残る', async () => {
+    const user = userEvent.setup()
+    render(<Toolbar />)
+    button('選択').focus()
+    await user.keyboard('{Enter}')
+    expect(button('選択')).toHaveFocus()
+  })
+
   it('拡大縮小の間は、選択ツールではなく拡大縮小を選んでいる表示にする', () => {
     useCanvasStore.setState({ scaleMode: true })
     render(<Toolbar />)
