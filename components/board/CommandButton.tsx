@@ -15,6 +15,8 @@ interface CommandButtonProps {
   label?: string
   // いまは押しても何も起きない
   isUnavailable?: boolean
+  // 指の端末では、絵の横に名前も見せる（マウスを重ねて名前を確かめられないため）
+  isNamedOnTouch?: boolean
   tipAlign?: TipAlign
 }
 
@@ -24,18 +26,24 @@ export default function CommandButton({
   Icon,
   label,
   isUnavailable,
+  isNamedOnTouch,
   tipAlign,
 }: CommandButtonProps) {
   const text = useShortcutText()(id)
+  const name = label ?? text.label
   return (
     <IconButton
-      label={label ?? text.label}
+      label={name}
       shortcut={text.keys}
       isUnavailable={isUnavailable}
       tipAlign={tipAlign}
+      className={isNamedOnTouch ? 'touch:px-2.5' : undefined}
       onClick={() => runCommand(id)}
     >
       <Icon size={18} />
+      {isNamedOnTouch && (
+        <span className="hidden whitespace-nowrap pl-1.5 text-sm touch:inline">{name}</span>
+      )}
     </IconButton>
   )
 }

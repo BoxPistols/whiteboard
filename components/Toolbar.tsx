@@ -216,7 +216,7 @@ const Divider = () => (
 )
 
 interface ToolbarProps {
-  // 手のひらと拡大縮小も出す。指では2本指で動かせるため、指の端末と狭い窓では省く
+  // 拡大縮小も出す。指の端末と狭い窓では省く
   isRoomy?: boolean
 }
 
@@ -234,12 +234,11 @@ export default function Toolbar({ isRoomy = true }: ToolbarProps) {
       } ${FLOATING_CLASS}`}
     >
       <ToolButton tool="select" Icon={SelectIcon} />
-      {isRoomy && (
-        <>
-          <ToolButton tool="hand" Icon={HandIcon} />
-          <ScaleButton />
-        </>
-      )}
+      {/* 指では2本指でも画面を動かせるため、ほかのツールと1列に並ばない幅では省く */}
+      <span className={isRoomy ? 'contents' : 'hidden [@container_(min-width:28rem)]:contents'}>
+        <ToolButton tool="hand" Icon={HandIcon} />
+      </span>
+      {isRoomy && <ScaleButton />}
       <Divider />
       <ToolButton tool="sticky" Icon={StickyIcon} />
       <ToolGroup group="shapes" />

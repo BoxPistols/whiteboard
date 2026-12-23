@@ -23,6 +23,7 @@ export interface CanvasInternals {
   _collectObjects: (e: Event) => fabric.Object[]
   _performTransformAction: (e: Event, transform: ActiveTransform, pointer: Point2D) => void
   __onMouseMove: (e: Event) => void
+  _onTouchStart: (e: TouchEvent) => void
   _onTouchEnd: (e: TouchEvent) => void
   // fabric が追っている指。無ければ null
   mainTouchId: number | null

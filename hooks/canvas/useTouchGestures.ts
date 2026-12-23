@@ -6,6 +6,7 @@ import { sendLongPress } from '@/lib/canvas/longPress'
 import { cancelPointerAction, startMarquee } from '@/lib/canvas/pointerAction'
 import { panBy, zoomAt } from '@/lib/canvas/viewport'
 import { TOUCH_DRAG_SLOP } from '@/lib/dom/pointer'
+import { selectObjects } from '@/lib/editor/objectGraph'
 import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { openAt } from '@/lib/editor/openTarget'
 import type { Point2D } from '@/lib/geometry/linear'
@@ -20,20 +21,21 @@ const DOUBLE_TAP_SLOP = 24
 // 長押しになったことを指に伝える振動（対応している端末だけ）
 const HOLD_VIBRATION_MS = 10
 
-// hold は、何もない場所を長押しした状態。outside は、文字を書いている間に、何もない場所へ触れた状態
-type Gesture = 'none' | 'touch' | 'outside' | 'pan' | 'pinch' | 'menu' | 'hold' | 'marquee'
+// empty は、何もない所に触れて、まだ動かしても離してもいない状態。hold は、そのまま長押しした状態
+type Gesture = 'none' | 'touch' | 'empty' | 'hold' | 'pan' | 'pinch' | 'menu'
 
 const middleOf = (a: Point2D, b: Point2D): Point2D => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 const distance = (a: Point2D, b: Point2D): number => Math.hypot(a.x - b.x, a.y - b.y)
 
-// 指での操作。2本指で移動と拡大、何もない場所の1本指ドラッグで移動、
-// 長押しでメニュー、何もない場所の長押しからのドラッグで範囲選択、ダブルタップで中身を開く。
-// 1本指のタップとドラッグは fabric に任せる
+// 指での操作。1本指は、マウスと同じように選ぶ・動かす・囲むのに使い、fabric に任せる。
+// 画面の移動と拡大は2本指（手のひらツールなら1本指でも移動）、長押しでメニュー、ダブルタップで中身を開く
 export const useTouchGestures = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
     const { wrapperEl, upperCanvasEl } = internalsOf(canvas)
     let gesture: Gesture = 'none'
+    // 触れたときのイベント。何もない所では、指の動きが決まるまで fabric に渡さずに控えておく
+    let press: TouchEvent | null = null
     let start: Point2D = { x: 0, y: 0 }
     let last: Point2D = start
     // 触れた位置（ボードの座標）
@@ -55,38 +57,56 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
 
     const openMenu = () => sendLongPress(upperCanvasEl, start, selected)
 
-    // 要素の上ではメニューを開く。何もない場所では、続けて動かせば範囲選択、離せばメニューにする
+    // 要素の上ではメニューを開く。何もない所では、続けて動かせば範囲選択、離せばメニューにする
     const handlePress = () => {
       pressTimer = null
       if (useCanvasStore.getState().selectedTool !== 'select' || getActiveEditor(canvas)) return
-      gesture = internalsOf(canvas)._groupSelector ? 'hold' : 'menu'
       lastTap = null
+      if (gesture === 'empty') {
+        gesture = 'hold'
+        navigator.vibrate?.(HOLD_VIBRATION_MS)
+        return
+      }
+      gesture = 'menu'
       cancelPointerAction(canvas)
-      if (gesture === 'menu') openMenu()
-      else navigator.vibrate?.(HOLD_VIBRATION_MS)
+      openMenu()
+    }
+
+    const readSelection = (): fabric.Object[] => {
+      const active = getActiveTarget(canvas)
+      return active ? selectedObjectsOf(active) : []
+    }
+    // 1本目の指で動いたカーソルと、選び直した要素を、触れる前に戻す
+    const restorePress = () => {
+      restoreCaret()
+      const current = readSelection()
+      // 書き終えて消えた、空の文字は除く
+      const kept = selected.filter((obj) => canvas.contains(obj))
+      const isSame = current.length === kept.length && current.every((obj) => kept.includes(obj))
+      if (!isSame) selectObjects(canvas, kept)
     }
 
     const startPinch = (touches: TouchList) => {
       const [a, b] = [clientPointOf(touches[0]), clientPointOf(touches[1])]
       cancelPointerAction(canvas)
-      // 1本目の指で動いたカーソルを、触れる前の位置へ戻す
-      restoreCaret()
+      // 2本の指が同時に触れたときは、まだ何も変わっていない
+      if (gesture !== 'none') restorePress()
       gesture = 'pinch'
       last = middleOf(a, b)
       spread = distance(a, b)
     }
 
-    const isTouchingOutside = (e: TouchEvent): boolean =>
-      wasEditing &&
+    const isTouchingNothing = (e: TouchEvent): boolean =>
       useCanvasStore.getState().selectedTool === 'select' &&
       !isPressingEditor(canvas, e) &&
-      !canvas.findTarget(e, true)
+      !canvas.findTarget(e, false)
 
-    // 何もない場所を押したときと同じように、書き終えて選択を外す
-    const leaveWriting = () => {
-      useCanvasStore.getState().commitEdits()
-      canvas.discardActiveObject()
-      canvas.requestRenderAll()
+    // 控えておいた、何もない所に触れたことを fabric に渡す。続きの動きは fabric が受け取って囲む
+    const passPress = () => {
+      const internals = internalsOf(canvas)
+      if (press) internals._onTouchStart(press)
+      // 端末によっては、控えたイベントの位置が、いまの指の位置に変わっている
+      if (internals._groupSelector) startMarquee(canvas, origin)
     }
 
     const handleStart = (e: TouchEvent) => {
@@ -102,6 +122,9 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       last = start
       isMoved = false
       origin = canvas.getPointer(e)
+      wasEditing = !!getActiveEditor(canvas)
+      selected = readSelection()
+      restoreCaret = holdCaret(canvas)
       if (useCanvasStore.getState().selectedTool === 'hand') {
         e.preventDefault()
         e.stopPropagation()
@@ -109,16 +132,13 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
         return
       }
       gesture = 'touch'
-      wasEditing = !!getActiveEditor(canvas)
-      const active = getActiveTarget(canvas)
-      selected = active ? selectedObjectsOf(active) : []
-      restoreCaret = holdCaret(canvas)
-      if (isTouchingOutside(e)) {
-        // 続けて2本目の指で拡大するかもしれないため、書き終えるのは、指を動かすか離すまで待つ
+      if (isTouchingNothing(e)) {
+        // 続けて2本目の指で画面を動かすかもしれないため、書いている文字・選択・開いているグループは、
+        // 指を動かすか離すまで変えない
         e.preventDefault()
         e.stopPropagation()
-        gesture = 'outside'
-        return
+        press = e
+        gesture = 'empty'
       }
       pressTimer = setTimeout(handlePress, LONG_PRESS_MS)
     }
@@ -141,30 +161,12 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
     const handleMove = (e: TouchEvent) => {
       const point = clientPointOf(e.touches[0])
       isMoved ||= distance(point, start) > TOUCH_DRAG_SLOP
-      if (gesture === 'hold' && isMoved) {
-        startMarquee(canvas, origin)
-        gesture = 'marquee'
+      if (isMoved) stopPress()
+      if ((gesture === 'empty' || gesture === 'hold') && isMoved) {
+        passPress()
+        gesture = 'touch'
       }
-      if (gesture === 'marquee') return
-      if (gesture === 'outside') {
-        e.preventDefault()
-        e.stopPropagation()
-        if (!isMoved) return
-        leaveWriting()
-        gesture = 'pan'
-        last = start
-      }
-      if (gesture === 'touch') {
-        if (isMoved) stopPress()
-        if (!isMoved || !internalsOf(canvas)._groupSelector) {
-          last = point
-          return
-        }
-        // 何もない場所をドラッグし始めたら、範囲選択の代わりに画面を動かす
-        cancelPointerAction(canvas)
-        gesture = 'pan'
-        last = start
-      }
+      if (gesture === 'touch') return
       e.preventDefault()
       e.stopPropagation()
       if (gesture === 'pinch' && e.touches.length > 1) handlePinch(e)
@@ -194,9 +196,12 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
         if (gesture === 'pinch') gesture = 'pan'
         return
       }
-      if (gesture === 'outside' && !isCancelled) leaveWriting()
-      const isTap = (gesture === 'touch' || gesture === 'outside') && !isMoved && !isCancelled
+      if ((gesture === 'empty' || gesture === 'hold') && !isCancelled) {
+        passPress()
+        internalsOf(canvas)._onTouchEnd(e)
+      }
       if (gesture === 'hold' && !isCancelled) openMenu()
+      const isTap = (gesture === 'touch' || gesture === 'empty') && !isMoved && !isCancelled
       gesture = 'none'
       // 書いている文字の中のタップは、カーソルを動かすだけ。外を押して書き終えたのなら、1回目のタップに数える
       const isMovingCaret = wasEditing && !!getActiveEditor(canvas)

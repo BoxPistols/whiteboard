@@ -86,7 +86,7 @@ function StructureActions({ props }: StructureActionsProps) {
       <>
         <InstanceActions props={props} />
         <Section>
-          <CommandButton id="group" Icon={GroupIcon} />
+          <CommandButton id="group" Icon={GroupIcon} isNamedOnTouch />
           <PopoverButton
             label={STYLE_LABELS.arrange}
             side="top"
@@ -135,17 +135,17 @@ export default function SelectionActions({
 }: SelectionActionsProps) {
   if (isWriting) return <WritingActions canvas={canvas} props={props} />
 
-  const actions = (
-    <>
-      <StyleActions props={props} isCompact={isDocked} />
-      <StructureActions props={props} />
-    </>
-  )
+  const isMultiple = (props.count ?? 1) > 1
   // 狭い画面では右のパネルを開くボタンが無いため、ここから開けるようにする
   const panelItems = isDocked ? [[{ id: PANEL_ID, label: PANEL_LABELS.properties }]] : []
   return (
     <>
-      <ScrollRow>{actions}</ScrollRow>
+      <ScrollRow>
+        {/* 囲んで選んだ後は、まとめたりそろえたりすることが多いため、先に並べる */}
+        {isMultiple && <StructureActions props={props} />}
+        <StyleActions props={props} isCompact={isDocked} />
+        {!isMultiple && <StructureActions props={props} />}
+      </ScrollRow>
       {isDocked && (
         <>
           <CommandButton id="duplicate" Icon={CopyIcon} />

@@ -14,5 +14,5 @@ type Story = StoryObj<typeof Toolbar>
 
 export const Default: Story = {}
 
-// スマホなどの狭い画面。移動は2本指でできるため、手のひらなどを省く
+// 指の端末と狭い窓。拡大縮小を省き、幅が足りなければ手のひらも省く（移動は2本指でできる）
 export const Narrow: Story = { args: { isRoomy: false } }

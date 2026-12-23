@@ -1,12 +1,15 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fabric } from 'fabric'
+import { useGroupEditing } from '@/hooks/canvas/useGroupEditing'
 import { useInteractionRules } from '@/hooks/canvas/useInteractionRules'
 import { useSelectionGestures } from '@/hooks/canvas/useSelectionGestures'
 import { installInteractionPolicy } from '@/lib/canvas/interaction'
 import { getSceneEndpoints } from '@/lib/connectors/connectors'
 import { applySelectionStyle } from '@/lib/editor/objectBehavior'
+import { createLayersFor } from '@/lib/editor/layerFactory'
 import { createBoxShape, createLinear, type DrawStyle } from '@/lib/editor/shapeFactory'
+import { createFrame } from '@/lib/frames/frames'
 import { useCanvasStore } from '@/lib/store'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import { createPointer } from '@/tests/pointer'
@@ -55,6 +58,7 @@ beforeEach(() => {
   })
   renderHook(() => {
     useInteractionRules(canvas)
+    useGroupEditing(canvas)
     useSelectionGestures(canvas)
   })
 })
@@ -149,5 +153,44 @@ describe('Shift を押しながら、選び足す途中で外したとき', () =
     expect(new Set(canvas.getActiveObjects())).toEqual(new Set([a, b]))
     pointer.click({ x: 600, y: 450 })
     expect(canvas.getActiveObjects()).toEqual([])
+  })
+
+  it('開いていたグループの外なら、グループを閉じ、中のものは選ばない', () => {
+    const group = new fabric.Group([makeShape(100), makeShape(300)], { data: { id: 'group' } })
+    canvas.add(group)
+    useCanvasStore.getState().enterGroup(group)
+    pointer.click(at(100))
+    pointer.click(at(300), SHIFT)
+    expect(canvas.getActiveObjects()).toHaveLength(2)
+    pointer.click({ x: 600, y: 450 }, SHIFT)
+    expect(useCanvasStore.getState().openGroupIds).toEqual([])
+    expect(canvas.getActiveObjects()).toEqual([])
+    pointer.click(at(100))
+    expect(canvas.getActiveObjects().map((o) => o.data?.id)).toEqual(['group'])
+  })
+})
+
+describe('中身のあるフレームの、空いた所を押したとき', () => {
+  const EMPTY = { x: 500, y: 450 }
+
+  it.each([
+    ['少しも動かさなくても', EMPTY],
+    ['手が揺れても', { x: EMPTY.x + 2, y: EMPTY.y }],
+  ])('%s、フレームを選ぶ', (_, end) => {
+    const box = { left: 50, top: 150, width: 600, height: 350 }
+    const frame = createFrame(box, 'フレーム', 'light')
+    frame.data = { ...frame.data, id: 'frame' }
+    canvas.add(frame)
+    const inside = put(100)
+    useCanvasStore.setState({
+      layers: [
+        ...createLayersFor(inside).map((l) => ({ ...l, parentId: 'frame-layer' })),
+        ...createLayersFor(frame).map((l) => ({ ...l, id: 'frame-layer' })),
+      ],
+    })
+    pointer.down(EMPTY)
+    if (end !== EMPTY) pointer.move(end)
+    pointer.up()
+    expect(canvas.getActiveObjects()).toEqual([frame])
   })
 })

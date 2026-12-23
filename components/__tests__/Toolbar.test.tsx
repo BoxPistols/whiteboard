@@ -38,10 +38,13 @@ describe('Toolbar', () => {
     ])
   })
 
-  it('狭い画面では、2本指で代わりができる手のひらと、拡大縮小を省く', () => {
+  it('狭い画面では拡大縮小を省き、2本指で代わりができる手のひらは、入る幅のときだけ出す', () => {
     render(<Toolbar isRoomy={false} />)
-    expect(screen.queryByRole('button', { name: '手のひら' })).toBeNull()
     expect(screen.queryByRole('button', { name: '拡大縮小' })).toBeNull()
+    expect(button('手のひら').parentElement).toHaveClass(
+      'hidden',
+      '[@container_(min-width:28rem)]:contents'
+    )
     expect(button('付箋')).toBeInTheDocument()
   })
 
