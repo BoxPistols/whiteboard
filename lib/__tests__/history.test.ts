@@ -3,6 +3,7 @@ import { fabric } from 'fabric'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import { readBoard } from '../canvas/boardRecord'
 import { attachImages } from '../canvas/imageRefs'
+import { boxToScreen } from '../canvas/viewport'
 import { isInstance } from '../components/nodePaths'
 import { selectObjects } from '../editor/objectGraph'
 import { selectedObjectsOf } from '../editor/objectProps'
@@ -163,6 +164,51 @@ describe('取り消しとやり直し', () => {
     expect(selectedIds()).toEqual(['a'])
   })
 
+  it('描いた要素を取り消したら、前に選んでいた別の要素を選ばない', async () => {
+    addShape('a', 0)
+    addShape('b', 200)
+    await undo()
+    expect(selectedIds()).toEqual([])
+    await redo()
+    expect(selectedIds()).toEqual(['b'])
+  })
+
+  it('選択を外した後に取り消したら、戻した要素が選ばれる', async () => {
+    const a = addShape('a', 0)
+    const b = addShape('b', 200)
+    selectObjects(canvas, [a])
+    nudge(a, 300)
+    selectObjects(canvas, [b])
+    nudge(b, 500)
+    canvas.discardActiveObject()
+    await undo()
+    expect(selectedIds()).toEqual(['b'])
+    await undo()
+    expect(selectedIds()).toEqual(['a'])
+    await redo()
+    expect(selectedIds()).toEqual(['a'])
+  })
+
+  it('描く道具を持っている間は、取り消しても何も選ばない', async () => {
+    addShape('a', 0)
+    store().deleteSelection()
+    store().setSelectedTool('pencil')
+    await undo()
+    expect(ids()).toEqual(['a'])
+    expect(selectedIds()).toEqual([])
+    store().setSelectedTool('select')
+  })
+
+  it('戻した要素が画面の外にあれば、見える所まで画面を動かす', async () => {
+    const a = addShape('a', 5000)
+    nudge(a, 5100)
+    canvas.setViewportTransform([1, 0, 0, 1, 0, 0])
+    await undo()
+    const { left, width } = boxToScreen(canvas, getSceneBox(objectOf('a')))
+    expect(left).toBeGreaterThanOrEqual(0)
+    expect(left + width).toBeLessThanOrEqual(800)
+  })
+
   it('トークンの変更も、取り消すと元に戻る', async () => {
     const id = store().addToken({
       name: 'color/main',
@@ -286,6 +332,20 @@ describe('グループの中を編集しているときの取り消し', () => {
     expect(store().openGroupIds).toEqual([])
     expect(ids()).toEqual(['a', 'b'])
     expect(store().layers.map((l) => l.type)).toEqual(['RECTANGLE', 'RECTANGLE'])
+  })
+
+  it('外の要素を変えたのを取り消すと、グループを閉じてその要素を選ぶ', async () => {
+    groupShapes()
+    const c = addShape('c', 500)
+    nudge(c, 600)
+    store().revealObject('a')
+    selectObjects(canvas, [objectOf('a')])
+    await undo()
+    expect(store().openGroupIds).toEqual([])
+    expect(selectedIds()).toEqual(['c'])
+    // 続けて描いたものが、閉じたグループの中に入らない
+    addShape('d', 700)
+    expect(store().layers.find((l) => l.objectId === 'd')?.parentId).toBeFalsy()
   })
 
   it('グループを閉じた後に取り消しても、中の要素の位置が正しく戻る', async () => {

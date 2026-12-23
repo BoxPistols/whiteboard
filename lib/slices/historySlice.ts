@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand'
-import type { Layer } from '@/types'
+import type { fabric } from 'fabric'
+import type { Layer, Tool } from '@/types'
 import type { CanvasStore } from '../store'
 import type { ComponentDefinition, ComponentEditSession } from '../components/componentTypes'
 import type { TokensData } from '../tokens/tokenTypes'
@@ -10,10 +11,13 @@ import {
   sizeOfRecords,
   type BoardRecord,
 } from '../canvas/boardRecord'
+import { revealBox } from '../canvas/clearArea'
 import { keepOnlyImages } from '../canvas/imageRefs'
 import { internalsOf } from '../canvas/internals'
 import { dropGroupSessions } from '../groups/groupEditing'
 import { getSelectedRoots, selectObjects } from '../editor/objectGraph'
+import { pickRestoredSelection } from '../editor/restoredSelection'
+import { getSceneBox } from '../geometry/absolute'
 import { stopTextEditing } from '../text/writing'
 import { getDefaultBackground } from './themeSlice'
 
@@ -24,6 +28,8 @@ const MAX_HISTORY_BYTES = 30 * 1024 * 1024 // 30MB
 const MIN_HISTORY_LENGTH = 2
 // 続けて起きる変更（まとめて追加、スライダーの操作など）を1回分の取り消しにまとめる時間
 const HISTORY_DELAY_MS = 300
+// 要素を選んだままにできる道具
+const SELECTING_TOOLS = new Set<Tool>(['select', 'hand'])
 
 // Undo/Redo用の履歴スナップショット
 interface HistorySnapshot {
@@ -73,16 +79,49 @@ const readSelectedIds = (canvas: CanvasStore['fabricCanvas']): string[] =>
     ? getSelectedRoots(canvas).flatMap((o) => o.data?.id ?? [])
     : []
 
+// 復元した内容に合わせて選び直し、見えない所にあれば画面を動かす
+const selectRestored = (
+  get: () => CanvasStore,
+  canvas: fabric.Canvas,
+  before: { layers: Layer[]; openGroupIds: string[]; selectedIds: string[] },
+  changedIds: string[]
+): void => {
+  const { layers: after, componentEdit } = get()
+  const { objectIds, openGroupIds } = pickRestoredSelection({
+    before: before.layers,
+    after,
+    openGroupIds: before.openGroupIds,
+    changedIds,
+    selectedIds: before.selectedIds,
+    outsideIds: componentEdit?.baselineIds,
+  })
+  openGroupIds.forEach((id) => {
+    const group = canvas.getObjects().find((o) => o.data?.id === id)
+    if (group) get().enterGroup(group)
+  })
+  // 描く道具を持っている間は、道具を選んだときと同じく、何も選ばない
+  if (!SELECTING_TOOLS.has(get().selectedTool)) return
+  const picked = new Set(objectIds)
+  selectObjects(
+    canvas,
+    canvas.getObjects().filter((o) => picked.has(o.data?.id ?? ''))
+  )
+  const active = canvas.getActiveObject()
+  if (active) revealBox(canvas, getSceneBox(active))
+}
+
 // undo/redo 共通: 指定インデックスの履歴スナップショットを canvas/layers へ適用する。
 const applyHistorySnapshot = async (
   get: () => CanvasStore,
   set: (partial: Partial<CanvasStore>) => void,
   newIndex: number
 ): Promise<void> => {
-  const { fabricCanvas: canvas, history, openGroupIds } = get()
+  const { fabricCanvas: canvas, history, historyIndex, layers, openGroupIds } = get()
   const snapshot = history[newIndex]
   if (!canvas || !snapshot) return
-  const selected = readSelectedIds(canvas)
+  const before = { layers, openGroupIds, selectedIds: readSelectedIds(canvas) }
+  // 戻す（やり直す）変更は、2つの記録のうち新しい方に残っている
+  const { selectedIds: changedIds } = history[Math.max(historyIndex, newIndex)]
   set({ isUndoRedoAction: true, historyIndex: newIndex })
   try {
     canvas.discardActiveObject()
@@ -104,15 +143,7 @@ const applyHistorySnapshot = async (
     get().restoreEditSession(snapshot.componentEdit)
     // 別のページで更新された部品に、履歴の中の古い版を合わせる
     await get().syncCanvasInstances()
-
-    openGroupIds.forEach((id) => {
-      const group = canvas.getObjects().find((o) => o.data?.id === id)
-      if (group) get().enterGroup(group)
-    })
-    const pick = (ids: string[]) =>
-      canvas.getObjects().filter((o) => !!o.data?.id && ids.includes(o.data.id))
-    const kept = pick(selected)
-    selectObjects(canvas, kept.length > 0 ? kept : pick(snapshot.selectedIds))
+    selectRestored(get, canvas, before, changedIds)
     canvas.requestRenderAll()
   } finally {
     set({ isUndoRedoAction: false })
