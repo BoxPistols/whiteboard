@@ -1,13 +1,13 @@
 import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
 import { cancelPointerAction, isPointerActionActive } from '../canvas/pointerAction'
-import { revealBox } from '../canvas/viewport'
 import { isInstance } from '../components/nodePaths'
 import { getFrameMembers, isFrame } from '../frames/frames'
 import { getSceneBox, getSceneCenter } from '../geometry/absolute'
 import { isInOpenGroup } from '../groups/groupEditing'
 import { selectObjects } from '../editor/objectGraph'
 import { openTarget } from '../editor/openTarget'
+import { revealBox } from '../editor/reveal'
 import type { CommandContext } from './commandTypes'
 
 const layerOf = (layers: Layer[], obj: fabric.Object | null): Layer | undefined =>

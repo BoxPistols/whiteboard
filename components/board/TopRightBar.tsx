@@ -19,6 +19,7 @@ export default function TopRightBar({ isWide }: TopRightBarProps) {
   const isHeading = isWide && isOpen
   return (
     <div
+      data-overlay="top"
       className={`absolute right-2 z-30 rounded-lg p-1 ${isHeading ? 'top-1' : `top-2 ${FLOATING_CLASS}`}`}
     >
       {isWide ? (

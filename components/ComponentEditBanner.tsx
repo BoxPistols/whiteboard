@@ -21,6 +21,7 @@ export default function ComponentEditBanner() {
   return (
     <div
       role="status"
+      data-overlay="top"
       className={`absolute left-1/2 top-14 z-20 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-3 rounded-lg py-1.5 pl-3 pr-1.5 touch:top-[72px] ${FLOATING_CLASS}`}
     >
       <ComponentIcon size={18} className="flex-shrink-0 text-component" />

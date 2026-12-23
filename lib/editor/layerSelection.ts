@@ -1,9 +1,9 @@
 import type { Layer } from '@/types'
-import { revealBox } from '../canvas/viewport'
 import { getSceneBox, unionBoxes } from '../geometry/absolute'
 import { isInOpenGroup } from '../groups/groupEditing'
 import { useCanvasStore } from '../store'
 import { selectObjects } from './objectGraph'
+import { revealBox } from './reveal'
 
 // フォルダはボードに実体を持たないため、中身の要素に置き換える
 export const toObjectIds = (layers: Layer[], ids: string[]): string[] =>

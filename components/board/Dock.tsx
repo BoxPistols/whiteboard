@@ -26,7 +26,10 @@ export default function Dock({ isWide }: DockProps) {
     >
       <BackToContent />
       {isWide ? (
-        <div className="flex items-end gap-2 p-3 stacked:flex-col-reverse stacked:items-center">
+        <div
+          data-overlay="bottom"
+          className="flex items-end gap-2 p-3 stacked:flex-col-reverse stacked:items-center"
+        >
           <span className="min-w-0 flex-[1_1_272px] stacked:hidden" />
           <Toolbar />
           <div className="flex flex-[1_0_272px] justify-end stacked:flex-none">
@@ -34,7 +37,10 @@ export default function Dock({ isWide }: DockProps) {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-2 px-2 pb-[max(8px,env(safe-area-inset-bottom))]">
+        <div
+          data-overlay="bottom"
+          className="flex flex-col items-center gap-2 px-2 pb-[max(8px,env(safe-area-inset-bottom))]"
+        >
           <SelectionBar />
           {!isWriting && <Toolbar isWide={false} />}
         </div>

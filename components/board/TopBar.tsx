@@ -24,6 +24,7 @@ export default function TopBar({ isWide }: TopBarProps) {
 
   return (
     <div
+      data-overlay="top"
       className={`absolute left-2 top-2 z-30 flex items-center gap-0.5 rounded-lg p-1 ${isHeading ? '' : FLOATING_CLASS}`}
       style={isHeading ? { width: width - MARGIN * 2 } : undefined}
     >

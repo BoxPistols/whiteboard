@@ -10,7 +10,6 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   nextZoomStep,
-  revealBox,
   toScene,
   zoomAt,
   zoomFromWheel,
@@ -123,19 +122,6 @@ describe('画面の移動と拡大', () => {
     zoomAt(canvas, pointer, 250)
     expectPoint(toScene(canvas, pointer), before.x, before.y)
     expect(canvas.getZoom()).toBeCloseTo(2.5)
-  })
-
-  it('見えている範囲を出そうとしても、画面は動かない', () => {
-    const before = [...canvas.viewportTransform!]
-    revealBox(canvas, { left: 750, top: 10, width: 200, height: 50 })
-    expect(canvas.viewportTransform).toEqual(before)
-  })
-
-  it('見えていない範囲を出すと、拡大率を変えずに中央へ来る', () => {
-    canvas.setZoom(0.5)
-    revealBox(canvas, { left: 5000, top: 3000, width: 200, height: 100 })
-    expectPoint(getViewCenter(canvas), 5100, 3050)
-    expect(canvas.getZoom()).toBe(0.5)
   })
 
   it('拡大のボタンは、いまの拡大率の次の段階へ進む', () => {

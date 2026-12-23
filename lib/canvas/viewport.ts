@@ -114,10 +114,3 @@ export const isContentOutOfView = (canvas: fabric.StaticCanvas): boolean => {
   const objects = canvas.getObjects().filter((o) => o.visible !== false && !o.excludeFromExport)
   return objects.length > 0 && !objects.some((o) => boxesOverlap(getSceneBox(o), view))
 }
-
-// 範囲が見えていなければ、画面の中央に来るように動かす（拡大率は変えない）
-export const revealBox = (canvas: fabric.StaticCanvas, box: SceneBox): void => {
-  if (boxesOverlap(box, getVisibleBox(canvas))) return
-  const center = toScreen(canvas, boxCenter(box))
-  panBy(canvas, canvas.getWidth() / 2 - center.x, canvas.getHeight() / 2 - center.y)
-}
