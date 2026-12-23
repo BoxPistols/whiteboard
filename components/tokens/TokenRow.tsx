@@ -118,9 +118,14 @@ function TokenRow({ token, usage, target, isNew, onNewIdChange }: TokenRowProps)
       >
         {usage && <TokenSample usage={usage.id} value={value} />}
         {/* 見出しで分かる先頭（color/ など）は省き、違いのある部分を見せる */}
-        <span className="min-w-0 flex-1 truncate text-sm">{isPrefixKnown ? rest : token.name}</span>
+        <span className="min-w-0 flex-auto truncate text-sm">
+          {isPrefixKnown ? rest : token.name}
+        </span>
         {detail && (
-          <span className="max-w-[40%] flex-shrink-0 truncate text-xs text-sub">{detail}</span>
+          // 幅が足りないときは、名前より先に縮める
+          <span className="min-w-0 max-w-[40%] flex-shrink-[999] truncate text-xs text-sub">
+            {detail}
+          </span>
         )}
         {isApplied && <CheckIcon size={14} className="flex-shrink-0 text-accent-ink" />}
         <span className="flex-shrink-0 text-xs tabular-nums text-sub">
