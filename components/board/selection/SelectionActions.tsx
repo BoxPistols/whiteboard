@@ -55,48 +55,68 @@ interface SelectionActionsProps {
   isDocked: boolean
 }
 
+interface StructureActionsProps {
+  props: ObjectProperties
+}
+
+// 置いた部品の操作。同じ部品なら、いくつ選んでいても同じものを出す
+function InstanceActions({ props: { componentId, variantId, mixed } }: StructureActionsProps) {
+  const canEdit = useCanvasStore(() => canRunCommand('editComponent'))
+  const canReset = useCanvasStore(() => canRunCommand('resetInstance'))
+  if (!componentId) return null
+  return (
+    <Section>
+      <VariantControl
+        componentId={componentId}
+        variantId={variantId}
+        isMixed={mixed?.includes('variantId')}
+      />
+      {canEdit && (
+        <CommandButton id="editComponent" Icon={EditIcon} label={COMPONENT_LABELS.editLong} />
+      )}
+      {canReset && (
+        <CommandButton id="resetInstance" Icon={ResetIcon} label={COMPONENT_LABELS.reset} />
+      )}
+      <CommandButton id="detachInstance" Icon={UnlinkIcon} label={COMPONENT_LABELS.detachLong} />
+    </Section>
+  )
+}
+
 // 種類ごとの、まとめ方に関する操作
-function StructureActions({ props }: { props: ObjectProperties }) {
-  const { kind, count = 1, componentId, variantId, layout } = props
+function StructureActions({ props }: StructureActionsProps) {
+  const { kind, count = 1, componentId, layout } = props
   const isEditing = useCanvasStore((s) => !!s.componentEdit)
   if (count > 1) {
     return (
-      <Section>
-        <PopoverButton
-          label={STYLE_LABELS.arrange}
-          side="top"
-          gap={12}
-          face={<AlignLeftIcon size={18} />}
-        >
-          <AlignmentPanel
-            canDistribute={count >= MIN_DISTRIBUTE}
-            onAlign={(mode) => runCommand(`align:${mode}`)}
-          />
-        </PopoverButton>
-        <CommandButton id="group" Icon={GroupIcon} />
-        {!isEditing && <CommandButton id="createComponent" Icon={ComponentIcon} />}
-      </Section>
+      <>
+        <InstanceActions props={props} />
+        <Section>
+          <PopoverButton
+            label={STYLE_LABELS.arrange}
+            side="top"
+            gap={12}
+            face={<AlignLeftIcon size={18} />}
+          >
+            <AlignmentPanel
+              canDistribute={count >= MIN_DISTRIBUTE}
+              onAlign={(mode) => runCommand(`align:${mode}`)}
+            />
+          </PopoverButton>
+          <CommandButton id="group" Icon={GroupIcon} />
+          {/* 同じ部品だけを選んでいるときは、「部品にする」を「編集」と取り違えないよう「その他」に任せる */}
+          {!isEditing && !componentId && (
+            <CommandButton id="createComponent" Icon={ComponentIcon} />
+          )}
+        </Section>
+      </>
     )
   }
+  if (kind === 'instance') return <InstanceActions props={props} />
   if (kind === 'group') {
     return (
       <Section>
         <CommandButton id="ungroup" Icon={UngroupIcon} />
         {!isEditing && <CommandButton id="createComponent" Icon={ComponentIcon} />}
-      </Section>
-    )
-  }
-  if (kind === 'instance' && componentId) {
-    return (
-      <Section>
-        <VariantControl componentId={componentId} variantId={variantId} />
-        {!isEditing && (
-          <CommandButton id="editComponent" Icon={EditIcon} label={COMPONENT_LABELS.editLong} />
-        )}
-        {canRunCommand('resetInstance') && (
-          <CommandButton id="resetInstance" Icon={ResetIcon} label={COMPONENT_LABELS.reset} />
-        )}
-        <CommandButton id="detachInstance" Icon={UnlinkIcon} label={COMPONENT_LABELS.detachLong} />
       </Section>
     )
   }

@@ -60,18 +60,20 @@ interface ComponentSectionProps {
   props: ObjectProperties
 }
 
-// 部品を選んだときの区画。見た目の切り替え、元の部品の編集、ここだけの変更を扱う
+// 部品を選んだときの区画。見た目の切り替え、元の部品の編集、ここだけの変更を扱う。
+// ここだけの変更は、1つを選んだときにだけ出す
 export default function ComponentSection({ props }: ComponentSectionProps) {
-  const { componentId, variantId } = props
+  const { componentId, variantId, mixed, count = 1 } = props
   const definition = useCanvasStore((s) => s.components.find((c) => c.id === componentId))
   const isEditing = useCanvasStore((s) => !!s.componentEdit)
   if (!componentId) return null
 
   // 上書きや明暗の切り替えのたびに props が作り直されるため、描画時に選択中の要素から読めば最新になる
   const canvas = useCanvasStore.getState().fabricCanvas
-  const fields = definition
-    ? readOverrideFields(resolveVariant(definition, variantId).node, getActiveTarget(canvas))
-    : []
+  const fields =
+    definition && count === 1
+      ? readOverrideFields(resolveVariant(definition, variantId).node, getActiveTarget(canvas))
+      : []
   // 出たり消えたりしても見出しの高さが変わらないよう、余白を打ち消す（下の欄を押し損ねないため）
   const reset = canRunCommand('resetInstance') && (
     <Button
@@ -87,7 +89,15 @@ export default function ComponentSection({ props }: ComponentSectionProps) {
     <>
       <PanelSection
         title={COMPONENT_LABELS.title}
-        action={definition && <VariantControl componentId={componentId} variantId={variantId} />}
+        action={
+          definition && (
+            <VariantControl
+              componentId={componentId}
+              variantId={variantId}
+              isMixed={mixed?.includes('variantId')}
+            />
+          )
+        }
       >
         {!definition && <p className="text-sm text-sub">{COMPONENT_LABELS.missing}</p>}
         <div className="flex gap-1.5">

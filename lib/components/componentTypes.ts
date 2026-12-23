@@ -66,6 +66,8 @@ export interface ComponentEditSession {
   newVariantName?: string
   // 編集のために一時的に置いたもの。終わったら片付ける
   isTemporary?: boolean
+  // 編集を始める前に、まとめて選んでいた部品。終わったら選び直す
+  selectedIds?: string[]
 }
 
 // 再構築しても引き継ぐ、インスタンス固有の配置情報

@@ -18,11 +18,12 @@ import {
   resolveVariant,
   syncInstances,
 } from '../components/instance'
-import { mergeOverride } from '../components/instanceChanges'
+import { hasInstanceChanges, mergeOverride } from '../components/instanceChanges'
 import { hasLayout, layoutPlaced } from '../components/instanceLayout'
 import { findRenames, isNamedAfter, renameLayersOnCanvas } from '../components/instanceNames'
 import { dependsOn, mergeDefinitions, readDefinitions } from '../components/library'
 import { isInstance } from '../components/nodePaths'
+import { getSameInstances } from '../components/selectedInstances'
 import { getViewCenter } from '../canvas/viewport'
 import { getObjectText } from '../editor/layerNames'
 import { isAspectLocked } from '../editor/objectProps'
@@ -37,6 +38,7 @@ import {
   applyCurrentStyles,
   commitComponents,
   placementAt,
+  rebuildSelected,
   renameOnOtherPages,
   swapForInstance,
 } from './componentHelpers'
@@ -58,11 +60,12 @@ export interface ComponentsSlice {
   insertInstance: (componentId: string, at?: Point2D, variantId?: string) => Promise<void>
   renameComponent: (id: string, name: string) => void
   removeComponent: (id: string) => void
-  // インスタンスを、元コンポーネントとつながりのない通常のグループにする
+  // 選択中のインスタンスを、元コンポーネントとつながりのない通常の要素にする
   detachInstance: () => void
   // nodeKey は中の要素の指し方（nodePaths）。instanceId が無ければ選択中のインスタンスが対象
   setInstanceOverride: (nodeKey: string, patch: NodeOverride, instanceId?: string) => Promise<void>
-  // 置いた先で変えた文字・色・大きさをやめて、元の部品と同じにする（位置・回転・バリアントは残す）
+  // 選択中のインスタンスの、置いた先で変えた文字・色・大きさをやめて、元の部品と同じにする
+  // （位置・回転・バリアントは残す）
   resetInstance: () => Promise<void>
   // 古い版のインスタンスを更新する（ページ読込・Undo 後に呼ぶ）
   syncCanvasInstances: () => Promise<void>
@@ -193,9 +196,10 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
   detachInstance: () => {
     get().commitEdits()
     const canvas = get().fabricCanvas
-    if (!canvas || !isInstance(getActiveTarget(canvas))) return
-    const [instance] = takeSelectedRoots(canvas)
-    const detached = detachInstance(get, set, canvas, instance)
+    if (!canvas || getSameInstances(getActiveTarget(canvas)).length === 0) return
+    const detached = takeSelectedRoots(canvas).flatMap((instance) =>
+      detachInstance(get, set, canvas, instance)
+    )
     get().syncLayerOrder()
     get().settleFrames()
     selectObjects(canvas, detached)
@@ -225,22 +229,12 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     canvas.requestRenderAll()
     canvas.fire('object:modified', { target })
   },
-  resetInstance: async () => {
-    get().commitEdits()
-    const canvas = get().fabricCanvas
-    const active = getActiveTarget(canvas)
-    if (!canvas || !isInstance(active)) return
-    const definition = get().components.find((c) => c.id === active.data?.componentId)
-    if (!definition) return
-    await rebuildInstance(active, definition, {
-      overrides: undefined,
-      size: undefined,
-      styleScale: undefined,
-    })
-    applyCurrentStyles(get, canvas)
-    canvas.requestRenderAll()
-    canvas.fire('object:modified', { target: active })
-  },
+  resetInstance: () =>
+    rebuildSelected(
+      get,
+      { overrides: undefined, size: undefined, styleScale: undefined },
+      hasInstanceChanges
+    ),
   syncCanvasInstances: async () => {
     const canvas = get().fabricCanvas
     if (!canvas) return

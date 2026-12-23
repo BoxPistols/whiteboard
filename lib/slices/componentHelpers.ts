@@ -4,7 +4,9 @@ import type { CanvasStore } from '../store'
 import type { ComponentContent, ComponentDefinition } from '../components/componentTypes'
 import type { InstancePlacement } from '../components/componentTypes'
 import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
+import { rebuildInstance } from '../components/instance'
 import { renameLayersInPage, type ComponentRename } from '../components/instanceNames'
+import { getSameInstances } from '../components/selectedInstances'
 import { relinkConnectors } from '../connectors/connectors'
 import { adjustDefaultTextColors } from '../editor/autoTextColor'
 import { createLayersFor } from '../editor/layerFactory'
@@ -13,6 +15,7 @@ import { applyThemeColors } from '../editor/themeColors'
 import type { Point2D } from '../geometry/linear'
 import { saveLibraryRecord, savePagesToDB } from '../storage'
 import { getDescendantIds } from '../storeHelpers'
+import { getActiveTarget } from '../text/editingOwner'
 import { resolveTokensOnCanvas } from '../tokens/tokenResolver'
 import { getDefaultBackground } from './themeSlice'
 
@@ -58,6 +61,24 @@ export const applyCurrentStyles = (get: GetStore, canvas: fabric.Canvas): void =
   // 文字の大きさなどが変わると、選択の枠と、自動で並べるフレームの中の間隔がずれる
   refitSelection(canvas)
   get().settleFrames()
+}
+
+// 選んでいる部品（同じ部品なら、いくつでも）を、置き方を変えて組み直す
+export const rebuildSelected = async (
+  get: GetStore,
+  changes: Partial<InstancePlacement>,
+  isTarget: (instance: fabric.Object) => boolean
+): Promise<void> => {
+  get().commitEdits()
+  const { fabricCanvas: canvas, components } = get()
+  const active = getActiveTarget(canvas)
+  const instances = getSameInstances(active).filter(isTarget)
+  const definition = components.find((c) => c.id === instances[0]?.data?.componentId)
+  if (!canvas || !active || !definition) return
+  for (const instance of instances) await rebuildInstance(instance, definition, changes)
+  applyCurrentStyles(get, canvas)
+  canvas.requestRenderAll()
+  canvas.fire('object:modified', { target: active })
 }
 
 export const placementAt = (

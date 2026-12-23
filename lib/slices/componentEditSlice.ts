@@ -9,17 +9,13 @@ import type {
 import { captureNodes } from '../components/captureNodes'
 import { COMPONENT_EDIT_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
 import { editScopeOf } from '../components/editScope'
-import {
-  buildContent,
-  buildInstance,
-  readPlacement,
-  rebuildInstance,
-  resolveVariant,
-} from '../components/instance'
+import { buildContent, buildInstance, readPlacement, resolveVariant } from '../components/instance'
 import { dependsOn, nextVersion, refreshNestedDefinitions } from '../components/library'
 import { assignIds, isInstance, releaseInstance } from '../components/nodePaths'
 import { restoreNodes } from '../components/restoreNodes'
+import { getSameInstances } from '../components/selectedInstances'
 import { getViewCenter } from '../canvas/viewport'
+import { selectObjects, takeSelectedRoots } from '../editor/objectGraph'
 import { getSceneCenter } from '../geometry/absolute'
 import { walkObjects } from '../geometry/resize'
 import { getActiveTarget } from '../text/editingOwner'
@@ -27,6 +23,7 @@ import {
   applyCurrentStyles,
   commitComponents,
   placementAt,
+  rebuildSelected,
   removeObjects,
   swapForInstance,
 } from './componentHelpers'
@@ -121,6 +118,12 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
     }
     setEditSession(null)
     await get().syncCanvasInstances()
+    // まとめて選んで始めた編集なら、続けて操作できるよう、選んでいたものを選び直す
+    const { selectedIds } = session
+    if (selectedIds) {
+      const isSelected = (o: fabric.Object) => selectedIds.includes(o.data?.id ?? '')
+      selectObjects(canvas, canvas.getObjects().filter(isSelected))
+    }
     get().dropRecentHistory((snapshot) => snapshot.componentEdit !== null)
     get().saveHistory()
   }
@@ -131,13 +134,15 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       get().commitEdits()
       const { fabricCanvas: canvas, components, currentPageId } = get()
       if (!canvas || get().componentEdit) return
-      const active = getActiveTarget(canvas)
-      const id = componentId ?? active?.data?.componentId
+      const [selected] = getSameInstances(getActiveTarget(canvas))
+      const id = componentId ?? selected?.data?.componentId
       const definition = components.find((c) => c.id === id)
       if (!definition) return
-      const own = isInstance(active) && active.data?.componentId === id ? active : null
+      // 同じ部品をいくつか選んでいるときは、いちばん手前の1つを編集する
+      const instances = selected?.data?.componentId === id ? takeSelectedRoots(canvas) : []
+      const own = instances[instances.length - 1]
       // グループの中にあるものや、一覧から選んだだけのものは、手前に一時的な写しを広げて編集する
-      const target = own && get().openGroupIds.length === 0 ? own : null
+      const target = get().openGroupIds.length === 0 ? own : undefined
       const sourceId = own?.data?.variantId
       const center = own ? getSceneCenter(own) : getViewCenter(canvas)
       const placement = target
@@ -182,6 +187,8 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
         variantId: isNewVariant ? crypto.randomUUID() : placement.variantId,
         ...(isNewVariant && { newVariantName: nextVariantName(definition) }),
         ...(!target && { isTemporary: true }),
+        ...(target &&
+          instances.length > 1 && { selectedIds: instances.flatMap((o) => o.data?.id ?? []) }),
       })
       get().syncLayerOrder()
       applyCurrentStyles(get, canvas)
@@ -253,18 +260,8 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
     restoreEditSession: (session) => {
       if (get().componentEdit !== session) setEditSession(session)
     },
-    setInstanceVariant: async (variantId) => {
-      get().commitEdits()
-      const canvas = get().fabricCanvas
-      const active = getActiveTarget(canvas)
-      if (!canvas || !isInstance(active)) return
-      const definition = get().components.find((c) => c.id === active.data?.componentId)
-      if (!definition || active.data?.variantId === variantId) return
-      await rebuildInstance(active, definition, { variantId })
-      applyCurrentStyles(get, canvas)
-      canvas.requestRenderAll()
-      canvas.fire('object:modified', { target: active })
-    },
+    setInstanceVariant: (variantId) =>
+      rebuildSelected(get, { variantId }, (instance) => instance.data?.variantId !== variantId),
     renameVariant: (componentId, variantId, name) => {
       commitComponents(
         set,
