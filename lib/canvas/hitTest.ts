@@ -116,6 +116,11 @@ const findBeside = (objects: fabric.Object[], press: Press): fabric.Object | und
   return objects.slice(cover + 1).findLast((obj) => isBeside(obj, press))
 }
 
+const pressAt = (canvas: fabric.Canvas, point: Point2D): Press => {
+  const zoom = canvas.getZoom()
+  return { canvas, point, zoom, slop: (isTouchPointer() ? TOUCH_SLOP_PX : MOUSE_SLOP_PX) / zoom }
+}
+
 // 押した位置（ボードの座標）の要素を、候補の中から選ぶ。何にも当たらないときは、
 // 選択中のもの（selected）の枠の中、ほかのもののすぐ外側の順に探す
 export const pickObject = (
@@ -124,9 +129,7 @@ export const pickObject = (
   point: Point2D,
   selected: fabric.Object[] = []
 ): fabric.Object | undefined => {
-  const zoom = canvas.getZoom()
-  const slop = (isTouchPointer() ? TOUCH_SLOP_PX : MOUSE_SLOP_PX) / zoom
-  const press = { canvas, point, zoom, slop }
+  const press = pressAt(canvas, point)
   return (
     findNearest(objects, press)?.obj ??
     selected.find((obj) => !isLinearObject(obj) && isInBounds(getOutline(obj), point)) ??
@@ -138,18 +141,30 @@ export const pickObject = (
 export const isReachable = (canvas: fabric.Canvas, obj: fabric.Object): boolean =>
   obj.visible !== false && !!obj.evented && isInOpenGroup(canvas, obj)
 
+const reachableObjects = (
+  canvas: fabric.Canvas,
+  isCandidate: (obj: fabric.Object) => boolean
+): fabric.Object[] =>
+  canvas
+    .getObjects()
+    .filter((obj) => !obj.excludeFromExport && isReachable(canvas, obj) && isCandidate(obj))
+
 // 指定した位置（ボードの座標）にある要素。
 // ツールの状態に関係なく調べられる（描くツールの間は、fabric 側の判定が止まっているため）
 export const objectAt = (
   canvas: fabric.Canvas,
   point: Point2D,
   isCandidate: (obj: fabric.Object) => boolean = () => true
-): fabric.Object | null => {
-  const objects = canvas
-    .getObjects()
-    .filter((obj) => !obj.excludeFromExport && isReachable(canvas, obj) && isCandidate(obj))
-  return pickObject(canvas, objects, point) ?? null
-}
+): fabric.Object | null => pickObject(canvas, reachableObjects(canvas, isCandidate), point) ?? null
+
+// なぞっている位置にある要素。押したときと違い、塗りのあるもののすぐ外側は含めない
+// （なぞっていない隣の要素まで拾わないように）
+export const objectUnder = (
+  canvas: fabric.Canvas,
+  point: Point2D,
+  isCandidate: (obj: fabric.Object) => boolean
+): fabric.Object | null =>
+  findNearest(reachableObjects(canvas, isCandidate), pressAt(canvas, point))?.obj ?? null
 
 // 要素の上（線なら、線の近くか文字の上）か
 export const isOverObject = (canvas: fabric.Canvas, obj: fabric.Object, point: Point2D): boolean =>

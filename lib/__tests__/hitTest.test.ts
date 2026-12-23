@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fabric } from 'fabric'
 import { setupCanvasContext } from '@/tests/canvasContext'
-import { objectAt, pickObject } from '../canvas/hitTest'
+import { objectAt, objectUnder, pickObject } from '../canvas/hitTest'
 import { isTouchedByBox } from '../canvas/marqueeTouch'
 import { trackPointer } from '../dom/pointer'
 import { createBoxShape, createLinear, type BoxTool, type DrawStyle } from '../editor/shapeFactory'
@@ -54,6 +54,25 @@ afterEach(() => {
   window.dispatchEvent(Object.assign(new MouseEvent('pointerdown'), { pointerType: 'mouse' }))
   untrack()
   canvas.dispose()
+})
+
+describe('なぞった位置の要素', () => {
+  it('小さなもののすぐ外側は、押したときだけ当たりにする。並んだ隣まで消さないようにするため', () => {
+    touch()
+    const [first, second] = [shape(box(100, 100, 40, 40)), shape(box(148, 100, 40, 40))]
+    const next = { x: 135, y: 120 }
+    const isNotFirst = (obj: fabric.Object) => obj !== first
+    expect(objectAt(canvas, next, isNotFirst)).toBe(second)
+    expect(objectUnder(canvas, next, () => true)).toBe(first)
+    expect(objectUnder(canvas, next, isNotFirst)).toBeNull()
+  })
+
+  it('細い線は、指でなぞった近くにあれば当たりにする', () => {
+    touch()
+    const line = add(createLinear('line', { x: 100, y: 100 }, { x: 300, y: 100 }, STYLE))
+    expect(objectUnder(canvas, { x: 200, y: 110 }, () => true)).toBe(line)
+    expect(objectUnder(canvas, { x: 200, y: 120 }, () => true)).toBeNull()
+  })
 })
 
 describe('押した位置の要素', () => {
