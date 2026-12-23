@@ -1,0 +1,78 @@
+import type { fabric } from 'fabric'
+import { getNodeKey } from '../components/nodePaths'
+import { createLabel, fitLabel, markDirty } from '../label/shapeLabel'
+import { useCanvasStore } from '../store'
+import { getTextSession } from './inlineEditor'
+import { fitTextWidth } from './textObject'
+import { readTextStyle } from './textStyle'
+import { isTextObject } from './textTypes'
+
+// 書いている文字の書式の控え。文は含めない
+export interface StyleSnapshot {
+  // 同じ書式なら、同じ値になる
+  key: string
+  restore: () => void
+}
+
+const captureText = (text: fabric.IText): StyleSnapshot => {
+  const { fontSize, fontWeight, textAlign, scaleX, scaleY, fill } = text
+  // 色は、トークンに従うかどうかなど、決め方も一緒に戻す
+  const { baseFill, baseTheme, tokenRefs } = text.data ?? {}
+  const { theme } = useCanvasStore.getState()
+  const shape = { fontSize, fontWeight, textAlign, scaleX, scaleY }
+  const color = { baseFill, baseTheme, tokenRefs }
+  return {
+    key: JSON.stringify([shape, fill, color]),
+    restore: () => {
+      // 明暗を切り替えた後は、前の色に戻すと読めなくなることがある
+      const isSameTheme = useCanvasStore.getState().theme === theme
+      text.set({ ...shape, ...(isSameTheme && { fill }) })
+      if (isSameTheme) text.data = { ...text.data, ...color }
+      fitTextWidth(text)
+    },
+  }
+}
+
+const captureLabel = (node: fabric.Object): StyleSnapshot => {
+  const { text: _text, ...style } = createLabel(node)
+  const tokenRefs = node.data?.tokenRefs
+  const { theme } = useCanvasStore.getState()
+  return {
+    key: JSON.stringify([style, tokenRefs]),
+    restore: () => {
+      const { text, fill, baseFill, baseTheme } = createLabel(node)
+      const label = { ...style, text }
+      node.data =
+        useCanvasStore.getState().theme === theme
+          ? { ...node.data, label, tokenRefs }
+          : { ...node.data, label: { ...label, fill, baseFill, baseTheme } }
+      fitLabel(node)
+    },
+  }
+}
+
+// 書いている文字の、いまの書式を控える
+export const captureStyle = (canvas: fabric.Canvas, editor: fabric.IText): StyleSnapshot => {
+  const { node, owner } = getTextSession(canvas) ?? { node: editor, owner: editor }
+  // 部品の中の文字は、置いた先での変更として戻す
+  const nodeKey = node === owner ? null : getNodeKey(owner, node)
+  if (nodeKey) {
+    const bold = !!readTextStyle(node)?.bold
+    return {
+      key: String(bold),
+      restore: () =>
+        useCanvasStore.getState().setInstanceOverride(nodeKey, { bold }, owner.data?.id),
+    }
+  }
+  const { key, restore } = isTextObject(node) ? captureText(node) : captureLabel(node)
+  return {
+    key,
+    restore: () => {
+      restore()
+      node.setCoords()
+      markDirty(node)
+      canvas.requestRenderAll()
+      canvas.fire('object:modified', { target: owner })
+    },
+  }
+}

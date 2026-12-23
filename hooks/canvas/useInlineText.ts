@@ -10,7 +10,7 @@ import { isSticky } from '@/lib/label/shapeLabel'
 import { useCanvasStore } from '@/lib/store'
 import { getEditingOwner } from '@/lib/text/editingOwner'
 import { getTextSession } from '@/lib/text/inlineEditor'
-import { trackInputHistory } from '@/lib/text/inputHistory'
+import { recordStyleStep, trackInputHistory } from '@/lib/text/inputHistory'
 import { fitTypedText } from '@/lib/text/textObject'
 import { isTextObject } from '@/lib/text/textTypes'
 import { getActiveEditor, stopTextEditing } from '@/lib/text/writing'
@@ -61,7 +61,7 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
     // fabric が続けて出すイベントは、ボードにあることを前提にしているため、その前に取り除く
     const handleEditingEntered = ({ target }: CanvasEvent) => {
       if (!isTextObject(target)) return
-      if (target.hiddenTextarea) trackInputHistory(target.hiddenTextarea)
+      trackInputHistory(canvas, target)
       if (getEditingOwner(target)) return
       const handleExit = () => {
         target.off('editing:exited', handleExit)
@@ -107,6 +107,7 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
       'mouse:dblclick': handleDoubleClick,
       'text:changed': handleTextChanged,
       'text:editing:entered': handleEditingEntered,
+      'object:modified': () => recordStyleStep(canvas),
       'after:render': handleAfterRender,
     })
     document.addEventListener('keydown', handleKeyDown, true)
