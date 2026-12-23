@@ -183,9 +183,12 @@ const structureCommands: CommandTable = {
       useCanvasStore.getState().setFrameLayout(DEFAULT_LAYOUT)
     },
   },
+  // フレームは、1つだけ選んでいても、中身ごと部品にできる
   createComponent: {
     isEnabled: (context) =>
-      contentsOf(context).length > 0 && !isInstance(context.active) && !isEditingComponent(context),
+      getSelectedRoots(context.canvas).length > 0 &&
+      !isInstance(context.active) &&
+      !isEditingComponent(context),
     run: ({ state }) => void state.createComponentFromSelection(),
   },
   editComponent: {

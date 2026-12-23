@@ -121,7 +121,7 @@ describe('AssetsPanel', () => {
     expect(within(cards()[1]).queryByTitle('バリアント')).toBeNull()
   })
 
-  it('選んだ要素を部品にする。何も選んでいない・部品を選んでいる・編集中は押せない', async () => {
+  it('選んだ要素を部品にする。押せないときは、理由を添える', async () => {
     const user = userEvent.setup()
     const rect = new fabric.Rect({ width: 100, height: 50 })
     rect.data = { id: 'rect' }
@@ -134,11 +134,14 @@ describe('AssetsPanel', () => {
       setState({ selectedObjectProps: readSelectionProps(obj) })
     }
     expect(create).toBeDisabled()
+    expect(create).toHaveAttribute('title', '要素を選ぶと使えます')
 
     select(rect)
     expect(create).toBeEnabled()
+    expect(create).not.toHaveAttribute('title')
     setState({ componentEdit: editingOf('other') })
     expect(create).toBeDisabled()
+    expect(create).toHaveAttribute('title', '編集を終えると使えます')
     setState({ componentEdit: null })
     expect(create).toBeEnabled()
 
@@ -146,6 +149,7 @@ describe('AssetsPanel', () => {
     await waitFor(() => expect(cards()).toHaveLength(1))
     select(instances()[0])
     expect(create).toBeDisabled()
+    expect(create).toHaveAttribute('title', 'すでに部品です')
   })
 
   it('カードを押すとボードに置く', async () => {

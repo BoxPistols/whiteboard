@@ -45,6 +45,13 @@ export const setupComponentBoard = () => {
         createLinear('arrow', { x: from[0], y: from[1] }, { x: to[0], y: to[1] }, STYLE),
         id
       ),
+    // 枠の中に収まっている要素は、その中身になる
+    frame: (id: string, box: SceneBox): fabric.Object => {
+      const frame = createBoxShape('frame', box, STYLE)
+      frame.data = { ...frame.data, id }
+      store().addFrame(frame)
+      return frame
+    },
     text: (id: string, text: string, left: number, top: number) =>
       board.add(createTextObject({ x: left, y: top }, TEXT_STYLE, { text }), id),
     find: (id: string): fabric.Object => {

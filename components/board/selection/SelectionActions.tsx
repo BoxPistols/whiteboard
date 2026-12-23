@@ -104,6 +104,7 @@ function StructureActions({ props }: { props: ObjectProperties }) {
     return (
       <Section>
         <LayoutControl layout={layout ?? null} />
+        {!isEditing && <CommandButton id="createComponent" Icon={ComponentIcon} />}
       </Section>
     )
   }
