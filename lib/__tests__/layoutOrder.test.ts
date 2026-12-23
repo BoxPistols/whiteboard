@@ -279,6 +279,16 @@ describe('並べるフレームの中での矢印キー', () => {
     expect(getSceneBox(board.active()).left).toBeCloseTo(getSceneBox(board.find('a')).left)
   })
 
+  it('要素をつなぐ線も一緒に選んでいても、入れ替わり、つながりは残る', () => {
+    setupFrame(['a', 'b', 'c'])
+    const arrow = board.arrow('arrow', [60, 60], [180, 60])
+    arrow.data = { ...arrow.data, connect: { start: { id: 'a' }, end: { id: 'b' } } }
+    board.select('a', 'b', 'arrow')
+    runCommand('nudge:right')
+    expect(placed().filter((id) => id !== 'arrow')).toEqual(['c', 'a', 'b'])
+    expect(arrow.data?.connect?.start?.id).toBe('a')
+  })
+
   it('続けて押しても、1回ずつ取り消せる', async () => {
     setupFrame(['a', 'b', 'c'])
     // 変更があれば記録を予約するのは、ボードの側の役目

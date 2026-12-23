@@ -126,13 +126,14 @@ export const applyAllFrameLayouts = (
     .some(Boolean)
 }
 
-// objects がどれも、同じフレームの並びに入っているとき、そのフレーム
+// objects がどれも、同じフレームの並びに入っているとき、そのフレーム。
+// 要素をつなぐ線は、並びには入らず、つながった相手に付いて動くため、一緒に選んでいても数えない
 export const findLayoutFrame = (
   canvas: fabric.StaticCanvas,
   layers: Layer[],
   objects: fabric.Object[]
 ): fabric.Object | undefined => {
-  const ids = [...idsOf(objects)]
+  const ids = [...idsOf(objects.filter((o) => !isConnector(o)))]
   if (ids.length === 0) return undefined
   return canvas.getObjects().find((frame) => {
     const layout = isFrame(frame) ? frame.data?.layout : undefined
