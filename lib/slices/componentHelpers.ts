@@ -107,6 +107,14 @@ const idsWithin = (objects: fabric.Object[]): Set<string> => {
   return idsOf(all)
 }
 
+// 部品の組み立てを待つ間に取り消されると、ボードの要素は別のものに入れ替わる。
+// 取り消しの方を優先し、部品とその中身が二重に残らないようにする
+export const isStillOnBoard = (get: GetStore, objects: fabric.Object[]): boolean => {
+  const { fabricCanvas: canvas, isUndoRedoAction } = get()
+  const current = new Set(canvas?.getObjects())
+  return !isUndoRedoAction && objects.every((o) => current.has(o))
+}
+
 // 両端とも roots につながっている線を加え、重なり順に並べる。
 // 選ばれなかった線も一緒に部品に含めないと、両端が同じ部品につながって、部品の上を横切ってしまう
 export const withInnerConnectors = (

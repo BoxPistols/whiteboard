@@ -35,6 +35,7 @@ import { getActiveTarget, getEditingOwner } from '../text/editingOwner'
 import {
   applyCurrentStyles,
   commitComponents,
+  isStillOnBoard,
   placementAt,
   rebuildSelected,
   renameOnOtherPages,
@@ -143,6 +144,7 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     }
     const instance = await buildInstance(definition, placementOf(roots))
     if (get().fabricCanvas !== canvas || get().currentPageId !== currentPageId) return
+    if (!isStillOnBoard(get, roots)) return
     commitComponents(set, [...get().components, definition])
     swapForInstance(get, set, roots, instance, { name: definition.name, parentId: layer?.parentId })
     get().saveHistory()

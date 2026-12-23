@@ -108,7 +108,7 @@ describe('編集の帯', () => {
   })
 })
 
-describe('続けて2回呼んだとき', () => {
+describe('処理の途中で、次の操作をしたとき', () => {
   const ids = () => board.canvas.getObjects().map((o) => o.data?.id)
 
   it.each([
@@ -130,6 +130,78 @@ describe('続けて2回呼んだとき', () => {
     await act(() => Promise.all([store().startComponentEdit(), store().startComponentEdit()]))
     expect(ids()).toHaveLength(1)
     expect(store().componentEdit).not.toBeNull()
+  })
+
+  const CLOSINGS: [string, () => Promise<void>][] = [
+    ['完了', () => store().finishComponentEdit()],
+    ['やめる', () => store().cancelComponentEdit()],
+  ]
+  // 編集中に1つ描き足し、取り消せるようにしておく
+  const startAndDraw = async () => {
+    await setup()
+    await start()
+    const before = ids()
+    act(() => {
+      board.shape('added', { left: 300, top: 400, width: 100, height: 50 })
+      store().saveHistory()
+    })
+    return before
+  }
+
+  it.each(CLOSINGS)(
+    '%sの処理の途中で取り消すと、取り消した所から編集を続ける',
+    async (_, close) => {
+      const before = await startAndDraw()
+      await act(() => Promise.all([close(), board.undo()]))
+      expect(ids()).toEqual(before)
+      expect(store().layers).toHaveLength(1)
+      expect(store().componentEdit).not.toBeNull()
+      await act(() => store().finishComponentEdit())
+      expect(board.instances()).toHaveLength(1)
+      expect(store().layers).toHaveLength(1)
+    }
+  )
+
+  it.each(CLOSINGS)('%sの処理が、取り消しより先に終わっても、記録は消さない', async (_, close) => {
+    const before = await startAndDraw()
+    const { canvas } = board
+    const load = canvas.loadFromJSON.bind(canvas)
+    vi.spyOn(canvas, 'loadFromJSON').mockImplementationOnce((json, done) => {
+      setTimeout(() => load(json, done), 50)
+      return canvas
+    })
+    await act(() => Promise.all([board.undo(), close()]))
+    expect(ids()).toEqual(before)
+    expect(store().componentEdit).not.toBeNull()
+    await act(() => board.redo())
+    expect(ids()).toEqual([...before, 'added'])
+  })
+
+  it.each(CLOSINGS)('%sの処理の途中で、別のタブから届いた部品を消さない', async (_, close) => {
+    await setup()
+    await start()
+    const [part] = store().components
+    await act(async () => {
+      const closing = close()
+      useCanvasStore.setState({ components: [part, { ...part, id: 'other' }] })
+      await closing
+    })
+    expect(store().components.map((c) => c.id)).toEqual([part.id, 'other'])
+    expect(board.instances()).toHaveLength(1)
+  })
+
+  it('部品にする途中で取り消すと、部品にしない', async () => {
+    act(() => {
+      board.shape('first', { left: 300, top: 300, width: 100, height: 50 })
+      store().saveHistory()
+      board.shape('second', { left: 300, top: 400, width: 100, height: 50 })
+      store().saveHistory()
+      board.select('first', 'second')
+    })
+    await act(() => Promise.all([store().createComponentFromSelection(), board.undo()]))
+    expect(ids()).toEqual(['first'])
+    expect(store().layers).toHaveLength(1)
+    expect(store().components).toHaveLength(0)
   })
 
   it('途中で失敗しても、もう一度押せる', async () => {

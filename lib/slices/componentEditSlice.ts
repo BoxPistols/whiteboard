@@ -10,7 +10,12 @@ import { captureNodes } from '../components/captureNodes'
 import { COMPONENT_EDIT_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
 import { editScopeOf } from '../components/editScope'
 import { buildContent, buildInstance, readPlacement, resolveVariant } from '../components/instance'
-import { dependsOn, nextVersion, refreshNestedDefinitions } from '../components/library'
+import {
+  dependsOn,
+  mergeDefinitions,
+  nextVersion,
+  refreshNestedDefinitions,
+} from '../components/library'
 import { assignIds, isInstance } from '../components/nodePaths'
 import { releaseInstance } from '../components/releaseInstance'
 import { restoreNodes } from '../components/restoreNodes'
@@ -23,6 +28,7 @@ import { getActiveTarget } from '../text/editingOwner'
 import {
   applyCurrentStyles,
   commitComponents,
+  isStillOnBoard,
   placementAt,
   rebuildSelected,
   removeObjects,
@@ -32,6 +38,15 @@ import {
 interface StartOptions {
   // いまの見た目を写して、新しいバリアントとして編集する
   isNewVariant?: boolean
+}
+
+// 編集を終えるとき（やめるときも含む）に、広げた中身の代わりに置くもの
+interface ClosingEdit {
+  edited: fabric.Object[]
+  definition: ComponentDefinition
+  variantId: string | undefined
+  // 編集で変わった部品の定義
+  changed?: ComponentDefinition[]
 }
 
 // 部品の中身の編集と、バリアント（同じ部品の別の見た目）を扱うスライス。
@@ -102,22 +117,26 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
   // 展開していた要素を片付けて元の場所にインスタンスを置き、編集全体を1回分の取り消しにまとめる
   const closeSession = async (
     session: ComponentEditSession,
-    edited: fabric.Object[],
-    definition: ComponentDefinition,
-    variantId: string | undefined
+    { edited, definition, variantId, changed = [] }: ClosingEdit
   ) => {
     const canvas = get().fabricCanvas
     if (!canvas) return
-    if (session.isTemporary) {
-      canvas.discardActiveObject()
-      removeObjects(set, canvas, edited)
-    } else {
-      const instance = await buildInstance(definition, { ...session.instance, variantId })
+    const instance = session.isTemporary
+      ? null
+      : await buildInstance(definition, { ...session.instance, variantId })
+    // 途中で取り消されたら、取り消した所から編集を続ける
+    if (!isStillOnBoard(get, edited)) return
+    // 待つ間に別のタブから届いた変更を消さないよう、変わったものだけを加える
+    if (changed.length > 0) commitComponents(set, mergeDefinitions(get().components, changed))
+    if (instance) {
       swapForInstance(get, set, edited, instance, {
         name: session.layerName,
         parentId: session.layerParentId,
         index: session.index,
       })
+    } else {
+      canvas.discardActiveObject()
+      removeObjects(set, canvas, edited)
     }
     setEditSession(null)
     await get().syncCanvasInstances()
@@ -231,12 +250,14 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
     )
     const content = await buildContent(captureNodes(edited, get()))
     const updated = applyContent(definition, session, content)
-    const next = await refreshNestedDefinitions(
-      get().components.map((c) => (c.id === updated.id ? updated : c))
-    )
-    commitComponents(set, next)
-    const latest = next.find((c) => c.id === updated.id) ?? updated
-    await closeSession(session, edited, latest, session.variantId)
+    const { components: current } = get()
+    const next = await refreshNestedDefinitions(mergeDefinitions(current, [updated]))
+    await closeSession(session, {
+      edited,
+      definition: next.find((c) => c.id === updated.id) ?? updated,
+      variantId: session.variantId,
+      changed: next.filter((c) => !current.includes(c)),
+    })
   }
 
   const cancel = async () => {
@@ -252,7 +273,7 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       return
     }
     const edited = collectEdited(canvas, session)
-    await closeSession(session, edited, definition, session.instance.variantId)
+    await closeSession(session, { edited, definition, variantId: session.instance.variantId })
   }
 
   return {
