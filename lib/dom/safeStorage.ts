@@ -6,11 +6,16 @@ export type WriteError = 'full' | 'blocked'
 
 const FULL_ERROR_NAMES = new Set(['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'])
 
+// IndexedDB の1件の上限を超えたとき。専用の名前が無く、文面でしか見分けられない
+const TOO_LARGE = /too large/
+
 // 大きすぎて1つの文字列に収まらないとき（RangeError）も、容量の問題として扱う
-export const toWriteError = (error: unknown): WriteError =>
-  error instanceof RangeError || (error instanceof DOMException && FULL_ERROR_NAMES.has(error.name))
-    ? 'full'
-    : 'blocked'
+const isFull = (error: unknown): boolean =>
+  error instanceof RangeError ||
+  (error instanceof DOMException &&
+    (FULL_ERROR_NAMES.has(error.name) || TOO_LARGE.test(error.message)))
+
+export const toWriteError = (error: unknown): WriteError => (isFull(error) ? 'full' : 'blocked')
 
 const attempt = <T>(action: () => T, fallback: T): T => {
   try {

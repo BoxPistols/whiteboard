@@ -120,7 +120,11 @@ const transact = <T>(
     // 容量が足りないときは error が起きず、abort だけが届く
     tx.onabort = () => reject(tx.error ?? request.error)
     // 続けて頼むことは無いので、すぐに確定させる。閉じる直前の保存が打ち切られにくくなる
-    tx.commit()
+    try {
+      tx.commit()
+    } catch {
+      // 1件の上限（Chrome では約127MB）を超えると、頼んだ時点で打ち切られている。理由は abort で届く
+    }
   })
 
 const access = async <T>(

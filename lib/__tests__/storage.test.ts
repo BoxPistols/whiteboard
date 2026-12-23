@@ -23,7 +23,10 @@ const createFakeDB = () => {
       error: null as DOMException | null,
       oncomplete: () => {},
       onabort: () => {},
-      commit: () => {},
+      // 大きすぎるときは、頼んだ時点で打ち切られていて、確定させられない
+      commit: () => {
+        if (failing.get('put') === TOO_LARGE) throw new DOMException('done', 'InvalidStateError')
+      },
       objectStore: () => ({
         get: (key: string) => run('get', () => structuredClone(records.get(key))),
         put: (value: unknown, key: string) =>
@@ -69,6 +72,7 @@ const page = (id: string, name: string, canvasData: string | null = null): Page 
 })
 const LOST = new DOMException('lost', 'UnknownError')
 const FULL = new DOMException('full', 'QuotaExceededError')
+const TOO_LARGE = new DOMException('The value is too large (size=2, max=1)', 'UnknownError')
 
 let db: ReturnType<typeof createFakeDB>
 
@@ -127,6 +131,17 @@ describe('ページの保存', () => {
     })
     await expect(tab.savePagesToDB([page('a', '1', 'A')])).rejects.toBe(FULL)
     expect(tab.statuses).toEqual(['full'])
+  })
+
+  it('1件の上限を超えたときは、やり直さずに控えへ回す', async () => {
+    const tab = await openTab()
+    await tab.loadPagesFromDB()
+    db.failing.set('put', TOO_LARGE)
+    const open = vi.spyOn(db.api, 'open')
+    await tab.savePagesToDB([page('a', '1', 'A')])
+    expect(open).not.toHaveBeenCalled()
+    expect(tab.statuses).toEqual(['saved'])
+    expect(await (await openTab()).loadPagesFromDB()).toEqual([page('a', '1', 'A')])
   })
 
   it('前の内容を読めなかったときは、上書きせずに別に控え、次に開いたとき両方そろえる', async () => {
