@@ -4,6 +4,7 @@ import { isFrame } from '../frames/frames'
 import { getShortcutLabel } from '../shortcuts'
 import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
+import type { MenuOrigin } from './commandTypes'
 import { canRunCommand } from './commands'
 
 export interface BoardMenuItem {
@@ -19,9 +20,12 @@ export const UNLOCK_ID = 'unlock'
 const LABELS: Record<string, string> = {
   editComponent: COMPONENT_LABELS.editLong,
   detachInstance: COMPONENT_LABELS.detachLong,
+  addToSelection: EDITOR_LABELS.addToSelection,
+  removeFromSelection: EDITOR_LABELS.removeFromSelection,
 }
 
 const SELECTION_GROUPS = [
+  ['addToSelection', 'removeFromSelection'],
   ['cut', 'copy', 'copyAsImage', 'paste', 'duplicate'],
   ['editComponent', 'detachInstance', 'createComponent'],
   ['group', 'ungroup', 'frameSelection', 'autoLayout'],
@@ -44,12 +48,12 @@ const labelOf = (id: string): string => {
 }
 
 // 右クリックメニューの項目。いま使えるものだけを並べる
-export const getBoardMenu = (isOnLocked: boolean): BoardMenuItem[][] => {
+export const getBoardMenu = (isOnLocked: boolean, origin?: MenuOrigin): BoardMenuItem[][] => {
   const { fabricCanvas, shortcuts } = useCanvasStore.getState()
   const isSelected = !!getActiveTarget(fabricCanvas)
   const groups = (isSelected ? SELECTION_GROUPS : EMPTY_GROUPS).map((ids) =>
     ids
-      .filter((id) => canRunCommand(id))
+      .filter((id) => canRunCommand(id, origin))
       .map((id) => ({
         id,
         label: labelOf(id),

@@ -1,12 +1,15 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { internalsOf } from '@/lib/canvas/internals'
+import { sendLongPress } from '@/lib/canvas/longPress'
 import { cancelPointerAction, startMarquee } from '@/lib/canvas/pointerAction'
 import { panBy, zoomAt } from '@/lib/canvas/viewport'
 import { TOUCH_DRAG_SLOP } from '@/lib/dom/pointer'
+import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { openTarget } from '@/lib/editor/openTarget'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
+import { getActiveTarget } from '@/lib/text/editingOwner'
 import { getActiveEditor } from '@/lib/text/writing'
 
 const LONG_PRESS_MS = 500
@@ -40,21 +43,15 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
     let lastTap: { at: Point2D; time: number } | null = null
     // 触れたときに、もう文字を入力していたか
     let wasEditing = false
+    // 触れる前に選んでいた要素
+    let selected: fabric.Object[] = []
 
     const stopPress = () => {
       if (pressTimer) clearTimeout(pressTimer)
       pressTimer = null
     }
 
-    const openMenu = () =>
-      upperCanvasEl.dispatchEvent(
-        new MouseEvent('contextmenu', {
-          bubbles: true,
-          cancelable: true,
-          clientX: start.x,
-          clientY: start.y,
-        })
-      )
+    const openMenu = () => sendLongPress(upperCanvasEl, start, selected)
 
     // 要素の上ではメニューを開く。何もない場所では、続けて動かせば範囲選択、離せばメニューにする
     const handlePress = () => {
@@ -96,6 +93,8 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       }
       gesture = 'touch'
       wasEditing = !!getActiveEditor(canvas)
+      const active = getActiveTarget(canvas)
+      selected = active ? selectedObjectsOf(active) : []
       pressTimer = setTimeout(handlePress, LONG_PRESS_MS)
     }
 

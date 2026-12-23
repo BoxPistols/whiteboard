@@ -4,6 +4,8 @@ export const EDITOR_LABELS = {
   group: 'Group',
   text: 'text',
   unlock: 'ロックを解除',
+  addToSelection: '選択に加える',
+  removeFromSelection: '選択から外す',
   stopAutoLayout: '自動で並べるのをやめる',
   boardMenu: 'ボードの操作',
   toolbar: 'ツール',

@@ -1,18 +1,18 @@
 import { useCallback, useState } from 'react'
 import type { fabric } from 'fabric'
 import { lockedObjectAt } from '@/lib/canvas/hitTest'
+import { readLongPress } from '@/lib/canvas/longPress'
 import { cancelPointerAction, isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { runCommand } from '@/lib/commands/commands'
 import { getBoardMenu, UNLOCK_ID, type BoardMenuItem } from '@/lib/commands/boardMenu'
-import type { Point2D } from '@/lib/geometry/linear'
+import type { MenuOrigin } from '@/lib/commands/commandTypes'
 import { useCanvasStore } from '@/lib/store'
 import { stopTextEditing } from '@/lib/text/writing'
 
 interface BoardMenuState {
   x: number
   y: number
-  // 開いた場所（ボードの座標）。貼り付け先になる
-  at: Point2D
+  origin: MenuOrigin
   groups: BoardMenuItem[][]
   lockedLayerId?: string
 }
@@ -45,19 +45,20 @@ export const useBoardMenu = (canvas: fabric.Canvas | null) => {
     // ロックした要素はボード上で選べないため、ここから解除できるようにする
     const locked = target ? null : lockedObjectAt(canvas, at)
     const lockedLayerId = layers.find((l) => l.locked && l.objectId === locked?.data?.id)?.id
+    const origin = { at, press: readLongPress(canvas, e.nativeEvent) }
     setMenu({
       x: e.clientX,
       y: e.clientY,
-      at,
+      origin,
       lockedLayerId,
-      groups: getBoardMenu(!!lockedLayerId),
+      groups: getBoardMenu(!!lockedLayerId, origin),
     })
   }
 
   const select = (id: string) => {
     if (id === UNLOCK_ID && menu?.lockedLayerId) {
       useCanvasStore.getState().toggleLayerLock(menu.lockedLayerId)
-    } else runCommand(id, menu?.at)
+    } else runCommand(id, menu?.origin)
   }
 
   return { menu, open, close, select }
