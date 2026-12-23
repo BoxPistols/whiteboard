@@ -57,6 +57,14 @@ describe('書いている文字への貼り付け', () => {
     expect(text.text).toBe('あ貼った文')
   })
 
+  it('Windows の改行を含む文でも、入れた文のすぐ後ろから書き続けられる', async () => {
+    readText.mockResolvedValue('1行目\r\n2行目')
+    select(1, 1)
+    await pasteIntoWriting(canvas)
+    expect(text.text).toBe('あ1行目\n2行目いう')
+    expect(text).toMatchObject({ selectionStart: 8, selectionEnd: 8 })
+  })
+
   it('貼った分だけを取り消せる', async () => {
     select(3, 3)
     await pasteIntoWriting(canvas)

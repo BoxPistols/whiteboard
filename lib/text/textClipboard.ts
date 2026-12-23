@@ -8,6 +8,9 @@ const CUT_INPUT = 'deleteByCut'
 
 const notify = (text: string): void => useCanvasStore.getState().showNotice(text)
 
+// 入力欄は改行を \n にそろえるため、先にそろえないと、入れた後のカーソルが改行の数だけ後ろへずれる
+const unifyNewlines = (text: string): string => text.replace(/\r\n?/g, '\n')
+
 // 安全な接続（https）でないページと古いブラウザには、クリップボードの機能が無い
 export const canUseClipboard = (): boolean => !!navigator.clipboard?.readText
 
@@ -59,6 +62,6 @@ export const pasteIntoWriting = async (canvas: fabric.Canvas): Promise<void> => 
   const text = await navigator.clipboard.readText().catch(() => null)
   // 読み取りの許可を待つ間に、書き終えていることがある
   if (getActiveEditor(canvas) !== editor) return
-  if (text) insertText(editor, text, PASTE_INPUT)
+  if (text) insertText(editor, unifyNewlines(text), PASTE_INPUT)
   else notify(text === null ? NOTICE_LABELS.pasteFailed : NOTICE_LABELS.pasteEmpty)
 }
