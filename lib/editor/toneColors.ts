@@ -20,13 +20,14 @@ const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 1 }
 const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 }
 const SEARCH_STEPS = 16
 
+// 要素を動かすたびに、すべての要素の色を決め直す。探すのは重いため、求めた色を覚えておく
+const MAX_FOUND_COLORS = 1000
+const foundColors = new Map<string, Rgba>()
+
+type Direction = 'lighter' | 'darker'
+
 // 色合いを保ったまま、後ろの色との差が ratio になる明るさを探す
-const shiftToContrast = (
-  { c, h }: Oklch,
-  behind: Rgba,
-  ratio: number,
-  direction: 'lighter' | 'darker'
-): Rgba => {
+const findShifted = ({ c, h }: Oklch, behind: Rgba, ratio: number, direction: Direction): Rgba => {
   const edge = direction === 'lighter' ? 1 : 0
   let [near, far] = [toOklch(behind).l, edge]
   for (let i = 0; i < SEARCH_STEPS; i += 1) {
@@ -35,6 +36,15 @@ const shiftToContrast = (
     else far = l
   }
   return fromOklch({ l: far, c, h })
+}
+
+const shiftToContrast = (color: Oklch, behind: Rgba, ratio: number, direction: Direction): Rgba => {
+  const key = [color.c, color.h, behind.r, behind.g, behind.b, ratio, direction].join()
+  const found = foundColors.get(key) ?? findShifted(color, behind, ratio, direction)
+  // 色を続けて変えている間に、増え続けないようにする
+  if (foundColors.size >= MAX_FOUND_COLORS) foundColors.clear()
+  foundColors.set(key, found)
+  return found
 }
 
 // 選んだときとは明るさの違うボードでの、塗りの色。

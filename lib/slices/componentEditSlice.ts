@@ -287,6 +287,8 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
         session.pageId === currentPageId &&
         Array.isArray(session.baselineIds) &&
         components.some((c) => c.id === session.componentId) &&
+        // 一時的に広げた写しは、別のタブで編集を終えると、跡を残さずに無くなる
+        (!session.isTemporary || collectEdited(canvas, session).length > 0) &&
         !canvas.getObjects().some((o) => o.data?.id === session.instance?.id)
       setEditSession(isStillEditing ? session : null)
     },

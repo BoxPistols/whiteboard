@@ -182,8 +182,10 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       setState({ pages, currentPageId: pageId })
       await openCurrentPage()
       if (isDisposed) return
-      const session = componentEdit ?? getState().componentEdit
-      if (session) {
+      const session = componentEdit
+      // 別のタブで部品を編集していても、このタブの編集としては続けない（両方で終えると、部品が二重に残る）
+      if (!session) setState({ componentEdit: null })
+      else {
         // 別のタブで描いたものが、部品の中身に数えられないようにする
         const added = listIds(canvas).filter((id) => !knownIds.has(id))
         setState({ componentEdit: { ...session, baselineIds: [...session.baselineIds, ...added] } })

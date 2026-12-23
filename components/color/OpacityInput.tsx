@@ -44,11 +44,11 @@ export default function OpacityInput({
     <NumberInput
       label={label}
       value={isMixed ? mixedPercent : percentOf(value)}
-      onChange={(percent) =>
-        isMixed
-          ? onAdjust?.((color) => fade(color, () => percent))
-          : !isEmptyColor(value) && onChange(toColor(parseColor(value).hex, percent))
-      }
+      onChange={(percent) => {
+        const toPercent = () => percent
+        if (isMixed) onAdjust?.((color) => fade(color, toPercent))
+        else onChange(fade(value, toPercent))
+      }}
       onStep={(step) => onAdjust?.((color) => fade(color, step))}
       min={0}
       max={100}

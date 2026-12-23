@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { mockFocusVisible } from '@/tests/focusVisible'
 import TokenManagerModal from '../TokenManagerModal'
 import { useCanvasStore } from '@/lib/store'
 import {
@@ -185,6 +186,20 @@ describe('TokenManagerModal', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(store().tokensData).toBe(before)
   })
+
+  it.each([MODE_LABELS.dark, TOKEN_LABELS.cancelImport])(
+    'キーで「%s」と答えると、消えた欄のすぐ後ろのボタンから続けられる',
+    async (answer) => {
+      mockFocusVisible(true)
+      const user = userEvent.setup()
+      render(<TokenManagerModal />)
+      await importText(user, '{"color":{"primary":{"$type":"color","$value":"#abcdef"}}}')
+      const button = await screen.findByRole('button', { name: answer })
+      act(() => button.focus())
+      await user.keyboard('{Enter}')
+      expect(screen.getByRole('button', { name: TOKEN_LABELS.importDTCG })).toHaveFocus()
+    }
+  )
 
   it.each([
     ['壊れた JSON', '{"color": '],

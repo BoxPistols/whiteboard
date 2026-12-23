@@ -4,6 +4,7 @@ import { fabric } from 'fabric'
 import { usePageSync } from '@/hooks/canvas/usePageSync'
 import { internalsOf } from '@/lib/canvas/internals'
 import { centerOn, getViewCenter, isContentOutOfView } from '@/lib/canvas/viewport'
+import { COMPONENT_EDIT_STORAGE_KEY } from '@/lib/components/componentConstants'
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
 import { applyProperty } from '@/lib/editor/applyProperty'
 import { getBoardTone } from '@/lib/editor/boardTone'
@@ -700,6 +701,42 @@ describe('別のタブで保存されたとき', () => {
       await store().finishComponentEdit()
       expect(ids()).toEqual([instanceId, 'elsewhere'])
       expect(store().components[0].node.data?.id).not.toBe('elsewhere')
+    })
+
+    it('別のタブで始まった編集は、このタブでは始めない', async () => {
+      await open()
+      selectObjects(canvas, [objectOf('a')])
+      await store().createComponentFromSelection()
+      await wait(SAVE_DELAY_MS * 2)
+      const before = saved
+      await store().startComponentEdit()
+      await wait(SAVE_DELAY_MS * 2)
+      const editing = saved
+      const editedIds = ids()
+      const { componentEdit } = store()
+      // 編集を始める前のタブに戻し、控えだけが残っている状態にする
+      useCanvasStore.setState({ componentEdit: null })
+      await saveElsewhere(before)
+      localStorage.setItem(COMPONENT_EDIT_STORAGE_KEY, JSON.stringify(componentEdit))
+      await saveElsewhere(editing)
+      expect(ids()).toEqual(editedIds)
+      expect(store().componentEdit).toBeNull()
+      // 編集しているタブが開き直したときのために、控えは消さない
+      expect(localStorage.getItem(COMPONENT_EDIT_STORAGE_KEY)).not.toBeNull()
+    })
+
+    it('一覧から始めた編集が別のタブで終わっていたら、こちらも終える', async () => {
+      await open()
+      selectObjects(canvas, [objectOf('a')])
+      await store().createComponentFromSelection()
+      await wait(SAVE_DELAY_MS * 2)
+      const before = saved
+      canvas.discardActiveObject()
+      await store().startComponentEdit(store().components[0].id)
+      await wait(SAVE_DELAY_MS * 2)
+      expect(store().componentEdit?.isTemporary).toBe(true)
+      await saveElsewhere(before)
+      expect(store().componentEdit).toBeNull()
     })
 
     it('別のタブで編集が終わっていたら、こちらも終える', async () => {
