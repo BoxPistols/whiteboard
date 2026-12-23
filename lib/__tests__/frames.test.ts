@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
 import { setupCanvasContext } from '@/tests/canvasContext'
+import { readBoard } from '../canvas/boardRecord'
+import { serializeCanvas } from '../canvas/serialize'
+import { runCommand } from '../commands/commands'
 import type { FrameLayout } from '../frames/frameTypes'
-import { getFrameMembers } from '../frames/frames'
+import { DEFAULT_LAYOUT, getFrameMembers } from '../frames/frames'
 import { selectObjects } from '../editor/objectGraph'
 import { createBoxShape, createLinear, type DrawStyle } from '../editor/shapeFactory'
 import { getSceneBox, type SceneBox } from '../geometry/absolute'
@@ -439,6 +442,20 @@ describe('フレームの自動配置', () => {
     expect(frame.data?.layout).toBeUndefined()
     expectBox(a, box(24, 24, 100, 40))
     expectBox(frame, box(0, 0, 148, 88))
+  })
+
+  it('選んだものを囲んで並べるまでが、1回分の取り消しになる', () => {
+    const shapes = [addShape('a', box(0, 0, 100, 40)), addShape('b', box(200, 90, 80, 60))]
+    store().clearHistory()
+    store().saveHistory()
+    selectObjects(canvas, shapes)
+    runCommand('autoLayout')
+    expect(canvas.getActiveObject()?.data?.layout).toEqual(DEFAULT_LAYOUT)
+    expect(getSceneBox(shapes[1]).top).toBeCloseTo(getSceneBox(shapes[0]).top)
+    const { history } = store()
+    expect(history).toHaveLength(2)
+    // 囲んだだけの途中の形ではなく、並べた後の形を記録している
+    expect(readBoard(history[1].board)).toEqual(serializeCanvas(canvas))
   })
 
   it('フレームを選んでいないときは、自動配置の設定は変わらない', () => {

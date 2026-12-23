@@ -174,12 +174,8 @@ const structureCommands: CommandTable = {
     isEnabled: (context) =>
       isFrame(context.active) || structureCommands.frameSelection.isEnabled?.(context) === true,
     run: ({ state, active }) => {
-      if (isFrame(active)) {
-        state.setFrameLayout(active.data?.layout ? null : {})
-        return
-      }
-      state.frameSelection()
-      useCanvasStore.getState().setFrameLayout(DEFAULT_LAYOUT)
+      if (isFrame(active)) state.setFrameLayout(active.data?.layout ? null : {})
+      else state.frameSelection(DEFAULT_LAYOUT)
     },
   },
   createComponent: {

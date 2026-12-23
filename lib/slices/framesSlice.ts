@@ -22,8 +22,8 @@ const FRAME_PADDING = 24
 export interface FramesSlice {
   // 描いたフレームを加える。完全に囲まれた要素は、その中身になる
   addFrame: (frame: fabric.Object) => void
-  // 選択中の要素を囲むフレームを作る
-  frameSelection: () => void
+  // 選択中の要素を囲むフレームを作る。layout を渡すと、中を自動で並べる
+  frameSelection: (layout?: FrameLayout) => void
   // フレームの自動配置を設定する（null で解除）
   setFrameLayout: (patch: Partial<FrameLayout> | null) => void
   // フレームの見出しを変える（レイヤーの名前も変えるときは updateLayerName を使う）
@@ -51,7 +51,7 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
     canvas.insertAt(frame, getFrameIndex(canvas, layers, frame, members), false)
     get().insertObjects([frame], { parentId: null, members })
   },
-  frameSelection: () => {
+  frameSelection: (layout) => {
     const { fabricCanvas: canvas, layers, theme, openGroupIds } = get()
     if (!canvas || openGroupIds.length > 0) return
     if (getSelectedRoots(canvas).filter((o) => !isFrame(o)).length === 0) return
@@ -67,7 +67,7 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
       '',
       theme
     )
-    frame.data = { ...frame.data, name: autoLayerName(frame, layers) }
+    frame.data = { ...frame.data, name: autoLayerName(frame, layers), ...(layout && { layout }) }
     canvas.insertAt(frame, canvas.getObjects().indexOf(roots[0]), false)
     get().insertObjects([frame], { parentId: null, members: roots })
   },
