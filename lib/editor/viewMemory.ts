@@ -1,8 +1,7 @@
 import type { fabric } from 'fabric'
 import { centerOn, getViewCenter } from '../canvas/viewport'
 import { readJson, writeJson } from '../dom/safeStorage'
-
-export const VIEWS_STORAGE_KEY = 'twb-views'
+import { VIEWS_STORAGE_KEY } from '../dom/storageKeys'
 
 // 画面の中央に見えている位置（ボードの座標）と、拡大率（%）
 export interface View {

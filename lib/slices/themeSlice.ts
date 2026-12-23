@@ -1,7 +1,14 @@
 import type { StateCreator } from 'zustand'
 import { readItem, writeItem } from '../dom/safeStorage'
 import type { CanvasStore } from '../store'
-import { applyTheme, readTheme, THEME_KEY, type Theme } from './pageTheme'
+import {
+  applyTheme,
+  readChosenTheme,
+  readDeviceTheme,
+  THEME_KEY,
+  THEME_SOURCE,
+  type Theme,
+} from './pageTheme'
 
 // Canvas 背景のテーマ別デフォルト色。theme 切替に連動させる判定にも使う。
 // テーマ系の定数なので themeSlice に集約し、store.ts からは re-export して後方互換を維持する。
@@ -52,7 +59,10 @@ export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (
   },
   loadSavedTheme: () => {
     if (typeof window === 'undefined') return
-    const theme = readTheme(THEME_KEY)
+    const chosen = readChosenTheme(THEME_SOURCE)
+    // 以前の版を使っていた人は、この版で開いた後は見分けられないため、決めた明暗をここで残す
+    if (chosen && chosen !== readItem(THEME_KEY)) writeItem(THEME_KEY, chosen)
+    const theme = chosen ?? readDeviceTheme()
     applyTheme(theme, getDefaultBackground(theme))
     set({ theme })
   },

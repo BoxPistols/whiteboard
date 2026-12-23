@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { VIEWS_STORAGE_KEY } from '@/lib/editor/viewMemory'
+import { VIEWS_STORAGE_KEY } from '@/lib/dom/storageKeys'
 import { useCanvasStore } from '@/lib/store'
 import { TOKENS_STORAGE_KEY } from '@/lib/tokens/tokenConstants'
 

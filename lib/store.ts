@@ -8,6 +8,7 @@ import type { FrameLayout } from './frames/frameTypes'
 import type { LabelAlign } from './label/labelTypes'
 import { savePagesToDB } from './storage'
 import { listKeys, readItem, writeItem } from './dom/safeStorage'
+import { CURRENT_MARK, LEGACY_MARK, MIGRATED_KEY } from './dom/storageKeys'
 import { dropGroupSessions } from './groups/groupEditing'
 import { createGridSlice, type GridSlice } from './slices/gridSlice'
 import { createShortcutsSlice, type ShortcutsSlice } from './slices/shortcutsSlice'
@@ -149,18 +150,18 @@ export interface CanvasStore
 
 const OLD_PREFIX = 'figma-clone-'
 const NEW_PREFIX = 'twb-'
-const MIGRATED_KEY = 'twb-migrated'
 
 // 旧プレフィックスから新プレフィックスへのlocalStorageキー移行（モジュールレベルで一度だけ実行）
 const migrateLocalStorageKeys = () => {
   if (typeof window === 'undefined' || readItem(MIGRATED_KEY)) return
-  const errors = listKeys().map((key) => {
-    if (!key.startsWith(OLD_PREFIX)) return null
+  const oldKeys = listKeys().filter((key) => key.startsWith(OLD_PREFIX))
+  const errors = oldKeys.map((key) => {
     const newKey = NEW_PREFIX + key.slice(OLD_PREFIX.length)
     return readItem(newKey) ? null : writeItem(newKey, readItem(key) ?? '')
   })
   // 写しきれなかったら、次に開いたときにもう一度試す
-  if (errors.every((error) => !error)) writeItem(MIGRATED_KEY, '1')
+  if (errors.some(Boolean)) return
+  writeItem(MIGRATED_KEY, oldKeys.length > 0 ? LEGACY_MARK : CURRENT_MARK)
 }
 migrateLocalStorageKeys()
 
