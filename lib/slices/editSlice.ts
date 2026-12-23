@@ -153,7 +153,8 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     const inside = new Set(copied.map((l) => l.id))
     const byId = new Map(objects.map((o) => [o.data?.id, o]))
     const known = [...get().layers]
-    return copied.map((layer) => {
+    // 奥の要素から番号を付け、元と同じ順にする（一覧の先頭は最前面）
+    const settled = [...copied].reverse().map((layer) => {
       const obj = byId.get(layer.objectId)
       const isRoot = !layer.parentId || !inside.has(layer.parentId)
       const next = { ...layer }
@@ -170,6 +171,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       known.push(next)
       return next
     })
+    return settled.reverse()
   }
 
   const insertCopies = async (

@@ -105,6 +105,19 @@ describe('貼り付け', () => {
     expect([copy.left, copy.top]).toEqual([a.left, a.top])
   })
 
+  it('切り取って貼っても、自動で付いた名前が入れ替わらない', async () => {
+    store().insertObjects([rect(100, 200)])
+    store().insertObjects([rect(300, 200)])
+    const names = () => store().layers.map((l) => l.name)
+    const before = names()
+    expect(before).toEqual(['長方形 2', '長方形 1'])
+    selectObjects(board.canvas, board.canvas.getObjects())
+    store().cutSelection()
+    expect(names()).toEqual([])
+    await store().pasteClipboard()
+    expect(names()).toEqual(before)
+  })
+
   it('コピーした後に明暗を変えていたら、いまの色で置く', async () => {
     useCanvasStore.setState({ theme: 'light' })
     const shape = board.shape('a', { left: 300, top: 200, width: 100, height: 100 })
