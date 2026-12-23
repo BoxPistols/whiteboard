@@ -22,7 +22,6 @@ export default function CreateComponentButton({ onCreate }: CreateComponentButto
     <Button
       className="w-full"
       disabled={!canCreate}
-      onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
         if (runCommand('createComponent')) onCreate()
       }}

@@ -5,6 +5,7 @@ import { ChevronDownIcon, ChevronRightIcon } from '@/components/icons'
 import type { MenuItem } from '@/components/ui/Menu'
 import TextInput from '@/components/ui/TextInput'
 import type { LayerIconType } from '@/hooks/layers/useLayerIconTypes'
+import { keepBoardFocus } from '@/lib/dom/focus'
 import { LAYER_LABELS } from '@/lib/editor/labels'
 import { ancestorsOf, getLayerTree, isExpanded, type DropPlace } from '@/lib/editor/layerTree'
 import { useCanvasStore } from '@/lib/store'
@@ -107,7 +108,7 @@ const LayerRow = memo(function LayerRow({
           type="button"
           aria-label={isOpen ? LAYER_LABELS.close : LAYER_LABELS.open}
           tabIndex={-1}
-          onMouseDown={(e) => e.preventDefault()}
+          onMouseDown={keepBoardFocus}
           onClick={() => useCanvasStore.getState().toggleLayerExpanded(layer.id)}
           className="relative flex-shrink-0 text-sub before:absolute before:-inset-1.5 hover:text-ink touch:before:-inset-3.5"
         >

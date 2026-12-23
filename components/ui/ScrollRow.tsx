@@ -22,11 +22,7 @@ export default function ScrollRow({ children }: { children: ReactNode }) {
   const update = () => {
     const row = ref.current
     if (!row) return
-    // scrollWidth には、ボタンに添えた見えない説明の幅も入るため、並べたものの端で測る
-    const { firstElementChild: first, lastElementChild: last } = row
-    const width =
-      first && last ? last.getBoundingClientRect().right - first.getBoundingClientRect().left : 0
-    const rest = Math.round(width) - row.clientWidth
+    const rest = row.scrollWidth - row.clientWidth
     const next = {
       isScrollable: rest > 1,
       hasStart: row.scrollLeft > 1,
@@ -50,7 +46,7 @@ export default function ScrollRow({ children }: { children: ReactNode }) {
       ref={ref}
       onScroll={update}
       style={isScrollable ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
-      // 入りきるときは切り取らない（マウスを重ねたときの説明が、上にはみ出すため）
+      // 入りきるときは切り取らない（フォーカスの枠が、上下で欠けるため）
       className={`flex min-w-0 items-center gap-0.5 ${
         isScrollable ? 'scrollbar-hide touch-pan-x overflow-x-auto' : ''
       }`}

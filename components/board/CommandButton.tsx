@@ -3,7 +3,7 @@
 import type { ComponentType } from 'react'
 import type { IconProps } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
-import type { TipAlign } from '@/components/ui/Tooltip'
+import type { TipAlign } from '@/components/ui/tip'
 import { useShortcutText } from '@/hooks/useShortcutText'
 import { runCommand } from '@/lib/commands/commands'
 

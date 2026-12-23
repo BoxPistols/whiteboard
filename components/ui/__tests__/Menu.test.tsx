@@ -44,6 +44,15 @@ const showButton = () => {
 describe('Menu（メニュー）', () => {
   afterEach(() => vi.restoreAllMocks())
 
+  it('範囲を渡すと、それを隠さない所に開く', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
+    // 上にも下にも入らないため、右に開く（jsdom の画面は 1024×768）
+    const at = { left: 300, top: 300, right: 500, bottom: 400 }
+    render(<Menu label="操作" at={at} groups={GROUPS} onSelect={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByRole('menu')).toHaveStyle({ left: '94px', top: '160px' })
+  })
+
   it('↓ で次の項目へ移り、最後まで行くと先頭に戻る', async () => {
     const user = userEvent.setup()
     openAt()

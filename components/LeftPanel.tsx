@@ -1,5 +1,6 @@
 'use client'
 
+import { keepBoardFocus } from '@/lib/dom/focus'
 import { PANEL_LABELS } from '@/lib/editor/labels'
 import type { LeftTab } from '@/lib/slices/panelSlice'
 import { useCanvasStore } from '@/lib/store'
@@ -46,6 +47,7 @@ export default function LeftPanel() {
             aria-selected={active.id === id}
             aria-controls="left-tabpanel"
             tabIndex={active.id === id ? 0 : -1}
+            onMouseDown={keepBoardFocus}
             onClick={() => setLeftTab(id)}
             className={`h-8 whitespace-nowrap rounded-md px-2.5 text-sm touch:h-10 ${
               active.id === id ? 'bg-hover font-medium text-ink' : 'text-sub hover:text-ink'

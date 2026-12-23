@@ -1,3 +1,5 @@
+import { tipProps } from '@/components/ui/tip'
+import { keepBoardFocus } from '@/lib/dom/focus'
 import { TRANSPARENT } from '@/lib/editor/swatches'
 
 interface SwatchProps {
@@ -12,12 +14,12 @@ export default function Swatch({ name, color, isSelected, onSelect }: SwatchProp
   return (
     <button
       type="button"
-      title={name}
       aria-label={name}
       aria-pressed={isSelected}
-      onMouseDown={(e) => e.preventDefault()}
+      onMouseDown={keepBoardFocus}
       onClick={onSelect}
-      className={`relative h-7 w-7 flex-shrink-0 overflow-hidden rounded-md ring-inset ring-ink/20 hover:ring-ink/50 touch:h-9 touch:w-9 ${
+      {...tipProps({ label: name })}
+      className={`relative h-7 w-7 flex-shrink-0 select-none overflow-hidden rounded-md ring-inset ring-ink/20 hover:ring-ink/50 touch:h-9 touch:w-9 ${
         isSelected ? 'outline outline-2 outline-offset-1 outline-accent' : ''
       } ring-1`}
       style={color === TRANSPARENT ? undefined : { backgroundColor: color }}

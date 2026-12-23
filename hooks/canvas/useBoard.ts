@@ -20,6 +20,7 @@ import { usePageSync } from './usePageSync'
 import { usePenTool } from './usePenTool'
 import { useRotationSnap } from './useRotationSnap'
 import { useSelectionGestures } from './useSelectionGestures'
+import { useSelectionOrder } from './useSelectionOrder'
 import { useSelectionSync } from './useSelectionSync'
 import { useShapeTools } from './useShapeTools'
 import { useSmartResize } from './useSmartResize'
@@ -63,6 +64,7 @@ export const useBoard = (canvas: fabric.Canvas | null) => {
   useConnectors(canvas)
   useAutoLayerNames(canvas)
   useSelectionSync(canvas)
+  useSelectionOrder(canvas)
 
   useClipboardEvents(canvas)
   useCanvasTheme(canvas)

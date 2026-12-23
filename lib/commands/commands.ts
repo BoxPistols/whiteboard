@@ -1,9 +1,11 @@
 import type { Tool } from '@/types'
 import { isInstance } from '../components/nodePaths'
+import { focusBoard } from '../dom/focus'
 import { copySelectionAsImage } from '../editor/exportBoard'
 import { getSelectedRoots } from '../editor/objectGraph'
 import { toggleAllPanels } from '../editor/panels'
 import { getLastPointer } from '../editor/pointerPosition'
+import { canFocusSelectionBar, focusSelectionBar } from '../editor/selectionBar'
 import type { StackMode } from '../editor/stackOrder'
 import { pasteFromMenu, writeSystemClipboard } from '../editor/systemClipboard'
 import { DEFAULT_LAYOUT, isFrame } from '../frames/frames'
@@ -11,9 +13,11 @@ import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
 import type { AlignMode } from '../slices/editSlice'
 import type { Command, CommandContext, CommandTable } from './commandTypes'
+import { connectCommand } from './connect'
 import { lockCommand, hideCommand } from './lockHide'
 import {
   canCloseSelection,
+  canOpenSelection,
   closeSelection,
   escape,
   openSelection,
@@ -56,7 +60,13 @@ const contentsOf = ({ canvas }: CommandContext) =>
 const toolCommands: CommandTable = Object.fromEntries(
   TOOLS.map((tool): [string, Command] => [
     `setTool:${tool}`,
-    { run: ({ state }) => state.setSelectedTool(tool) },
+    {
+      run: ({ state }) => {
+        state.setSelectedTool(tool)
+        // ボタンにフォーカスがあっても、続けて Enter や Space をボードで使えるようにする
+        focusBoard()
+      },
+    },
   ])
 )
 
@@ -130,11 +140,13 @@ const editCommands: CommandTable = {
   deselect: { run: escape },
   selectNext: { isEnabled: hasSelection, run: (context) => selectSibling(context, 1) },
   selectPrevious: { isEnabled: hasSelection, run: (context) => selectSibling(context, -1) },
-  openSelection: {
-    isEnabled: ({ active }) => !!active && active.type !== 'activeSelection',
-    run: openSelection,
-  },
+  openSelection: { isEnabled: canOpenSelection, run: openSelection },
   closeSelection: { isEnabled: canCloseSelection, run: closeSelection },
+  focusSelectionBar: {
+    isEnabled: canFocusSelectionBar,
+    isContinuous: true,
+    run: focusSelectionBar,
+  },
   lock: lockCommand,
   hide: hideCommand,
   toggleScaleMode: {
@@ -151,6 +163,7 @@ const editCommands: CommandTable = {
 }
 
 const structureCommands: CommandTable = {
+  connectSelection: connectCommand,
   group: {
     isEnabled: (context) => contentsOf(context).length > 1,
     run: ({ state }) => state.groupSelection(),

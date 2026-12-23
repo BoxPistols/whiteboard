@@ -4,12 +4,13 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { CheckIcon, EditIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import Popover from '@/components/ui/Popover'
+import { keepBoardFocus } from '@/lib/dom/focus'
+import { focusNeighbor } from '@/lib/dom/focusReturn'
 import { useCanvasStore } from '@/lib/store'
 import { TOKEN_LABELS, type BindableProp, type TokenUsageSpec } from '@/lib/tokens/tokenConstants'
 import { splitTokenName } from '@/lib/tokens/tokenNames'
 import type { DesignToken } from '@/lib/tokens/tokenTypes'
 import { formatTokenValue } from '@/lib/tokens/tokenValues'
-import { focusNeighbor } from './focusNeighbor'
 import TokenEditor from './TokenEditor'
 import TokenSample from './TokenSample'
 
@@ -101,8 +102,7 @@ function TokenRow({ token, usage, target, isNew, onNewIdChange }: TokenRowProps)
         aria-pressed={target === undefined ? undefined : isApplied}
         aria-haspopup={target === undefined ? 'dialog' : undefined}
         aria-expanded={target === undefined ? !!editing : undefined}
-        // 図形の文字を書いている途中でも押せるよう、フォーカスを奪わない
-        onMouseDown={(e) => e.preventDefault()}
+        onMouseDown={keepBoardFocus}
         onClick={press}
         className="flex h-full min-w-0 flex-1 items-center gap-2 rounded pl-1.5 pr-1 text-left disabled:cursor-default disabled:opacity-45"
       >

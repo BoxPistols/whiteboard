@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { MenuItem } from '@/components/ui/Menu'
 import { isTypingTarget } from '@/lib/dom/focus'
+import { isKeyboardFocus } from '@/lib/dom/focusReturn'
 import { LAYER_MENU_LABELS } from '@/lib/editor/labels'
 import { findStepPlace, getLayerTree, pickOutermost, type LayerPlace } from '@/lib/editor/layerTree'
 import { getShortcutLabel } from '@/lib/shortcuts'
@@ -75,7 +76,7 @@ export const useLayerMenu = (onRename: (id: string, isFromKey: boolean) => void)
     const id = layerIdAt(e.target)
     if (!id && useCanvasStore.getState().componentEdit) return
     // キーで開いたときは行のそばに出し、閉じた後も行にフォーカスを残す
-    const isFromKey = !!document.activeElement?.matches(':focus-visible')
+    const isFromKey = isKeyboardFocus()
     if (!isFromKey) releaseFocus()
     if (id && !useCanvasStore.getState().selectedLayerIds.includes(id)) selectFromList([id])
     const row = isFromKey && id ? findRowElement(e.currentTarget, id) : undefined

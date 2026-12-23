@@ -1,25 +1,47 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { getViewBounds, placeNear, type AnchorRect, type Placement } from '@/lib/dom/placement'
+import {
+  getViewBounds,
+  isOverlapping,
+  placeNear,
+  type AnchorRect,
+  type Placement,
+  type Position,
+} from '@/lib/dom/placement'
 
-type Position = { left: number; top: number }
+interface PlacedPosition extends Position {
+  isCovering: boolean
+}
 
-// 小窓を、元の要素のそばに置き続ける。返り値をそのまま style に渡す（position は fixed にする）
+interface FloatingOptions extends Placement {
+  // はみ出してよい範囲。指定が無ければ、画面の見えている範囲
+  getBounds?: () => AnchorRect
+  // できるだけ隠したくない範囲
+  getAvoid?: () => AnchorRect | null
+  // 位置が決まったときと、その後で、隠したくない範囲に重なるかどうかが変わったときに呼ぶ
+  onPlace?: () => void
+}
+
+// 小窓を、元の要素のそばに置き続ける。返す値は、そのまま style に渡す（position は fixed にする）
 export const useFloating = (
   ref: RefObject<HTMLElement | null>,
   getAnchor: () => AnchorRect | null,
-  placement: Placement,
-  // はみ出してよい範囲。指定が無ければ、画面の見えている範囲
-  getBounds: () => AnchorRect = getViewBounds
+  { getBounds = getViewBounds, getAvoid, onPlace, ...placement }: FloatingOptions
 ): React.CSSProperties => {
-  const [position, setPosition] = useState<Position | null>(null)
+  const [placed, setPlaced] = useState<PlacedPosition | null>(null)
 
   const update = () => {
     const element = ref.current
     const anchor = getAnchor()
     if (!element || !anchor) return
     const size = { width: element.offsetWidth, height: element.offsetHeight }
-    const next = placeNear(anchor, size, getBounds(), placement)
-    setPosition((p) => (p && p.left === next.left && p.top === next.top ? p : next))
+    const avoid = getAvoid?.()
+    const { left, top } = placeNear(anchor, size, getBounds(), placement, avoid)
+    const isCovering = !!avoid && isOverlapping({ left, top }, size, avoid)
+    setPlaced((p) =>
+      p && p.left === left && p.top === top && p.isCovering === isCovering
+        ? p
+        : { left, top, isCovering }
+    )
   }
   const updateRef = useRef(update)
   // 元の要素が動くこともあるため、描き直すたびに位置を合わせる
@@ -48,6 +70,11 @@ export const useFloating = (
     }
   }, [ref])
 
+  const isCovering = placed?.isCovering
+  useEffect(() => {
+    if (isCovering !== undefined) onPlace?.()
+  }, [onPlace, isCovering])
+
   // 位置が決まるまでは見せない（visibility で隠すと、開いた直後にフォーカスを移せない）
-  return position ?? { left: 0, top: 0, opacity: 0 }
+  return placed ? { left: placed.left, top: placed.top } : { left: 0, top: 0, opacity: 0 }
 }

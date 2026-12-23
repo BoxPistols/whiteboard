@@ -5,6 +5,7 @@ import { fabric } from 'fabric'
 import VariantControl from '../controls/VariantControl'
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
 import { useCanvasStore } from '@/lib/store'
+import { mockFocusVisible } from '@/tests/focusVisible'
 
 vi.mock('@/lib/storage', () => ({
   savePagesToDB: vi.fn().mockResolvedValue(undefined),
@@ -41,14 +42,6 @@ const menuTexts = () =>
 const choose = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
   await user.click(trigger())
   await user.click(within(screen.getByRole('menu')).getByText(name))
-}
-
-// jsdom は、Enter で押したときの :focus-visible を見分けられないため、キーで操作していることにする
-const pretendKeyboard = () => {
-  const { matches } = Element.prototype
-  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
-    return selector === ':focus-visible' || matches.call(this, selector)
-  })
 }
 
 let canvas: fabric.Canvas
@@ -158,7 +151,7 @@ describe('VariantControl', () => {
 
   it('キーだけで名前を変えた後は、元のボタンへフォーカスを戻す', async () => {
     const user = userEvent.setup()
-    pretendKeyboard()
+    mockFocusVisible(true)
     render(<VariantControl componentId="button" variantId="hover" />)
     await user.tab()
     await user.keyboard('{Enter}')

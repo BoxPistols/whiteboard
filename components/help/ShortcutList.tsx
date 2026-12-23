@@ -48,6 +48,8 @@ export default function ShortcutList() {
   const shortcuts = useCanvasStore((s) => s.shortcuts)
   const resetShortcuts = useCanvasStore((s) => s.resetShortcuts)
   const { waiting, start } = useShortcutRecorder()
+  // 描く道具を選んでいる間は、同じキーが「置く」になる
+  const placeShortcut = shortcuts.find((s) => s.action === 'openSelection')
   const message = waiting?.usedBy
     ? `「${waiting.usedBy}」${HELP_LABELS.inUse}`
     : HELP_LABELS.waiting
@@ -94,6 +96,11 @@ export default function ShortcutList() {
                     </Row>
                   )
                 })}
+              {category === 'tools' && placeShortcut && (
+                <Row label={HELP_LABELS.place}>
+                  <Keys names={getShortcutKeys(placeShortcut)} />
+                </Row>
+              )}
               {category === 'select' && <ArrowRows />}
             </ul>
           </div>

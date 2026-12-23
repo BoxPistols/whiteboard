@@ -11,20 +11,12 @@ export const RENAME_KEY = 'F2'
 interface LayerKeysOptions {
   listRef: RefObject<HTMLElement | null>
   rows: LayerRowData[]
-  // キー操作で名前を変え始めたか
-  isRenamingByKey: boolean
   onPick: (id: string, e: React.KeyboardEvent) => void
   onRename: (id: string, isFromKey: boolean) => void
 }
 
 // キーだけで一覧を操作する。フォーカスは1行だけが受け取り、矢印キーで移る
-export const useLayerKeys = ({
-  listRef,
-  rows,
-  isRenamingByKey,
-  onPick,
-  onRename,
-}: LayerKeysOptions) => {
+export const useLayerKeys = ({ listRef, rows, onPick, onRename }: LayerKeysOptions) => {
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const lastIndex = useRef(0)
   const selectedLayerIds = useCanvasStore((s) => s.selectedLayerIds)
@@ -64,13 +56,7 @@ export const useLayerKeys = ({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     const index = indexOf(layerIdAt(e.target))
-    if (index < 0) return
-    if (isTypingTarget(e.target)) {
-      // 名前を変え終えたら行に戻り、続けてキーで操作できるようにする
-      const isDone = ['Enter', 'Escape'].includes(e.key) && !e.nativeEvent.isComposing
-      if (isRenamingByKey && isDone) focusAt(index)
-      return
-    }
+    if (index < 0 || isTypingTarget(e.target)) return
     const { layer, depth, hasChildren } = rows[index]
     const isOpen = hasChildren && isExpanded(layer)
     const toggle = () => useCanvasStore.getState().toggleLayerExpanded(layer.id)

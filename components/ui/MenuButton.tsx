@@ -4,7 +4,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import type { Placement } from '@/lib/dom/placement'
 import IconButton from './IconButton'
 import Menu, { type MenuItem } from './Menu'
-import type { TipAlign, TipSide } from './Tooltip'
+import type { TipAlign, TipSide } from './tip'
 
 interface MenuButtonProps extends Partial<Placement> {
   label: string

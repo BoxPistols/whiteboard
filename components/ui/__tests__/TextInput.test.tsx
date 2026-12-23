@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { addBoardInput } from '@/tests/boardInput'
 import TextInput from '../TextInput'
 
 type Props = Partial<ComponentProps<typeof TextInput>>
@@ -65,6 +66,19 @@ describe('TextInput（文字の入力欄）', () => {
     expect(onCommit).toHaveBeenCalledWith('ボタン')
   })
 
+  it('欄の外を押したときは、欄の入った小窓が閉じるより先に確定する', async () => {
+    const user = userEvent.setup()
+    const order: string[] = []
+    const close = () => order.push('閉じる')
+    // 小窓は欄より先に開いているため、同じ場所で受け取ると、閉じる方が先になる
+    document.addEventListener('pointerdown', close, true)
+    show({ onCommit: () => order.push('確定') })
+    await user.keyboard('ボタン')
+    fireEvent.pointerDown(document.body)
+    document.removeEventListener('pointerdown', close, true)
+    expect(order).toEqual(['確定', '閉じる'])
+  })
+
   it('Esc を押すと、元の文字に戻してやめる', async () => {
     const user = userEvent.setup()
     const { onCommit, onCancel } = show()
@@ -122,4 +136,17 @@ describe('TextInput（文字の入力欄）', () => {
     show({ isMultiline: true, value })
     expect(input()).toHaveAttribute('rows', String(rows))
   })
+
+  it.each(['Enter', 'Escape'])(
+    'ボードの文字を書いている途中なら、%s で欄を離れた後、続きを書ける',
+    async (key) => {
+      const user = userEvent.setup()
+      const board = addBoardInput()
+      show()
+      await user.keyboard(`ボタン{${key}}`)
+      expect(board).toHaveFocus()
+      expect(board).toHaveValue('')
+      board.remove()
+    }
+  )
 })
