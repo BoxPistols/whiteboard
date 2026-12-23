@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { downloadBlob } from '@/lib/dom/download'
 import { exportJson, exportPng, exportSvg, importBoardFile } from '@/lib/editor/exportBoard'
 import { getViewCenter } from '@/lib/canvas/viewport'
 import { insertImageFiles } from '@/lib/editor/images'
@@ -14,13 +15,7 @@ export type FileAction =
   | 'reset'
 
 const download = (blob: Blob | null, extension: string) => {
-  if (!blob) return
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `whiteboard-${Date.now()}.${extension}`
-  link.click()
-  URL.revokeObjectURL(url)
+  if (blob) downloadBlob(blob, extension)
 }
 
 const importFile = async (file: File) => {

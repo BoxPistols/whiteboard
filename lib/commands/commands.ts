@@ -1,5 +1,6 @@
 import type { Tool } from '@/types'
 import { isInstance } from '../components/nodePaths'
+import { copySelectionAsImage } from '../editor/exportBoard'
 import { getSelectedRoots } from '../editor/objectGraph'
 import { toggleAllPanels } from '../editor/panels'
 import { getLastPointer } from '../editor/pointerPosition'
@@ -102,6 +103,10 @@ const editCommands: CommandTable = {
       const data = state.cutSelection()
       if (data) writeSystemClipboard(data)
     },
+  },
+  copyAsImage: {
+    isEnabled: hasSelection,
+    run: ({ canvas }) => void copySelectionAsImage(canvas),
   },
   paste: { run: ({ canvas, at }) => void pasteFromMenu(canvas, at ?? getLastPointer(canvas)) },
   pasteInPlace: {

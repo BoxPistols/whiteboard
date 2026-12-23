@@ -1,56 +1,64 @@
 import type { fabric } from 'fabric'
-import type { Layer } from '@/types'
 import { internalsOf } from '../canvas/internals'
 import { withoutDimming } from '../canvas/renderHooks'
 import { serializeCanvas } from '../canvas/serialize'
 import { boxToScreen } from '../canvas/viewport'
+import { downloadBlob } from '../dom/download'
+import { getFollowers, isFrame } from '../frames/frames'
 import { getSceneBox, unionBoxes, type SceneBox } from '../geometry/absolute'
 import { withClosedGroups } from '../groups/groupEditing'
+import type { PageContent } from '../slices/pagesSlice'
 import { useCanvasStore } from '../store'
 import { stopTextEditing } from '../text/inlineEditor'
+import { getSelectedRoots } from './objectGraph'
 
-const FILE_VERSION = '1.2.0'
-const MARGIN = 32
+const FILE_VERSION = '1.3.0'
+// 書き出す範囲のまわりの余白。選んだ要素だけのときは、影が切れない分だけにする
+const BOARD_MARGIN = 32
+const SELECTION_MARGIN = 16
+const IMAGE_TYPE = 'image/png'
 const IMAGE_SCALE = 2
 // 端末によっては、これより大きな画像を作れない
 const MAX_IMAGE_SIDE = 8192
 const MAX_IMAGE_PIXELS = 16_777_216
 
-interface BoardFile {
-  canvas: object
-  layers?: Layer[]
+interface BoardFile extends Partial<PageContent> {
+  pages?: PageContent[]
   components?: unknown
   tokens?: unknown
 }
 
-const isBoardFile = (raw: unknown): raw is BoardFile => {
+const isPageContent = (raw: unknown): raw is PageContent => {
   if (!raw || typeof raw !== 'object') return false
-  const { canvas, layers } = raw as Partial<BoardFile>
-  return !!canvas && typeof canvas === 'object' && (layers === undefined || Array.isArray(layers))
+  const { canvas, layers } = raw as Partial<PageContent>
+  return typeof canvas === 'object' && (layers === undefined || Array.isArray(layers))
+}
+
+// 以前の形式は、開いていた1ページの中身だけを持つ
+const readPages = (file: BoardFile): PageContent[] => {
+  const pages = Array.isArray(file.pages) ? file.pages : [file]
+  return pages.every(isPageContent) ? pages : []
 }
 
 const isExported = (obj: fabric.Object): boolean => !obj.excludeFromExport && obj.visible !== false
 
-const withMargin = ({ left, top, width, height }: SceneBox): SceneBox => ({
-  left: left - MARGIN,
-  top: top - MARGIN,
-  width: width + MARGIN * 2,
-  height: height + MARGIN * 2,
-})
+const boxOf = (objects: fabric.Object[], margin: number): SceneBox => {
+  const { left, top, width, height } = unionBoxes(objects.map(getSceneBox))
+  return {
+    left: left - margin,
+    top: top - margin,
+    width: width + margin * 2,
+    height: height + margin * 2,
+  }
+}
 
 // 指定した要素だけがあるものとして処理する（編集中の薄表示や、選択の枠は含めない）
-const withOnly = <T>(
-  canvas: fabric.Canvas,
-  objects: fabric.Object[],
-  run: (box: SceneBox) => T
-): T | null => {
-  if (objects.length === 0) return null
+const withOnly = <T>(canvas: fabric.Canvas, objects: fabric.Object[], run: () => T): T => {
   const internals = internalsOf(canvas)
   const all = internals._objects
-  const box = withMargin(unionBoxes(objects.map(getSceneBox)))
   internals._objects = objects
   try {
-    return withoutDimming(canvas, () => run(box))
+    return withoutDimming(canvas, run)
   } finally {
     internals._objects = all
   }
@@ -58,9 +66,11 @@ const withOnly = <T>(
 
 const withWholeBoard = <T>(canvas: fabric.Canvas, run: (box: SceneBox) => T): T | null => {
   stopTextEditing(canvas)
-  return withClosedGroups(canvas, () =>
-    withOnly(canvas, canvas.getObjects().filter(isExported), run)
-  )
+  return withClosedGroups(canvas, () => {
+    const objects = canvas.getObjects().filter(isExported)
+    if (objects.length === 0) return null
+    return withOnly(canvas, objects, () => run(boxOf(objects, BOARD_MARGIN)))
+  })
 }
 
 const draw = (canvas: fabric.Canvas, box: SceneBox): HTMLCanvasElement => {
@@ -72,19 +82,47 @@ const draw = (canvas: fabric.Canvas, box: SceneBox): HTMLCanvasElement => {
   return canvas.toCanvasElement(scale / canvas.getZoom(), boxToScreen(canvas, box))
 }
 
-const toBlob = (image: HTMLCanvasElement | null): Promise<Blob | null> =>
-  new Promise((resolve) => (image ? image.toBlob(resolve) : resolve(null)))
+const toBlob = (image: HTMLCanvasElement): Promise<Blob> =>
+  new Promise((resolve, reject) =>
+    image.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Failed to create an image'))))
+  )
 
 // ボードの全体を画像にする。何も無いときは null
-export const exportPng = (canvas: fabric.Canvas): Promise<Blob | null> =>
-  toBlob(withWholeBoard(canvas, (box) => draw(canvas, box)))
+export const exportPng = async (canvas: fabric.Canvas): Promise<Blob | null> => {
+  const image = withWholeBoard(canvas, (box) => draw(canvas, box))
+  return image && toBlob(image)
+}
 
-// 選んだ要素だけを画像にする
-export const exportObjectsAsPng = (
-  canvas: fabric.Canvas,
-  objects: fabric.Object[]
-): Promise<Blob | null> =>
-  toBlob(withOnly(canvas, objects.filter(isExported), (box) => draw(canvas, box)))
+// 選んだ要素だけを、背景なしの画像にする。フレームなら、中身ごと枠ちょうどで切り取る
+const drawSelection = (canvas: fabric.Canvas): HTMLCanvasElement | null => {
+  const roots = getSelectedRoots(canvas)
+  const followers = getFollowers(canvas, useCanvasStore.getState().layers, roots)
+  const included = new Set([...roots, ...followers])
+  const objects = canvas.getObjects().filter((o) => included.has(o) && isExported(o))
+  if (objects.length === 0) return null
+  const isWholeFrame = roots.length === 1 && isFrame(roots[0])
+  const box = isWholeFrame ? getSceneBox(roots[0]) : boxOf(objects, SELECTION_MARGIN)
+  const { backgroundColor } = canvas
+  canvas.backgroundColor = ''
+  try {
+    return withOnly(canvas, objects, () => draw(canvas, box))
+  } finally {
+    canvas.backgroundColor = backgroundColor
+  }
+}
+
+// 選んだ要素を画像としてコピーする。コピーを許可しないブラウザでは、ファイルとして保存する
+export const copySelectionAsImage = async (canvas: fabric.Canvas): Promise<void> => {
+  const drawn = drawSelection(canvas)
+  if (!drawn) return
+  // 画像ができるのを待たずに渡す（押した直後でないと、コピーを許可しないブラウザがあるため）
+  const image = toBlob(drawn)
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ [IMAGE_TYPE]: image })])
+  } catch {
+    downloadBlob(await image, 'png')
+  }
+}
 
 export const exportSvg = (canvas: fabric.Canvas): Blob | null => {
   const svg = withWholeBoard(canvas, ({ left: x, top: y, width, height }) =>
@@ -96,12 +134,17 @@ export const exportSvg = (canvas: fabric.Canvas): Blob | null => {
   return svg ? new Blob([svg], { type: 'image/svg+xml' }) : null
 }
 
+// すべてのページと、部品・トークンを1つのファイルにする
 export const exportJson = (canvas: fabric.Canvas): Blob => {
   stopTextEditing(canvas)
-  const { layers, components, tokensData } = useCanvasStore.getState()
+  const { pages, currentPageId, layers, components, tokensData } = useCanvasStore.getState()
   const data = {
-    canvas: serializeCanvas(canvas),
-    layers,
+    pages: pages.map((page) => {
+      const { name, notes, canvasData } = page
+      // 開いているページは、まだ保存していない変更も含める
+      if (page.id === currentPageId) return { name, notes, canvas: serializeCanvas(canvas), layers }
+      return { name, notes, canvas: canvasData && JSON.parse(canvasData), layers: page.layers }
+    }),
     components,
     tokens: tokensData,
     version: FILE_VERSION,
@@ -110,13 +153,14 @@ export const exportJson = (canvas: fabric.Canvas): Blob => {
   return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
 }
 
-// 書き出した JSON を読み込む。形式が違うときは例外を投げる
+// 書き出した JSON を、新しいページとして読み込む。形式が違うときは例外を投げる
 export const importBoardFile = async (file: File): Promise<void> => {
-  const data: unknown = JSON.parse(await file.text())
-  if (!isBoardFile(data)) throw new Error('Unsupported file')
-  const { mergeComponents, mergeTokens, importCanvas } = useCanvasStore.getState()
+  const data = ((JSON.parse(await file.text()) as unknown) ?? {}) as BoardFile
+  const pages = readPages(data)
+  if (pages.length === 0) throw new Error('Unsupported file')
+  const { mergeComponents, mergeTokens, importPages } = useCanvasStore.getState()
   // 配置済みの部品とトークンの参照が解決できるよう、部品とトークンを先に取り込む
   await mergeComponents(data.components)
   mergeTokens(data.tokens)
-  await importCanvas(data.canvas, data.layers ?? [])
+  importPages(pages)
 }

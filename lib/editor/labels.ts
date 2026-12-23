@@ -5,6 +5,7 @@ export const EDITOR_LABELS = {
   text: 'text',
   unlock: 'ロックを解除',
   stopAutoLayout: '自動で並べるのをやめる',
+  copyAsImage: '画像としてコピー',
   boardMenu: 'ボードの操作',
   toolbar: 'ツール',
   shapes: '図形',
@@ -101,7 +102,7 @@ export const COLOR_LABELS = {
 export const FILE_LABELS = {
   menu: 'メニュー',
   addImage: '画像を追加',
-  exportJson: 'JSON で書き出す',
+  exportJson: '全ページを JSON で書き出す',
   exportSvg: 'SVG で書き出す',
   exportPng: 'PNG で書き出す',
   importJson: 'JSON を読み込む',
@@ -109,7 +110,7 @@ export const FILE_LABELS = {
   darkMode: 'ダークモード',
   reset: 'すべてのページを消去',
   resetConfirm:
-    'すべてのページの内容を消去しますか？この操作は取り消せません。（登録済みの部品とトークンは残ります）',
+    'すべてのページの内容を消去しますか？この操作は取り消せません。（部品とトークンは残ります）',
 } as const
 
 export const PAGE_LABELS = {
@@ -142,7 +143,7 @@ export const GUIDE_LABELS = {
 export const SAVE_LABELS = {
   failed: '保存に失敗しました',
   failedHint:
-    'データを保存できませんでした。メニューの「JSON で書き出す」で、作業内容を手元に残してください。',
+    'データを保存できませんでした。メニューの「全ページを JSON で書き出す」で、作業内容を手元に残してください。',
 } as const
 
 export const SCALE_LABEL = '線や文字も一緒に拡大縮小'

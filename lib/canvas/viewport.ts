@@ -1,6 +1,6 @@
 import type { fabric } from 'fabric'
 import type { Point2D } from '../geometry/linear'
-import type { SceneBox } from '../geometry/absolute'
+import { boxCenter, boxesOverlap, getSceneBox, type SceneBox } from '../geometry/absolute'
 
 // ズーム率の下限/上限（%）
 export const MIN_ZOOM = 2
@@ -77,6 +77,19 @@ export const nextZoomStep = (percent: number, direction: 1 | -1): number => {
   return steps.find((s) => (s - percent) * direction > STEP_EPSILON) ?? steps[steps.length - 1]
 }
 
+// 指定した位置が画面の中央に来るように、移動・拡大する
+export const centerOn = (canvas: fabric.StaticCanvas, point: Point2D, percent: number): void => {
+  const zoom = clampZoom(percent) / 100
+  canvas.setViewportTransform([
+    zoom,
+    0,
+    0,
+    zoom,
+    canvas.getWidth() / 2 - point.x * zoom,
+    canvas.getHeight() / 2 - point.y * zoom,
+  ])
+}
+
 // 範囲全体が画面の中央に収まるよう移動・拡大する。小さな範囲は maxPercent 以上には拡大しない
 export const fitToBox = (
   canvas: fabric.StaticCanvas,
@@ -91,27 +104,21 @@ export const fitToBox = (
     (height - margin * 2) / Math.max(1, box.height)
   )
   const percent = clampZoom(Math.min(maxPercent, scale * 100))
-  const zoom = percent / 100
-  canvas.setViewportTransform([
-    zoom,
-    0,
-    0,
-    zoom,
-    width / 2 - (box.left + box.width / 2) * zoom,
-    height / 2 - (box.top + box.height / 2) * zoom,
-  ])
+  centerOn(canvas, boxCenter(box), percent)
   return percent
+}
+
+// ボードに置いたもののうち、1つでも画面に入っているか
+export const isContentVisible = (canvas: fabric.StaticCanvas): boolean => {
+  const view = getVisibleBox(canvas)
+  return canvas
+    .getObjects()
+    .some((o) => o.visible !== false && !o.excludeFromExport && boxesOverlap(getSceneBox(o), view))
 }
 
 // 範囲が見えていなければ、画面の中央に来るように動かす（拡大率は変えない）
 export const revealBox = (canvas: fabric.StaticCanvas, box: SceneBox): void => {
-  const view = getVisibleBox(canvas)
-  const isVisible =
-    box.left < view.left + view.width &&
-    box.left + box.width > view.left &&
-    box.top < view.top + view.height &&
-    box.top + box.height > view.top
-  if (isVisible) return
-  const center = toScreen(canvas, { x: box.left + box.width / 2, y: box.top + box.height / 2 })
+  if (boxesOverlap(box, getVisibleBox(canvas))) return
+  const center = toScreen(canvas, boxCenter(box))
   panBy(canvas, canvas.getWidth() / 2 - center.x, canvas.getHeight() / 2 - center.y)
 }

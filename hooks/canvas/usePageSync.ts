@@ -3,7 +3,9 @@ import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import type { SerializedCanvas } from '@/lib/canvas/serialize'
 import { stringifyCanvas } from '@/lib/canvas/serialize'
+import { isContentVisible } from '@/lib/canvas/viewport'
 import { reconcileLayers } from '@/lib/editor/reconcileLayers'
+import { rememberView, restoreView } from '@/lib/editor/viewMemory'
 import { dropGroupSessions } from '@/lib/groups/groupEditing'
 import { migrateCanvasJson } from '@/lib/label/legacySticky'
 import { getDefaultBackground } from '@/lib/slices/themeSlice'
@@ -62,13 +64,23 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       if (saveTimer) clearTimeout(saveTimer)
       saveTimer = setTimeout(save, SAVE_DELAY_MS)
     }
-    const flushSave = () => {
+    const keepView = () => {
+      if (!loadedId) return
+      rememberView(
+        canvas,
+        loadedId,
+        getState().pages.map((p) => p.id)
+      )
+    }
+    const flush = () => {
       if (saveTimer) save()
+      keepView()
     }
 
     const loadPage = async (pageId: string): Promise<void> => {
       const page = getState().pages.find((p) => p.id === pageId)
       if (!page) return
+      keepView()
       canvas.discardActiveObject()
       dropGroupSessions(canvas)
       useCanvasStore.setState({ openGroupIds: [] })
@@ -88,6 +100,10 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       if (isDisposed) return
       getState().setLayers(reconcileLayers(canvas, getState().layers))
       getState().syncLayerOrder()
+      // 初めて開くページや、前に見ていた場所に何も無いときは、全体が入るようにする
+      const isRestored = restoreView(canvas, pageId)
+      getState().setZoomValue(Math.round(canvas.getZoom() * 100))
+      if (!isRestored || !isContentVisible(canvas)) getState().zoomToFit()
       loadedId = pageId
       getState().setLoadedPageId(pageId)
     }
@@ -102,13 +118,13 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
           await loadPage(target)
           if (loadedId !== target) break
         }
+        if (isDisposed) return
+        getState().restoreComponentEdit()
+        canvas.requestRenderAll()
+        getState().saveHistory()
       } finally {
         isLoading = false
       }
-      if (isDisposed) return
-      getState().restoreComponentEdit()
-      canvas.requestRenderAll()
-      getState().saveHistory()
     }
 
     const handleChange = ({ target }: CanvasEvent) => {
@@ -120,7 +136,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       if (!isUndoRedoAction) scheduleHistory()
     }
     const handleHidden = () => {
-      if (document.visibilityState === 'hidden') flushSave()
+      if (document.visibilityState === 'hidden') flush()
     }
 
     const unlisten = listen(canvas, {
@@ -140,17 +156,25 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       ) {
         void syncPage()
       }
+      // 描き終えた図形のように、要素の出し入れを伴わない変更も保存する
+      if (
+        !isLoading &&
+        state.currentPageId === previous.currentPageId &&
+        (state.layers !== previous.layers || state.history !== previous.history)
+      ) {
+        scheduleSave()
+      }
     })
     document.addEventListener('visibilitychange', handleHidden)
-    window.addEventListener('pagehide', flushSave)
+    window.addEventListener('pagehide', flush)
     void syncPage()
     return () => {
-      flushSave()
+      flush()
       isDisposed = true
       unlisten()
       unsubscribe()
       document.removeEventListener('visibilitychange', handleHidden)
-      window.removeEventListener('pagehide', flushSave)
+      window.removeEventListener('pagehide', flush)
     }
   }, [canvas])
 }

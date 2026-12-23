@@ -11,17 +11,14 @@ import { isWideScreen, togglePanel } from '@/lib/editor/panels'
 import { useCanvasStore } from '@/lib/store'
 import { TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
 
-const FILE_ITEMS: MenuItem[] = [
-  { id: 'exportPng', label: FILE_LABELS.exportPng },
-  { id: 'exportSvg', label: FILE_LABELS.exportSvg },
-  { id: 'exportJson', label: FILE_LABELS.exportJson },
-  { id: 'importJson', label: FILE_LABELS.importJson },
-]
 const FILE_ACTIONS = new Set<string>([
   'addImage',
+  'exportPng',
+  'exportSvg',
+  'exportJson',
+  'importJson',
   'reset',
-  ...FILE_ITEMS.map((item) => item.id),
-] satisfies (FileAction | string)[])
+] satisfies FileAction[])
 
 const HIDDEN_INPUT = { type: 'file', className: 'hidden', tabIndex: -1 } as const
 
@@ -31,7 +28,10 @@ export default function MainMenu() {
   const textOf = useShortcutText()
 
   const getGroups = (): MenuItem[][] => {
-    const { gridEnabled, theme } = useCanvasStore.getState()
+    const { gridEnabled, theme, layers, componentEdit } = useCanvasStore.getState()
+    // 部品の編集中は、ボードの一部だけを開いた状態のため、書き出しも読み込みもできない
+    const isEditing = !!componentEdit
+    const isEmpty = layers.length === 0
     // 広い画面では、パネルと使い方を開くボタンが外に出ている
     const panels: MenuItem[] = [
       { id: 'left', label: PANEL_LABELS.leftPanel },
@@ -39,7 +39,12 @@ export default function MainMenu() {
     ]
     return [
       [{ id: 'addImage', label: FILE_LABELS.addImage }],
-      FILE_ITEMS,
+      [
+        { id: 'exportPng', label: FILE_LABELS.exportPng, isDisabled: isEditing || isEmpty },
+        { id: 'exportSvg', label: FILE_LABELS.exportSvg, isDisabled: isEditing || isEmpty },
+        { id: 'exportJson', label: FILE_LABELS.exportJson, isDisabled: isEditing },
+        { id: 'importJson', label: FILE_LABELS.importJson, isDisabled: isEditing },
+      ],
       ...(isWideScreen() ? [] : [panels]),
       [
         { id: 'grid', label: PANEL_LABELS.grid, isChecked: gridEnabled },
@@ -54,7 +59,7 @@ export default function MainMenu() {
           shortcut: textOf('showShortcuts').keys,
         },
       ],
-      [{ id: 'reset', label: FILE_LABELS.reset, isDanger: true }],
+      [{ id: 'reset', label: FILE_LABELS.reset, isDanger: true, isDisabled: isEditing }],
     ]
   }
 

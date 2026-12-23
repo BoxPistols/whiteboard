@@ -55,7 +55,6 @@ function PageList({ onClose }: PageListProps) {
                     setCurrentPage(id)
                     onClose()
                   }}
-                  onDoubleClick={() => setRenamingId(id)}
                   className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded px-2 text-left text-sm"
                 >
                   <span className="w-4 flex-shrink-0">
