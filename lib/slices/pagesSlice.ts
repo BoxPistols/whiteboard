@@ -20,6 +20,7 @@ import {
   createDefaultPages,
   createPageId,
   nextPageName,
+  reorderPages,
   uniquePageName,
 } from '../editor/pageList'
 import { getLastPageId } from '../editor/viewMemory'
@@ -77,6 +78,8 @@ export interface PagesSlice {
   // 追加したページの id を返す（名前を省くと「ページ 2」のように付ける）
   addPage: (name?: string) => string
   renamePage: (id: string, name: string) => void
+  // 一覧の中での順番を、index 番目に変える
+  movePage: (id: string, index: number) => void
   removePage: (id: string) => void
   setCurrentPage: (id: string) => void
   setLoadedPageId: (id: string | null) => void
@@ -168,6 +171,10 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
     renamePage: (id, name) => {
       const trimmed = name.trim()
       if (trimmed) updatePage(id, { name: trimmed })
+    },
+    movePage: (id, index) => {
+      const pages = reorderPages(get().pages, id, index)
+      if (pages !== get().pages) commit(pages)
     },
     removePage: (id) => {
       const { pages, currentPageId, componentEdit, commitEdits, clearHistory } = get()

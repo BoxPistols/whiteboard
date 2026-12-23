@@ -25,9 +25,10 @@ import { getSameInstances } from '../components/selectedInstances'
 import { getViewCenter } from '../canvas/viewport'
 import { getObjectText } from '../editor/layerNames'
 import { isAspectLocked } from '../editor/objectProps'
+import { moveToOpenSpot } from '../editor/openSpot'
 import { selectObjects, takeSelectedRoots } from '../editor/objectGraph'
 import { withFrameMembers } from '../frames/frames'
-import { getSceneBox, getSceneCenter, unionBoxes } from '../geometry/absolute'
+import { getSceneBox, unionBoxes } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { loadLibraryRecord, saveLibraryRecord } from '../storage'
 import { getActiveTarget } from '../text/editingOwner'
@@ -44,9 +45,6 @@ import {
   withInnerConnectors,
 } from './componentHelpers'
 import { detachInstance } from './detachInstance'
-
-const SPREAD_STEP = 20
-const SAME_SPOT = 1
 
 // 再利用部品（コンポーネント）の登録・配置・上書きを扱うスライス。
 // 定義はボード全体で共有し、ページをまたいで配置・一括更新できる。
@@ -77,16 +75,6 @@ const nextComponentName = (components: ComponentDefinition[]): string => {
   let n = components.length + 1
   while (names.has(`${COMPONENT_LABELS.defaultName} ${n}`)) n += 1
   return `${COMPONENT_LABELS.defaultName} ${n}`
-}
-
-// 続けて配置しても重ならないよう、空いている位置まで少しずつずらす
-const findFreeSpot = (canvas: fabric.Canvas, point: Point2D): Point2D => {
-  const centers = canvas.getObjects().map(getSceneCenter)
-  let spot = point
-  while (centers.some((c) => Math.hypot(c.x - spot.x, c.y - spot.y) < SAME_SPOT)) {
-    spot = { x: spot.x + SPREAD_STEP, y: spot.y + SPREAD_STEP }
-  }
-  return spot
 }
 
 // 登録した要素があった場所に、同じ見た目で置くための配置
@@ -156,17 +144,15 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     if (!canvas || !definition) return
     // 編集中の部品の中に、その部品（を含む部品）を置くと、入れ子が終わらなくなる
     if (componentEdit && dependsOn(components, componentId, componentEdit.componentId)) return
-    const center = at ?? getViewCenter(canvas)
-    const { left, top, ...placement } = placementAt(
+    const placement = placementAt(
       resolveVariant(definition, variantId),
-      center,
+      at ?? getViewCenter(canvas),
       variantId
     )
-    const instance = await buildInstance(definition, { ...placement, left, top })
+    const instance = await buildInstance(definition, placement)
     if (get().fabricCanvas !== canvas || get().currentPageId !== currentPageId) return
     // 画像の読み込みを待つ間に、続けて置いたものが先に並んでいることがある
-    const spot = findFreeSpot(canvas, center)
-    instance.set({ left: left + spot.x - center.x, top: top + spot.y - center.y })
+    moveToOpenSpot(canvas, [instance])
     get().insertObjects([instance], { name: definition.name, record: false })
     applyCurrentStyles(get, canvas)
     get().saveHistory()

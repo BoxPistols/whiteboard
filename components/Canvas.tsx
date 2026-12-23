@@ -16,11 +16,11 @@ export default function Canvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const canvas = useFabricCanvas(canvasRef)
   useBoard(canvas)
-  const drop = useBoardDrop(canvas)
+  const isFileOver = useBoardDrop(canvas)
   const { menu, open, close, select } = useBoardMenu(canvas)
 
   return (
-    <div className="absolute inset-0 overflow-hidden" {...drop}>
+    <div className="absolute inset-0 overflow-hidden">
       <div
         role="region"
         aria-label={EDITOR_LABELS.board}
@@ -30,6 +30,9 @@ export default function Canvas() {
         <canvas ref={canvasRef} />
         <SelectionStatus canvas={canvas} />
       </div>
+      {isFileOver && (
+        <div className="pointer-events-none absolute inset-0 border-2 border-accent" />
+      )}
       <FrameNameInput />
       <ComponentEditBanner />
       {menu && (

@@ -110,3 +110,144 @@ describe('マウスでのページの操作', () => {
     expect(screen.getByDisplayValue('C')).toHaveFocus()
   })
 })
+
+describe('続けて2回押して名前を変える', () => {
+  const page = (name: string) => within(row(name)).getAllByRole('button')[0]
+  const isOpen = () => screen.queryByRole('list') !== null
+  const press = (name: string) => {
+    fireEvent.pointerDown(page(name))
+    fireEvent.click(page(name), { detail: 1 })
+  }
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('1回目ですぐに替わり、少し待ってから閉じる', () => {
+    press('B')
+    expect(useCanvasStore.getState().currentPageId).toBe('B')
+    wait(200)
+    expect(isOpen()).toBe(true)
+    wait(200)
+    expect(isOpen()).toBe(false)
+  })
+
+  it.each(['A', 'B'])('%s を続けて2回押すと、閉じずに名前を打てる', (name) => {
+    press(name)
+    wait(200)
+    press(name)
+    wait(1000)
+    expect(screen.getByDisplayValue(name)).toHaveFocus()
+  })
+
+  it('続けて別の行を押したときは、そちらへ替わるだけ', () => {
+    press('B')
+    wait(100)
+    press('C')
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(useCanvasStore.getState().currentPageId).toBe('C')
+    wait(400)
+    expect(isOpen()).toBe(false)
+  })
+
+  it('キーで選んだときは、すぐに閉じる', () => {
+    fireEvent.click(page('B'), { detail: 0 })
+    expect(isOpen()).toBe(false)
+  })
+})
+
+describe('ページの並べ替え', () => {
+  const ROW_HEIGHT = 32
+  const page = (name: string) => within(row(name)).getAllByRole('button')[0]
+  const middleOf = (index: number) => index * ROW_HEIGHT + ROW_HEIGHT / 2
+  const move = (y: number) =>
+    act(() => void fireEvent.pointerMove(window, { clientX: 0, clientY: y }))
+  const start = (name: string, init: PointerEventInit = {}, target: Element = page(name)) =>
+    fireEvent.pointerDown(target, {
+      pointerType: 'mouse',
+      isPrimary: true,
+      clientX: 0,
+      clientY: middleOf(names().indexOf(name)),
+      ...init,
+    })
+  const drop = () => act(() => void fireEvent.pointerUp(window))
+  const marks = () => document.querySelectorAll('li > .bg-accent')
+
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.tagName === 'UL') return new DOMRect(0, 0, 200, names().length * ROW_HEIGHT)
+      const rows = [...document.querySelectorAll('li')]
+      return new DOMRect(0, rows.indexOf(this as HTMLLIElement) * ROW_HEIGHT, 200, ROW_HEIGHT)
+    })
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  it('行を引いて離すと、線を出した所へ入り、ページは替わらない', () => {
+    start('A')
+    move(middleOf(2) - 4)
+    expect(marks()).toHaveLength(1)
+    drop()
+    expect(names()).toEqual(['B', 'A', 'C'])
+    expect(marks()).toHaveLength(0)
+    fireEvent.click(page('C'), { detail: 1 })
+    expect(useCanvasStore.getState().currentPageId).toBe('A')
+  })
+
+  it('いちばん上と下へも運べる', () => {
+    start('C')
+    move(2)
+    drop()
+    expect(names()).toEqual(['C', 'A', 'B'])
+    start('C')
+    move(3 * ROW_HEIGHT)
+    drop()
+    expect(names()).toEqual(['A', 'B', 'C'])
+  })
+
+  it('元の場所のすぐ隣では、線を出さず、並びも変えない', () => {
+    start('B')
+    move(middleOf(1) + 10)
+    expect(marks()).toHaveLength(0)
+    drop()
+    expect(names()).toEqual(['A', 'B', 'C'])
+  })
+
+  it('Esc を押すと、一覧を開いたまま、動かすのをやめる', () => {
+    start('A')
+    move(middleOf(2) + 4)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    drop()
+    expect(names()).toEqual(['A', 'B', 'C'])
+    expect(screen.getByRole('list')).toBeInTheDocument()
+  })
+
+  it('指では、右端の印をつかんだときだけ動かす', () => {
+    start('A', { pointerType: 'touch' })
+    move(middleOf(2) + 4)
+    drop()
+    expect(names()).toEqual(['A', 'B', 'C'])
+    start('A', { pointerType: 'touch' }, row('A').querySelector('[data-page-grip]')!)
+    move(middleOf(2) + 4)
+    drop()
+    expect(names()).toEqual(['B', 'C', 'A'])
+  })
+
+  it('Alt+↑↓ で動かし、続けて動かせるよう、同じ行に留まる', async () => {
+    const user = userEvent.setup()
+    act(() => page('A').focus())
+    await user.keyboard('{Alt>}{ArrowDown}{ArrowDown}{/Alt}')
+    expect(names()).toEqual(['B', 'C', 'A'])
+    expect(page('A')).toHaveFocus()
+    await user.keyboard('{Alt>}{ArrowDown}{ArrowUp}{/Alt}')
+    expect(names()).toEqual(['B', 'A', 'C'])
+  })
+
+  it('F2 で名前を変えられる', async () => {
+    const user = userEvent.setup()
+    act(() => page('B').focus())
+    await user.keyboard('{F2}トップ{Enter}')
+    expect(names()).toEqual(['A', 'トップ', 'C'])
+  })
+})

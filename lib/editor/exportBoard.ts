@@ -11,6 +11,7 @@ import { getPaintedBox } from '../label/lineLabel'
 import type { PageContent } from '../slices/pagesSlice'
 import { useCanvasStore } from '../store'
 import { stopTextEditing } from '../text/writing'
+import { NOTICE_LABELS } from './labels'
 import { getSelectedRoots } from './objectGraph'
 
 const FILE_VERSION = '1.3.0'
@@ -115,15 +116,32 @@ const drawSelection = (canvas: fabric.Canvas): HTMLCanvasElement | null => {
   }
 }
 
+// 1つだけ選んでいればそのレイヤーの、まとめて選んでいればページの名前にする
+const nameOfSelection = (canvas: fabric.Canvas): string | undefined => {
+  const { layers, pages, currentPageId } = useCanvasStore.getState()
+  const roots = getSelectedRoots(canvas)
+  const layer = layers.find((l) => l.objectId === roots[0]?.data?.id)
+  if (roots.length === 1 && layer) return layer.name
+  return pages.find((p) => p.id === currentPageId)?.name
+}
+
+export const saveSelectionAsImage = (canvas: fabric.Canvas): void => {
+  const drawn = drawSelection(canvas)
+  if (drawn) downloadBlob(toBlob(drawn), 'png', nameOfSelection(canvas))
+}
+
 // 選んだ要素を画像としてコピーする。コピーを許可しないブラウザでは、ファイルとして保存する
 export const copySelectionAsImage = async (canvas: fabric.Canvas): Promise<void> => {
   const drawn = drawSelection(canvas)
   if (!drawn) return
+  const { showNotice } = useCanvasStore.getState()
   const image = toBlob(drawn)
   try {
     await navigator.clipboard.write([new ClipboardItem({ [IMAGE_TYPE]: image })])
+    showNotice(NOTICE_LABELS.imageCopied)
   } catch {
-    downloadBlob(image, 'png')
+    downloadBlob(image, 'png', nameOfSelection(canvas))
+    showNotice(NOTICE_LABELS.imageSaved)
   }
 }
 
@@ -170,7 +188,13 @@ export const importBoardFile = async (file: File): Promise<void> => {
   const data = ((JSON.parse(await file.text()) as unknown) ?? {}) as BoardFile
   const pages = readPages(data)
   if (pages.length === 0) throw new Error('Unsupported file')
-  const { mergeComponents, mergeTokens, importPages } = useCanvasStore.getState()
+  const { componentEdit, showNotice, mergeComponents, mergeTokens, importPages } =
+    useCanvasStore.getState()
+  // 部品の編集中はページを替えられない。部品とトークンだけが入ることも無いようにする
+  if (componentEdit) {
+    showNotice(NOTICE_LABELS.importWhileEditing)
+    return
+  }
   // 配置済みの部品とトークンの参照が解決できるよう、部品とトークンを先に取り込む
   await mergeComponents(data.components)
   mergeTokens(data.tokens)

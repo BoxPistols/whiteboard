@@ -63,9 +63,12 @@ export const getOpenContents = (canvas: fabric.StaticCanvas): fabric.Object[] =>
   return outermost ? membersOf(canvas.getObjects(), outermost) : []
 }
 
+// グループか部品の中を編集していて、中身がボードに直接並んでいるか
+export const isEditingInside = (canvas: fabric.StaticCanvas): boolean =>
+  !!currentSession(canvas) || outsideIds.has(canvas)
+
 const updateScope = (canvas: fabric.StaticCanvas): void => {
-  const isScoped = !!currentSession(canvas) || outsideIds.has(canvas)
-  setDimmer(canvas, isScoped ? (obj) => !isInOpenGroup(canvas, obj) : null)
+  setDimmer(canvas, isEditingInside(canvas) ? (obj) => !isInOpenGroup(canvas, obj) : null)
 }
 
 // 部品の編集中、ほかの要素を薄く見せて触れないようにする（null で元に戻す）

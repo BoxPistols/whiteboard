@@ -299,13 +299,13 @@ export const refreshInGroup = async (
   return isChanged
 }
 
-// 保存時より新しい版が登録されているインスタンスを更新する（ページ読込・Undo の直後にも呼ぶ）
-export const syncInstances = async (
-  canvas: fabric.Canvas,
+// 古い版のインスタンスを、登録されている最新の版に合わせる（まだボードに置いていないものでもよい）
+export const refreshInstances = async (
+  objects: fabric.Object[],
   components: ComponentDefinition[]
 ): Promise<void> => {
   const index = indexDefinitions(components)
-  for (const obj of canvas.getObjects()) {
+  for (const obj of objects) {
     if (obj.type !== 'group') continue
     if (!isInstance(obj)) {
       if (await refreshInGroup(obj as fabric.Group, index)) obj.setCoords()
@@ -314,5 +314,13 @@ export const syncInstances = async (
     const definition = outdatedDefinition(obj, index)
     if (definition) await rebuildInstance(obj, definition)
   }
+}
+
+// 保存時より新しい版が登録されているインスタンスを更新する（ページ読込・Undo の直後にも呼ぶ）
+export const syncInstances = async (
+  canvas: fabric.Canvas,
+  components: ComponentDefinition[]
+): Promise<void> => {
+  await refreshInstances(canvas.getObjects(), components)
   canvas.requestRenderAll()
 }

@@ -12,6 +12,7 @@ import {
 import { createDial, fitFactors, MAX_FIT_STEPS, type Dial } from './fitFactors'
 import { fitFrameBox, shiftInFrame, type Box } from './frameFit'
 import { setPolygonSize } from './polygon'
+import { alignResizedTables, isTableCell, type CellBox } from './tableRows'
 import { fitLabel, keepHeight, setLabel } from '../label/shapeLabel'
 import { fitTextWidth } from '../text/textObject'
 import { dashFor } from '../editor/dash'
@@ -239,6 +240,15 @@ const applyLabel = (snap: GeometrySnapshot, ay: number, styleScale: number): voi
   fitLabel(obj)
 }
 
+// 変形する前の、表のセルの範囲
+const cellBoxOf = ({ obj, box, strokeWidth }: GeometrySnapshot): CellBox => ({
+  obj,
+  left: box.left,
+  top: box.top,
+  right: box.right - strokeWidth,
+  bottom: box.bottom - strokeWidth,
+})
+
 // 線の太さ・矢じり・線の上の文字の大きさを変える
 const scaleLineStyle = (snap: GeometrySnapshot, styleScale: number): void => {
   const { obj } = snap
@@ -307,6 +317,10 @@ const applyOwnAxes = (
     case 'group': {
       snap.children.forEach((child) =>
         applyInGroup(child, snap, ax * snap.scaleX, ay * snap.scaleY, styleScale)
+      )
+      alignResizedTables(
+        snap.children.filter((child) => isTableCell(child.obj)).map(cellBoxOf),
+        ay * snap.scaleY
       )
       const offset = refitGroup(obj)
       obj.setCoords()

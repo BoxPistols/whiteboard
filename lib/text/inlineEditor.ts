@@ -1,6 +1,7 @@
 import { fabric } from 'fabric'
 import { getNodeKey } from '../components/nodePaths'
 import { getOutline, isInsideOutline } from '../connectors/connectorGeometry'
+import { settleTables } from '../editor/tableObject'
 import { isLinearObject, type Point2D } from '../geometry/linear'
 import { isOverLineLabel } from '../label/lineLabel'
 import {
@@ -165,7 +166,8 @@ const editInPlace = (
       setOverride(overrideKey, text)
     } else if (node.data?.label) {
       node.data = { ...node.data, label: { ...node.data.label, text } }
-      fitLabel(node, internalsOf(editor).calcTextHeight())
+      // 書いている文字が、表の下の行に重ならないようにする
+      if (fitLabel(node, internalsOf(editor).calcTextHeight())) settleTables(canvas)
     }
     refreshEditor()
   }

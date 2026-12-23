@@ -35,6 +35,8 @@ export const useStrayPress = (canvas: fabric.Canvas | null) => {
     const { wrapperEl } = internalsOf(canvas)
     let last: Press | null = null
     let isStray = false
+    // ダブルクリックの1回目が、ボードの外の道具だったか
+    let isSplit = false
 
     const handlePress = ({ target, clientX: x, clientY: y, timeStamp: time }: PointerEvent) => {
       const pressed = target instanceof Element ? target : null
@@ -45,6 +47,7 @@ export const useStrayPress = (canvas: fabric.Canvas | null) => {
         ? !!last && !last.isOnBoard && hasLeft(last)
         : last?.floating?.isConnected === false
       isStray = isRepeat && isGone
+      isSplit = isOnBoard && !!last && !last.isOnBoard
       const element = pressed?.closest('button') ?? pressed
       const floating = pressed?.closest(`[${FLOATING_ATTRIBUTE}]`) ?? null
       last = last && isStray ? { ...last, time } : { x, y, time, isOnBoard, element, floating }
@@ -59,13 +62,20 @@ export const useStrayPress = (canvas: fabric.Canvas | null) => {
       if (e.detail > 0) block(e)
     }
 
+    // 道具のそばで続けて押しても、文字を書き始めない
+    const blockSplit = (e: MouseEvent) => {
+      if (isSplit && wrapperEl.contains(e.target as Node)) e.stopImmediatePropagation()
+    }
+
     const options = { capture: true, passive: false }
     window.addEventListener('pointerdown', handlePress, true)
     MOUSE_EVENTS.forEach((type) => window.addEventListener(type, blockMouse, true))
+    window.addEventListener('dblclick', blockSplit, true)
     wrapperEl.addEventListener('touchstart', block, options)
     return () => {
       window.removeEventListener('pointerdown', handlePress, true)
       MOUSE_EVENTS.forEach((type) => window.removeEventListener(type, blockMouse, true))
+      window.removeEventListener('dblclick', blockSplit, true)
       wrapperEl.removeEventListener('touchstart', block, options)
     }
   }, [canvas])

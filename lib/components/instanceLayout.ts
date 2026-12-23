@@ -4,6 +4,7 @@ import { arrange, isShifted } from '../frames/frameLayout'
 import { setFrameSize } from '../frames/frames'
 import type { SceneBox } from '../geometry/absolute'
 import { getParentPlaneBox, refitGroupInPlace } from '../geometry/resize'
+import { alignTableRows, isTableCell } from '../geometry/tableRows'
 import { markDirty } from '../label/shapeLabel'
 
 const childrenOf = (obj: fabric.Object): fabric.Object[] =>
@@ -45,8 +46,9 @@ export const layoutGroup = (group: fabric.Object, scale = 1): boolean => {
   const isInnerChanged = childrenOf(group)
     .map((child) => layoutPlaced(child, scale * (child.data?.styleScale ?? 1)))
     .some(Boolean)
+  const isTableChanged = alignTableRows(childrenOf(group))
   const isArranged = arrangeFrames(group, scale)
-  if (!isInnerChanged && !isArranged) return false
+  if (!isInnerChanged && !isTableChanged && !isArranged) return false
   refitGroupInPlace(group)
   markDirty(group)
   return true
@@ -57,6 +59,8 @@ export const layoutGroup = (group: fabric.Object, scale = 1): boolean => {
 export const layoutPlaced = (obj: fabric.Object, scale = obj.data?.styleScale): boolean =>
   !obj.data?.size && layoutGroup(obj, scale)
 
-// 並べ方を持つフレームが、中にあるか
+// 並べ方を持つフレームか、表のセルが、中にあるか
 export const hasLayout = (group: fabric.Object): boolean =>
-  childrenOf(group).some((child) => !!child.data?.frame?.layout || hasLayout(child))
+  childrenOf(group).some(
+    (child) => !!child.data?.frame?.layout || isTableCell(child) || hasLayout(child)
+  )

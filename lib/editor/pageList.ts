@@ -26,6 +26,15 @@ export const uniquePageName = (pages: Page[], name: string): string => {
   return `${name} (${number})`
 }
 
+// id のページを index 番目へ移す。順番が変わらなければ、同じ配列を返す
+export const reorderPages = (pages: Page[], id: string, index: number): Page[] => {
+  const from = pages.findIndex((page) => page.id === id)
+  const to = Math.min(Math.max(index, 0), pages.length - 1)
+  if (from < 0 || from === to) return pages
+  const rest = pages.filter((page) => page.id !== id)
+  return [...rest.slice(0, to), pages[from], ...rest.slice(to)]
+}
+
 export const hasSameContent = (a: Page, b: Page): boolean =>
   a.canvasData === b.canvasData && JSON.stringify(a.layers) === JSON.stringify(b.layers)
 

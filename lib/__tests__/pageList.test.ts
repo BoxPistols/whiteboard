@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { appendPages, mergeSavedPages, nextPageName, uniquePageName } from '../editor/pageList'
+import {
+  appendPages,
+  mergeSavedPages,
+  nextPageName,
+  reorderPages,
+  uniquePageName,
+} from '../editor/pageList'
 import type { Page } from '../storeHelpers'
 
 const page = (id: string, name: string, canvasData: string | null = null): Page => ({
@@ -19,6 +25,26 @@ describe('ページの名前', () => {
     const pages = [page('a', 'メモ'), page('b', 'メモ (2)')]
     expect(uniquePageName(pages, '下書き')).toBe('下書き')
     expect(uniquePageName(pages, 'メモ')).toBe('メモ (3)')
+  })
+})
+
+describe('reorderPages', () => {
+  const pages = ['a', 'b', 'c'].map((id) => page(id, id))
+  const orderOf = (id: string, index: number) =>
+    reorderPages(pages, id, index)
+      .map((p) => p.id)
+      .join('')
+
+  it('指定した順番へ移し、端より先へは行かない', () => {
+    expect(orderOf('a', 1)).toBe('bac')
+    expect(orderOf('a', 9)).toBe('bca')
+    expect(orderOf('c', -1)).toBe('cab')
+  })
+
+  it('動かないときや、無いページのときは、同じ配列のまま', () => {
+    expect(reorderPages(pages, 'b', 1)).toBe(pages)
+    expect(reorderPages(pages, 'a', -1)).toBe(pages)
+    expect(reorderPages(pages, 'x', 0)).toBe(pages)
   })
 })
 

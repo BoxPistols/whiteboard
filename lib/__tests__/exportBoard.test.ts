@@ -3,7 +3,14 @@ import { fabric } from 'fabric'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import type { ComponentDefinition } from '../components/componentTypes'
 import { createLayersFor } from '../editor/layerFactory'
-import { exportJson, exportPng, exportSvg, importBoardFile } from '../editor/exportBoard'
+import {
+  copySelectionAsImage,
+  exportJson,
+  exportPng,
+  exportSvg,
+  importBoardFile,
+  saveSelectionAsImage,
+} from '../editor/exportBoard'
 import type { Page } from '../storeHelpers'
 import { useCanvasStore } from '../store'
 import { createEmptyTokensData, STARTER_TOKENS } from '../tokens/tokenConstants'
@@ -332,6 +339,22 @@ describe('JSON の読み込み', () => {
     expect(added.layers).toEqual(exported.pages[0].layers)
   })
 
+  it('部品の編集中は、部品もトークンも取り込まずに知らせる', async () => {
+    const component = { id: 'c1', name: '部品' } as ComponentDefinition
+    useCanvasStore.setState({ componentEdit: { componentId: 'c0' } as never, notice: null })
+    await importBoardFile(
+      fileOf({
+        pages: [{ name: '読んだ', canvas: null }],
+        components: [component],
+        tokens: { ...createEmptyTokensData(), tokens: STARTER_TOKENS },
+      })
+    )
+    expect(store().components).toEqual([])
+    expect(store().tokensData).toEqual(createEmptyTokensData())
+    expect(store().pages).toHaveLength(1)
+    expect(store().notice?.text).toBe('部品の編集を終えてから読み込んでください')
+  })
+
   it.each([
     ['JSON ではないファイル', 'not json'],
     ['ほかのツールの JSON', { items: [] }],
@@ -344,5 +367,66 @@ describe('JSON の読み込み', () => {
     const { pages } = store()
     await expect(importBoardFile(fileOf(content))).rejects.toThrow()
     expect(store().pages).toBe(pages)
+  })
+})
+
+describe('選んだものを画像にする', () => {
+  let saved: string[]
+  const rename = (objectId: string, name: string) =>
+    useCanvasStore.setState((s) => ({
+      layers: s.layers.map((l) => (l.objectId === objectId ? { ...l, name } : l)),
+    }))
+  const select = (...objects: fabric.Object[]) =>
+    canvas.setActiveObject(
+      objects.length === 1 ? objects[0] : new fabric.ActiveSelection(objects, { canvas })
+    )
+
+  beforeEach(() => {
+    saved = []
+    useCanvasStore.setState({ notice: null })
+    vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:x', revokeObjectURL: () => {} })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      saved.push(this.download)
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA')
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('1つならレイヤーの、複数ならページの名前で保存する', () => {
+    const [a, b] = [addShape('a', 0, 0), addShape('b', 200, 0)]
+    rename('a', 'ロゴ')
+    select(a)
+    saveSelectionAsImage(canvas)
+    select(a, b)
+    saveSelectionAsImage(canvas)
+    expect(saved).toEqual(['ロゴ.png', 'ページ 1.png'])
+    expect(store().notice).toBeNull()
+  })
+
+  it('ファイルの名前に使えない文字は除き、何も残らなければ日時の名前にする', () => {
+    const a = addShape('a', 0, 0)
+    select(a)
+    rename('a', '..案A/B: "最終"?')
+    saveSelectionAsImage(canvas)
+    rename('a', '///')
+    saveSelectionAsImage(canvas)
+    expect(saved[0]).toBe('案A B 最終.png')
+    expect(saved[1]).toMatch(/^whiteboard-.+\.png$/)
+  })
+
+  it('コピーできたか、代わりに保存したかを知らせる', async () => {
+    const write = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('ClipboardItem', class {})
+    vi.stubGlobal('navigator', { clipboard: { write } })
+    select(addShape('a', 0, 0))
+    await copySelectionAsImage(canvas)
+    expect(store().notice?.text).toBe('画像をコピーしました')
+    expect(saved).toEqual([])
+    write.mockRejectedValue(new Error('NotAllowed'))
+    await copySelectionAsImage(canvas)
+    expect(store().notice?.text).toBe('画像を保存しました')
+    expect(saved).toHaveLength(1)
   })
 })

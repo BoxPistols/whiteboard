@@ -8,7 +8,7 @@ import { isFrame } from './frames'
 
 // 見出しは拡大率によらず同じ大きさで、フレームの左上の外側に出す（単位は画面上の px）
 const TITLE_FONT = '12px Arial, sans-serif'
-const TITLE_HEIGHT = 22
+export const FRAME_TITLE_HEIGHT = 22
 const TITLE_BASELINE = 7
 const TITLE_OPACITY = 0.72
 const MIN_TITLE_WIDTH = 24
@@ -42,9 +42,9 @@ export const getTitleBox = (canvas: fabric.Canvas, frame: fabric.Object): SceneB
   if (!title) return null
   return {
     left: box.left,
-    top: box.top - TITLE_HEIGHT,
+    top: box.top - FRAME_TITLE_HEIGHT,
     width: Math.min(box.width, measure(canvas.getContext(), title)),
-    height: TITLE_HEIGHT,
+    height: FRAME_TITLE_HEIGHT,
   }
 }
 
@@ -76,7 +76,7 @@ export const drawFrameTitles = (canvas: fabric.Canvas, ctx: CanvasRenderingConte
       ctx.fillText(
         fitTitle(ctx, frame.data?.name ?? '', Math.max(box.width, 1) + 0.5),
         box.left,
-        box.top + TITLE_HEIGHT - TITLE_BASELINE
+        box.top + FRAME_TITLE_HEIGHT - TITLE_BASELINE
       )
       ctx.restore()
     })

@@ -18,6 +18,7 @@ export const UNLOCK_ID = 'unlock'
 
 // キーの無い操作や、メニューでは言い方を変える操作の名前
 const LABELS: Record<string, string> = {
+  saveAsImage: EDITOR_LABELS.saveAsImage,
   connectSelection: EDITOR_LABELS.connect,
   editComponent: COMPONENT_LABELS.editLong,
   resetInstance: COMPONENT_LABELS.reset,
@@ -28,7 +29,7 @@ const LABELS: Record<string, string> = {
 
 const SELECTION_GROUPS = [
   ['addToSelection', 'removeFromSelection'],
-  ['cut', 'copy', 'copyAsImage', 'paste', 'duplicate'],
+  ['cut', 'copy', 'copyAsImage', 'saveAsImage', 'paste', 'duplicate'],
   ['editComponent', 'resetInstance', 'detachInstance', 'createComponent'],
   ['connectSelection', 'group', 'ungroup', 'frameSelection', 'autoLayout'],
   ['bringToFront', 'bringForward', 'sendBackward', 'sendToBack'],

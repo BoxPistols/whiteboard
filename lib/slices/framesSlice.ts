@@ -14,6 +14,7 @@ import {
 } from '../frames/frames'
 import { boxContainsBox, getSceneBox, unionBoxes } from '../geometry/absolute'
 import { autoLayerName } from '../editor/layerNames'
+import { settleTables } from '../editor/tableObject'
 import { getActiveTarget } from '../text/editingOwner'
 import { getSelectedRoots, refitSelection, takeSelectedRoots } from '../editor/objectGraph'
 
@@ -116,7 +117,9 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
         get().syncLayerOrder()
       }
     }
-    if (!applyAllFrameLayouts(canvas, get().layers, isTarget)) return
+    // 表の大きさが変わると、それを並べるフレームも変わる
+    const isTableChanged = settleTables(canvas)
+    if (!applyAllFrameLayouts(canvas, get().layers, isTarget) && !isTableChanged) return
     refitSelection(canvas)
     canvas.requestRenderAll()
   },
