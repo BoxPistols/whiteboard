@@ -8,6 +8,7 @@ import { usePageSync } from '@/hooks/canvas/usePageSync'
 import { useShapeTools } from '@/hooks/canvas/useShapeTools'
 import { useTextTool } from '@/hooks/canvas/useTextTool'
 import { useToolMode } from '@/hooks/canvas/useToolMode'
+import { useWritingHover } from '@/hooks/canvas/useWritingHover'
 import { runCommand } from '@/lib/commands/commands'
 import { isInstance } from '@/lib/components/nodePaths'
 import { selectObjects } from '@/lib/editor/objectGraph'
@@ -260,6 +261,70 @@ describe('書いている文字を、続けて押す', () => {
     type('二枚目')
     store().commitEdits()
     expect(canvas.getObjects().map((o) => o.data?.label?.text)).toEqual(['一枚目', '二枚目'])
+  })
+})
+
+describe('文字の道具で、すでにある文字を押す', () => {
+  const FONT_SIZE = 20
+  const addText = (x: number, text: string) => {
+    const obj = createTextAt({ x, y: 300 }, { text })
+    store().insertObjects([obj])
+    return obj
+  }
+  const pressWithTextTool = (x: number, y: number, isLocked = false) => {
+    store().setSelectedTool('text', { isLocked })
+    press(x, y)
+  }
+
+  it('新しく置かずに、押した所から書き足す', () => {
+    const text = addText(300, 'あいうえ')
+    pressWithTextTool(300 + FONT_SIZE * 2 + 4, 300)
+    expect(getActiveEditor(canvas)).toBe(text)
+    expect([text.selectionStart, text.selectionEnd]).toEqual([2, 2])
+    expect(store().selectedTool).toBe('select')
+    expect(canvas.getObjects()).toEqual([text])
+  })
+
+  it('横に引いたときは、文字の上からでも新しい文字を置く', () => {
+    const text = addText(300, 'あいうえ')
+    store().setSelectedTool('text')
+    const element = canvas.getSelectionElement()
+    const at = (clientX: number) => ({ clientX, clientY: 300, bubbles: true })
+    element.dispatchEvent(new MouseEvent('mousedown', at(310)))
+    document.dispatchEvent(new MouseEvent('mousemove', at(410)))
+    document.dispatchEvent(new MouseEvent('mouseup', at(410)))
+    expect(getActiveEditor(canvas)).not.toBe(text)
+    expect(getActiveEditor(canvas)?.width).toBe(100)
+  })
+
+  it('グループの中に書いた後、外を押すと、グループを閉じて新しい文字を置く', () => {
+    selectObjects(canvas, [addText(100, 'あい'), addText(300, 'うえ')])
+    store().groupSelection()
+    pressWithTextTool(110, 300, true)
+    expect(store().openGroupIds).toHaveLength(1)
+    expect(getActiveEditor(canvas)?.text).toBe('あい')
+    press(600, 500)
+    type('そと')
+    store().commitEdits()
+    expect(store().openGroupIds).toEqual([])
+    expect(canvas.getObjects().map((o) => o.type)).toEqual(['group', 'textbox'])
+  })
+
+  it('押すと書き足せる文字を、枠で示す', () => {
+    renderHook(() => useWritingHover(canvas))
+    const text = addText(300, 'あいうえ')
+    const hover = (clientX: number, clientY: number) =>
+      canvas.getSelectionElement().dispatchEvent(new MouseEvent('mousemove', { clientX, clientY }))
+    hover(310, 300)
+    expect(store().hoveredObjectId).toBeNull()
+    store().setSelectedTool('text')
+    hover(310, 300)
+    expect(store().hoveredObjectId).toBe(text.data?.id)
+    hover(600, 500)
+    expect(store().hoveredObjectId).toBeNull()
+    hover(310, 300)
+    store().setSelectedTool('hand')
+    expect(store().hoveredObjectId).toBeNull()
   })
 })
 

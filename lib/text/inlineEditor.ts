@@ -2,13 +2,12 @@ import { fabric } from 'fabric'
 import { getNodeKey } from '../components/nodePaths'
 import { getOutline, isInsideOutline } from '../connectors/connectorGeometry'
 import { isLinearObject, type Point2D } from '../geometry/linear'
-import { getLineLabelArea, isOverLineLabel } from '../label/lineLabel'
+import { isOverLineLabel } from '../label/lineLabel'
 import {
   canHaveLabel,
   createLabel,
   fitLabel,
   fitLabelWidth,
-  getLabelCenterY,
   labelTextOptions,
   markDirty,
   removeLabel,
@@ -17,6 +16,7 @@ import {
 import { useCanvasStore } from '../store'
 import { setEditingOwner } from './editingOwner'
 import { fitTextWidth } from './textObject'
+import { getTextPlacement } from './textPlacement'
 import { isTextObject } from './textTypes'
 import { getActiveEditor, stopTextEditing } from './writing'
 
@@ -84,35 +84,6 @@ export const isPressingEditor = (canvas: fabric.Canvas, e: Event): boolean => {
   const halfWidth = outline.halfWidth + margin
   const halfHeight = outline.halfHeight + margin
   return isInsideOutline({ ...outline, halfWidth, halfHeight }, point)
-}
-
-interface TextPlacement {
-  center: Point2D
-  angle: number
-  scaleX: number
-  scaleY: number
-}
-
-// 文字が描かれている場所と向き。図形の中の文字は図形と一緒に傾き、線の上の文字はいつも水平になる。
-// 図形自身の拡大率は文字に掛からないため、親の分だけを使う
-const getTextPlacement = (node: fabric.Object, textHeight: number): TextPlacement => {
-  const area = getLineLabelArea(node)
-  if (area) return { center: area.center, angle: 0, scaleX: area.scale, scaleY: area.scale }
-  const { angle, scaleX, scaleY, translateX, translateY } = fabric.util.qrDecompose(
-    node.calcTransformMatrix() as number[]
-  ) as Record<'angle' | 'scaleX' | 'scaleY' | 'translateX' | 'translateY', number>
-  if (isTextObject(node)) {
-    return { center: { x: translateX, y: translateY }, angle, scaleX, scaleY }
-  }
-  const kx = scaleX / (node.scaleX || 1)
-  const ky = scaleY / (node.scaleY || 1)
-  const offset = getLabelCenterY(node, textHeight) * ky
-  const rad = (angle * Math.PI) / 180
-  const center = {
-    x: translateX - Math.sin(rad) * offset,
-    y: translateY + Math.cos(rad) * offset,
-  }
-  return { center, angle, scaleX: kx, scaleY: ky }
 }
 
 // 入力欄を、文字が描かれている場所にぴったり重ねる

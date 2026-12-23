@@ -28,6 +28,7 @@ import { useTouchGestures } from './useTouchGestures'
 import { useTransformCancel } from './useTransformCancel'
 import { useViewportControls } from './useViewportControls'
 import { useWritingFocus } from './useWritingFocus'
+import { useWritingHover } from './useWritingHover'
 import { useWritingView } from './useWritingView'
 
 // ボードの操作をまとめて有効にする。
@@ -49,6 +50,7 @@ export const useBoard = (canvas: fabric.Canvas | null) => {
   useHoverOutline(canvas)
   useInlineText(canvas)
   useWritingFocus(canvas)
+  useWritingHover(canvas)
   useWritingView(canvas)
 
   useShapeTools(canvas)

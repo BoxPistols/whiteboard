@@ -3,7 +3,7 @@ import type { fabric } from 'fabric'
 import { internalsOf } from '@/lib/canvas/internals'
 import { cancelPointerAction, startMarquee } from '@/lib/canvas/pointerAction'
 import { panBy, zoomAt } from '@/lib/canvas/viewport'
-import { openTarget } from '@/lib/editor/openTarget'
+import { openAt } from '@/lib/editor/openTarget'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
 import { getActiveEditor, holdCaret } from '@/lib/text/writing'
@@ -170,7 +170,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       lastTap = isDouble ? null : { at, time }
       if (!isDouble) return
       const target = canvas.findTarget(e, true) as fabric.Object | undefined
-      openTarget(canvas, target, canvas.getPointer(e))
+      openAt(canvas, target, canvas.getPointer(e))
     }
 
     const options = { capture: true, passive: false }

@@ -4,7 +4,7 @@ import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
 import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
 import { isImeKey } from '@/lib/dom/ime'
 import { isModalOpen } from '@/lib/editor/modals'
-import { openTarget } from '@/lib/editor/openTarget'
+import { openAt } from '@/lib/editor/openTarget'
 import { writeNextSticky } from '@/lib/editor/stickyNeighbor'
 import { isSticky } from '@/lib/label/shapeLabel'
 import { useCanvasStore } from '@/lib/store'
@@ -43,7 +43,7 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
       if (wasEditing || (!event.target && getActiveEditor(canvas))) return
       const target =
         event.target?.type === 'activeSelection' ? canvas.findTarget(event.e, true) : event.target
-      openTarget(canvas, target, canvas.getPointer(event.e))
+      openAt(canvas, target, canvas.getPointer(event.e))
       // fabric がこの後に単語を選択し直すため、最後に全体を選択する
       queueMicrotask(() => {
         getActiveEditor(canvas)?.selectAll()
