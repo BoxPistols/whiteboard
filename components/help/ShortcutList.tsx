@@ -59,7 +59,7 @@ export default function ShortcutList() {
   return (
     <section>
       <div className="flex min-h-8 items-center justify-between gap-4 touch:min-h-11">
-        <h3 className="text-sm font-semibold">{HELP_LABELS.keys}</h3>
+        <h3 className="flex-shrink-0 text-sm font-semibold">{HELP_LABELS.keys}</h3>
         {/* 下端に足すと画面の高さが変わり、行がずれて押し間違えるため、見出しの横に出す */}
         {shortcuts.some((s) => s.customKey) ? (
           <Button onClick={resetShortcuts}>{HELP_LABELS.resetKeys}</Button>
