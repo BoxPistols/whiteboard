@@ -19,6 +19,8 @@ import {
 } from '@/lib/storage'
 import type { Page } from '@/lib/storeHelpers'
 import { useCanvasStore } from '@/lib/store'
+import { startTextEditing } from '@/lib/text/inlineEditor'
+import { getActiveEditor, stopTextEditing } from '@/lib/text/writing'
 import { setupCanvasContext } from '@/tests/canvasContext'
 
 vi.mock('@/lib/storage', () => ({
@@ -60,6 +62,7 @@ const pageWith = (id: string, objectId: string, left = 0): Page => {
 }
 
 const ids = () => canvas.getObjects().map((o) => o.data?.id)
+const objectOf = (id: string) => canvas.getObjects().find((o) => o.data?.id === id)!
 const pageOf = (id: string) => store().pages.find((p) => p.id === id)!
 const savedIds = (pageId: string): (string | undefined)[] => {
   const { canvasData } = pageOf(pageId)
@@ -251,6 +254,16 @@ describe('ページの読み込み', () => {
     expect(ids()).toEqual(['a'])
   })
 
+  it('読み込む前に描いたものへ、取り消しで戻らない', async () => {
+    useCanvasStore.setState({ pagesInitialized: false })
+    await open()
+    store().insertObjects([createShape('early')])
+    store().insertObjects([createShape('early-2')])
+    act(() => useCanvasStore.setState({ pagesInitialized: true }))
+    await wait(0)
+    expect(store().canUndo()).toBe(false)
+  })
+
   it('別のページに切り替えると、保存前の変更も残したまま、次のページの内容になる', async () => {
     await open()
     canvas.add(createShape('added', 200))
@@ -268,6 +281,24 @@ describe('ページの読み込み', () => {
     await wait(SAVE_DELAY_MS * 2)
     expect(ids()).toEqual(['b'])
     expect(savePagesToDB).not.toHaveBeenCalled()
+  })
+
+  it('取り消しの途中で切り替えても、前のページの内容が次のページに入らない', async () => {
+    await open()
+    store().insertObjects([createShape('added', 200)])
+    // 要素の多いページを戻しているときのように、読み込みに時間がかかる状態にする
+    const load = canvas.loadFromJSON.bind(canvas)
+    canvas.loadFromJSON = ((json: unknown, callback: () => void) => {
+      setTimeout(() => load(json as string, callback), 100)
+      return canvas
+    }) as typeof canvas.loadFromJSON
+    store().undo()
+    await wait(0)
+    act(() => store().setCurrentPage('page-b'))
+    await wait(SAVE_DELAY_MS * 2)
+    expect(ids()).toEqual(['b'])
+    expect(store().layers.map((l) => l.objectId)).toEqual(['b'])
+    expect(savedIds('page-b')).toEqual(['b'])
   })
 
   it('すぐに元のページへ戻っても、別のページの内容で上書きされない', async () => {
@@ -386,8 +417,25 @@ describe('別のタブで保存されたとき', () => {
     saved = pages
     return notify('pages')
   }
+  // 別のタブで、保存されている page-a に描き足す
+  const drawElsewhere = (id: string) => {
+    const shape = createShape(id, 400)
+    return saveElsewhere(
+      saved.map((page) => {
+        if (page.id !== 'page-a') return page
+        const content = JSON.parse(page.canvasData!) as { objects: object[] }
+        const objects = [...content.objects, shape.toObject(['data'])]
+        return {
+          ...page,
+          canvasData: JSON.stringify({ ...content, objects }),
+          layers: [...createLayersFor(shape), ...page.layers],
+        }
+      })
+    )
+  }
 
   beforeEach(() => {
+    saved = store().pages
     vi.mocked(loadPagesFromDB).mockImplementation(async () => saved)
     vi.mocked(savePagesToDB).mockImplementation(async (pages) => {
       saved = pages
@@ -448,6 +496,117 @@ describe('別のタブで保存されたとき', () => {
     expect(ids()).toEqual(['changed'])
   })
 
+  it('読み直しに失敗しても手元の内容で続け、読めるようになったら取り込む', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await open()
+    vi.mocked(loadPagesFromDB).mockRejectedValueOnce(new Error('lost'))
+    await drawElsewhere('elsewhere')
+    expect(ids()).toEqual(['a'])
+    await wait(SAVE_DELAY_MS)
+    expect(ids()).toEqual(['a', 'elsewhere'])
+  })
+
+  describe('文字を書きかけのとき', () => {
+    const type = (text: string) => {
+      const editor = getActiveEditor(canvas)!
+      editor.set({ text })
+      editor.setSelectionStart(text.length)
+      editor.setSelectionEnd(text.length)
+      editor.fire('changed')
+      canvas.fire('text:changed', { target: editor })
+    }
+
+    it('書いた分が保存できていれば、すぐに取り込み、同じ所から書き続けられる', async () => {
+      await open()
+      startTextEditing(canvas, objectOf('a'))
+      type('書きかけ')
+      await wait(SAVE_DELAY_MS)
+      await drawElsewhere('elsewhere')
+      const editor = getActiveEditor(canvas)!
+      expect(objectOf('elsewhere')).toBeDefined()
+      expect(store().layers.map((l) => l.name)).toEqual(['長方形 1', '書きかけ'])
+      expect(editor.text).toBe('書きかけ')
+      expect([editor.selectionStart, editor.selectionEnd]).toEqual([4, 4])
+
+      type('書きかけの続き')
+      stopTextEditing(canvas)
+      await wait(SAVE_DELAY_MS * 2)
+      expect(savedIds('page-a')).toEqual(['a', 'elsewhere'])
+      expect(pageOf('page-a').canvasData).toContain('書きかけの続き')
+    })
+
+    it('何も打たずに終えても、別のタブで描いたものを消さない', async () => {
+      await open()
+      startTextEditing(canvas, objectOf('a'))
+      await wait(SAVE_DELAY_MS)
+      await drawElsewhere('elsewhere')
+      stopTextEditing(canvas)
+      await wait(SAVE_DELAY_MS * 2)
+      expect(ids()).toEqual(['a', 'elsewhere'])
+    })
+
+    it('まだ保存していない文字があるときは、手元の内容を残す', async () => {
+      await open()
+      startTextEditing(canvas, objectOf('a'))
+      type('打ったばかり')
+      await drawElsewhere('elsewhere')
+      stopTextEditing(canvas)
+      await wait(SAVE_DELAY_MS * 2)
+      expect(savedIds('page-a')).toEqual(['a'])
+      expect(pageOf('page-a').canvasData).toContain('打ったばかり')
+    })
+
+    it('書いていた要素が別のタブで消されていたら、書くのを終える', async () => {
+      await open()
+      startTextEditing(canvas, objectOf('a'))
+      await saveElsewhere([pageWith('page-a', 'changed'), pageWith('page-b', 'b')])
+      expect(getActiveEditor(canvas)).toBeNull()
+      expect(ids()).toEqual(['changed'])
+    })
+  })
+
+  describe('部品の編集中のとき', () => {
+    beforeEach(() => {
+      vi.spyOn(fabric.Object.prototype, 'toDataURL').mockReturnValue('data:,')
+    })
+
+    // 四角を部品にして、その中身の編集を始め、保存されるまで待つ
+    const startEditing = async () => {
+      await open()
+      selectObjects(canvas, [objectOf('a')])
+      await store().createComponentFromSelection()
+      const instanceId = canvas.getObjects()[0].data!.id!
+      await store().startComponentEdit()
+      await wait(SAVE_DELAY_MS * 2)
+      return instanceId
+    }
+
+    it('取り込んだ後も編集を続けられ、やめても、別のタブで描いたものは残る', async () => {
+      const instanceId = await startEditing()
+      await drawElsewhere('elsewhere')
+      expect(store().componentEdit?.baselineIds).toEqual(['elsewhere'])
+      await store().cancelComponentEdit()
+      expect(ids()).toEqual([instanceId, 'elsewhere'])
+      expect(store().componentEdit).toBeNull()
+    })
+
+    it('完了しても、別のタブで描いたものは部品の中に入らない', async () => {
+      const instanceId = await startEditing()
+      await drawElsewhere('elsewhere')
+      await store().finishComponentEdit()
+      expect(ids()).toEqual([instanceId, 'elsewhere'])
+      expect(store().components[0].node.data?.id).not.toBe('elsewhere')
+    })
+
+    it('別のタブで編集が終わっていたら、こちらも終える', async () => {
+      const instanceId = await startEditing()
+      const placed = pageWith('page-a', instanceId)
+      await saveElsewhere([placed, pageWith('page-b', 'b')])
+      expect(store().componentEdit).toBeNull()
+      expect(ids()).toEqual([instanceId])
+    })
+  })
+
   it('保存に失敗している間は、手元の内容を残す', async () => {
     await open()
     useCanvasStore.setState({ saveError: 'full' })
@@ -463,21 +622,87 @@ describe('別のタブで保存されたとき', () => {
     expect(ids()).toEqual(['b'])
   })
 
-  it('部品が変わったら、置いてある部品にも反映する', async () => {
-    vi.spyOn(fabric.Object.prototype, 'toDataURL').mockReturnValue('data:,')
+  it('消されたページと残っているページがどちらも空でも、描いたものは残っているページに保存される', async () => {
+    const empty = (id: string): Page => ({ id, name: id, canvasData: null, layers: [] })
+    useCanvasStore.setState({ pages: [empty('page-a'), empty('page-b')] })
     await open()
-    const [shape] = canvas.getObjects()
-    shape.set({ fill: '#ff0000' })
-    selectObjects(canvas, [shape])
-    await store().createComponentFromSelection()
+    await saveElsewhere([empty('page-b')])
+    store().insertObjects([createShape('drawn')])
     await wait(SAVE_DELAY_MS * 2)
-    const [component] = store().components
-    const repainted = JSON.stringify(component).replaceAll('#ff0000', '#00ff00')
-    const changed = { ...(JSON.parse(repainted) as ComponentDefinition), version: 2 }
-    vi.mocked(loadLibraryRecord).mockResolvedValueOnce([changed])
-    await notify('library')
-    const [instance] = canvas.getObjects() as fabric.Group[]
-    expect(instance.getObjects()[0].fill).toBe('#00ff00')
+    expect(savedIds('page-b')).toEqual(['drawn'])
+  })
+
+  describe('部品が変わったとき', () => {
+    beforeEach(() => {
+      vi.spyOn(fabric.Object.prototype, 'toDataURL').mockReturnValue('data:,')
+    })
+
+    // 赤い四角の部品を置いた状態にする
+    const placeComponent = async () => {
+      await open()
+      objectOf('a').set({ fill: '#ff0000' })
+      selectObjects(canvas, [objectOf('a')])
+      await store().createComponentFromSelection()
+      await wait(SAVE_DELAY_MS * 2)
+    }
+    // 別のタブで、部品を緑に塗り替える
+    const repaintElsewhere = async () => {
+      const repainted = JSON.stringify(store().components[0]).replaceAll('#ff0000', '#00ff00')
+      const changed = { ...(JSON.parse(repainted) as ComponentDefinition), version: 2 }
+      vi.mocked(loadLibraryRecord).mockResolvedValueOnce([changed])
+      await notify('library')
+    }
+    const instanceFill = () => {
+      const instance = canvas.getObjects().find((o) => o.data?.type === 'instance') as fabric.Group
+      return instance.getObjects()[0].fill
+    }
+    const undo = async () => {
+      store().undo()
+      await wait(0)
+    }
+
+    it('置いてある部品にも反映する', async () => {
+      await placeComponent()
+      await repaintElsewhere()
+      expect(instanceFill()).toBe('#00ff00')
+    })
+
+    it('反映しただけでは、保存し返さず、取り消しの回数も変えない', async () => {
+      await placeComponent()
+      store().insertObjects([createShape('memo', 300)])
+      await wait(SAVE_DELAY_MS * 2)
+      vi.mocked(savePagesToDB).mockClear()
+      await repaintElsewhere()
+      await wait(SAVE_DELAY_MS * 2)
+      expect(savePagesToDB).not.toHaveBeenCalled()
+
+      await undo()
+      expect(objectOf('memo')).toBeUndefined()
+      expect(instanceFill()).toBe('#00ff00')
+      expect(store().canUndo()).toBe(false)
+    })
+
+    it('文字を書いている途中なら、書き終えてから反映し、取り消しでは文字だけが戻る', async () => {
+      await placeComponent()
+      store().insertObjects([createShape('memo', 300)])
+      await wait(SAVE_DELAY_MS * 2)
+      startTextEditing(canvas, objectOf('memo'))
+      const editor = getActiveEditor(canvas)!
+      editor.set({ text: '書いた文' })
+      editor.fire('changed')
+      await repaintElsewhere()
+      await wait(SAVE_DELAY_MS * 2)
+      expect(instanceFill()).toBe('#ff0000')
+
+      stopTextEditing(canvas)
+      await wait(SAVE_DELAY_MS * 4)
+      expect(instanceFill()).toBe('#00ff00')
+
+      await undo()
+      expect(objectOf('memo').data?.label).toBeUndefined()
+      expect(instanceFill()).toBe('#00ff00')
+      expect(store().components[0].version).toBe(2)
+    })
   })
 })
 

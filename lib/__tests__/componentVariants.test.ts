@@ -5,7 +5,7 @@ import type { ComponentDefinition } from '../components/componentTypes'
 import { COMPONENT_EDIT_STORAGE_KEY } from '../components/componentConstants'
 import { isInstance, listEditableNodes } from '../components/nodePaths'
 import { createLayersFor } from '../editor/layerFactory'
-import { selectObjects } from '../editor/objectGraph'
+import { enliven, selectObjects } from '../editor/objectGraph'
 import { getObjectSize } from '../geometry/resize'
 import { useCanvasStore } from '../store'
 import { createEmptyTokensData } from '../tokens/tokenConstants'
@@ -234,6 +234,24 @@ describe('部品の編集', () => {
     await store().finishComponentEdit()
     expect(definitionOf(id).version).toBe(1)
     expect(instances().map(fillsOf)).toEqual([[BASE, BASE]])
+  })
+
+  it('完了を待つ間にボードが読み直されても、広げた中身を残さない', async () => {
+    await createButton()
+    addShape('other', 400)
+    select(instances()[0])
+    await store().startComponentEdit()
+    const finishing = store().finishComponentEdit()
+    // 別のタブの変更を取り込むと、同じ ID の別の要素に替わる
+    const objects = canvas.getObjects().map((o) => o.toObject(['data']))
+    const copies = await enliven(objects)
+    canvas.clear()
+    canvas.add(...copies)
+    await finishing
+    expect(canvas.getObjects().map((o) => o.data?.type ?? o.data?.id)).toEqual([
+      'instance',
+      'other',
+    ])
   })
 
   it('編集の途中で再読み込みしても、続きから再開できる', async () => {

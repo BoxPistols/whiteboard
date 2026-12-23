@@ -29,9 +29,7 @@ export const useSavedSettings = () => {
     const handleStorage = ({ key }: StorageEvent) => {
       if (key === TOKENS_STORAGE_KEY) {
         state.loadSavedTokens()
-        // 取り消しで、別のタブの変更まで巻き戻さないようにする
-        state.clearHistory()
-        state.saveHistory()
+        state.rebaseHistory()
       } else if (key !== VIEWS_STORAGE_KEY) {
         loadPreferences()
       }

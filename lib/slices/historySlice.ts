@@ -57,6 +57,11 @@ export interface HistorySlice {
   commitEdits: () => void
   // 条件に合う直近の記録をまとめて捨てる（途中経過を1回分の取り消しにするため）
   dropRecentHistory: (isTransient: (snapshot: HistorySnapshot) => boolean) => void
+  // いまの記録を、いまの状態に置き換える。読み込みや取り込みなど、利用者の操作ではない変化のときに使う
+  amendHistory: () => void
+  // 別のタブで変わった部品とトークンを、前の記録にも入れる。
+  // 入れないと、次の取り消しで、別のタブの変更まで巻き戻る
+  rebaseHistory: () => void
   clearHistory: () => void
   undo: () => void
   redo: () => void
@@ -73,6 +78,13 @@ const isSameLayers = (a: Layer[], b: Layer[]): boolean =>
 const isOverLimit = (history: HistorySnapshot[]): boolean =>
   history.length > MAX_HISTORY_LENGTH ||
   sizeOfRecords(history.map((h) => h.board)) > MAX_HISTORY_BYTES
+
+const isSameLibrary = (a: HistorySnapshot, b: HistorySnapshot): boolean =>
+  a.components === b.components && a.tokensData === b.tokensData
+
+// layers はストア全体でイミュータブルに更新されるため、文字列にせず、参照だけで比べられる
+const isSameSnapshot = (a: HistorySnapshot, b: HistorySnapshot): boolean =>
+  isSameLibrary(a, b) && isSameLayers(a.layers, b.layers) && isSameBoard(a.board, b.board)
 
 const readSelectedIds = (canvas: CanvasStore['fabricCanvas']): string[] =>
   canvas && typeof canvas.getActiveObject === 'function'
@@ -138,8 +150,10 @@ const applyHistorySnapshot = async (
       selectedLayerIds: [],
       selectedObjectProps: null,
     })
-    if (components !== snapshot.components) get().restoreComponents(snapshot.components)
-    if (tokensData !== snapshot.tokensData) get().restoreTokens(snapshot.tokensData)
+    // 読み込みを待つ間に、別のタブの変更が記録に入っていることがある（rebaseHistory）
+    const library = get().history[get().historyIndex] ?? snapshot
+    if (components !== library.components) get().restoreComponents(library.components)
+    if (tokensData !== library.tokensData) get().restoreTokens(library.tokensData)
     get().restoreEditSession(snapshot.componentEdit)
     // 別のページで更新された部品に、履歴の中の古い版を合わせる
     await get().syncCanvasInstances()
@@ -156,9 +170,23 @@ export const createHistorySlice: StateCreator<CanvasStore, [], [], HistorySlice>
     timer = null
   }
 
-  // 最後の記録を、いまの状態とする
-  const replaceHistory = (history: HistorySnapshot[]) => {
-    set({ history, historyIndex: history.length - 1 })
+  // いまの状態を書き出す。書き出せなければ null
+  const takeSnapshot = (previous?: HistorySnapshot): HistorySnapshot | null => {
+    const { fabricCanvas, layers, components, tokensData, componentEdit } = get()
+    if (!fabricCanvas) return null
+    try {
+      const board = recordBoard(fabricCanvas, previous?.board)
+      const selectedIds = readSelectedIds(fabricCanvas)
+      return { board, layers: [...layers], components, tokensData, componentEdit, selectedIds }
+    } catch (e) {
+      console.warn('Failed to snapshot canvas for history:', e)
+      return null
+    }
+  }
+
+  // 位置を省くと、最後の記録を、いまの状態とする
+  const replaceHistory = (history: HistorySnapshot[], historyIndex = history.length - 1) => {
+    set({ history, historyIndex })
     keepOnlyImages(history.flatMap((h) => h.board.imageKeys))
   }
 
@@ -180,45 +208,18 @@ export const createHistorySlice: StateCreator<CanvasStore, [], [], HistorySlice>
     isUndoRedoAction: false,
     saveHistory: () => {
       cancelTimer()
-      const { fabricCanvas, layers, components, tokensData, componentEdit } = get()
-      const { history, historyIndex, isUndoRedoAction } = get()
+      const { fabricCanvas, history, historyIndex, isUndoRedoAction } = get()
       if (!fabricCanvas || isUndoRedoAction) return
-
       const previous = history[historyIndex]
-      let board: BoardRecord
-      try {
-        board = recordBoard(fabricCanvas, previous?.board)
-      } catch (e) {
+      const snapshot = takeSnapshot(previous)
+      if (!snapshot) {
         // 記録できなかった変更が、次の取り消しで前の変更と一緒に消えないよう、ここより前へは戻せなくする
-        console.warn('Failed to snapshot canvas for history:', e)
         replaceHistory([])
         return
       }
-
-      // 同一内容の連続スナップショットは積まない。
-      // add/remove 系操作は「object:added/removed のデバウンスリスナー」と
-      // 「アクション内の明示 saveHistory()」の双方から呼ばれ二重記録され、
-      // Undo を1回押しても見た目が変わらず2回押す必要が生じていた。
-      // layers はストア全体でイミュータブル更新されるため、JSON.stringify せず
-      // 長さ＋要素の参照比較（浅い比較）で等価判定できる（大量レイヤー時の負荷を回避）。
-      if (
-        previous &&
-        previous.components === components &&
-        previous.tokensData === tokensData &&
-        isSameLayers(previous.layers, layers) &&
-        isSameBoard(previous.board, board)
-      ) {
-        return
-      }
-
-      const snapshot: HistorySnapshot = {
-        board,
-        layers: [...layers],
-        components,
-        tokensData,
-        componentEdit,
-        selectedIds: readSelectedIds(fabricCanvas),
-      }
+      // 1つの操作でも、要素の出し入れのイベントと操作の側の両方から呼ばれる。
+      // 同じ内容を積むと、取り消しを押しても何も変わらない回ができてしまう
+      if (previous && isSameSnapshot(previous, snapshot)) return
 
       // 現在位置より後の履歴を削除し、上限を超えたら古いものから捨てる
       const next = [...history.slice(0, historyIndex + 1), snapshot]
@@ -252,6 +253,37 @@ export const createHistorySlice: StateCreator<CanvasStore, [], [], HistorySlice>
       let last = historyIndex
       while (last >= 0 && isTransient(history[last])) last -= 1
       replaceHistory(history.slice(0, last + 1))
+    },
+    amendHistory: () => {
+      get().flushHistory()
+      const { history, historyIndex, isUndoRedoAction } = get()
+      const current = history[historyIndex]
+      if (!current || isUndoRedoAction) {
+        get().saveHistory()
+        return
+      }
+      const snapshot = takeSnapshot(history[historyIndex - 1])
+      if (!snapshot || isSameSnapshot(current, snapshot)) return
+      // 取り消したときに選び直す要素は、その操作をしたときのままにする
+      const amended = { ...snapshot, selectedIds: current.selectedIds }
+      replaceHistory(
+        history.map((h) => (h === current ? amended : h)),
+        historyIndex
+      )
+    },
+    rebaseHistory: () => {
+      const { history, historyIndex, components, tokensData } = get()
+      const current = history[historyIndex]
+      if (!current) return
+      // このタブで部品やトークンを変えた所を越えて戻すと、別のタブの変更も消えるため、その先は捨てる
+      let from = historyIndex
+      while (from > 0 && isSameLibrary(history[from - 1], current)) from -= 1
+      let to = historyIndex + 1
+      while (to < history.length && isSameLibrary(history[to], current)) to += 1
+      replaceHistory(
+        history.slice(from, to).map((h) => ({ ...h, components, tokensData })),
+        historyIndex - from
+      )
     },
     undo: () => step(-1),
     redo: () => step(1),

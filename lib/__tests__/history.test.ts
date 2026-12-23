@@ -4,10 +4,12 @@ import { setupCanvasContext } from '@/tests/canvasContext'
 import { readBoard } from '../canvas/boardRecord'
 import { attachImages } from '../canvas/imageRefs'
 import { boxToScreen } from '../canvas/viewport'
+import type { ComponentDefinition } from '../components/componentTypes'
 import { isInstance } from '../components/nodePaths'
 import { selectObjects } from '../editor/objectGraph'
 import { selectedObjectsOf } from '../editor/objectProps'
 import { getSceneBox } from '../geometry/absolute'
+import { saveLibraryRecord } from '../storage'
 import { useCanvasStore } from '../store'
 import { createEmptyTokensData } from '../tokens/tokenConstants'
 
@@ -299,6 +301,71 @@ describe('履歴の大きさ', () => {
     expect(read()).toBe(src)
     store().clearHistory()
     expect(read()).toBe(key)
+  })
+})
+
+describe('別のタブで部品が変わったとき', () => {
+  const [mine, theirs] = ['mine', 'theirs'].map(
+    (id) => ({ id, name: id, version: 1 }) as ComponentDefinition
+  )
+  // 別のタブの変更が届いて、一覧が替わった状態にする
+  const receive = () => {
+    useCanvasStore.setState({ components: [mine, theirs] })
+    store().rebaseHistory()
+  }
+
+  it('取り消してもやり直しても、別のタブの変更は残る', async () => {
+    const a = addShape('a', 0)
+    nudge(a, 100)
+    nudge(a, 200)
+    await undo()
+    receive()
+    await undo()
+    expect(objectOf('a').left).toBe(0)
+    await redo()
+    await redo()
+    expect(objectOf('a').left).toBe(200)
+    expect(store().components).toEqual([mine, theirs])
+    expect(saveLibraryRecord).not.toHaveBeenCalled()
+  })
+
+  it('このタブで部品を変えた所より前へは戻さない', async () => {
+    const a = addShape('a', 0)
+    useCanvasStore.setState({ components: [mine] })
+    store().saveHistory()
+    nudge(a, 100)
+    receive()
+    await undo()
+    expect(objectOf('a').left).toBe(0)
+    expect(store().canUndo()).toBe(false)
+    expect(store().components).toEqual([mine, theirs])
+  })
+
+  it('取り消している途中に届いても、別のタブの変更は残る', async () => {
+    addShape('a', 0)
+    const load = canvas.loadFromJSON.bind(canvas)
+    canvas.loadFromJSON = ((json: unknown, callback: () => void) => {
+      receive()
+      return load(json as string, callback)
+    }) as typeof canvas.loadFromJSON
+    await undo()
+    expect(ids()).toEqual([])
+    expect(store().components).toEqual([mine, theirs])
+  })
+
+  it('利用者の操作ではない変化は、取り消しの回数も、やり直せる分も変えない', async () => {
+    const a = addShape('a', 0)
+    nudge(a, 100)
+    nudge(a, 200)
+    await undo()
+    objectOf('a').set({ fill: GREEN })
+    store().amendHistory()
+    await undo()
+    expect([objectOf('a').left, objectOf('a').fill]).toEqual([0, BASE])
+    await redo()
+    expect([objectOf('a').left, objectOf('a').fill]).toEqual([100, GREEN])
+    await redo()
+    expect(objectOf('a').left).toBe(200)
   })
 })
 

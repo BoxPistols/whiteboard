@@ -72,7 +72,9 @@ export const removeObjects = (
     const removed = new Set(roots.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
     return { layers: layers.filter((l) => !removed.has(l.id)) }
   })
-  canvas.remove(...objects)
+  // 待っている間にボードが読み直されると、同じ ID の別の要素に替わっているため、ID でも探す
+  const isTarget = (o: fabric.Object) => objects.includes(o) || ids.has(o.data?.id ?? '')
+  canvas.remove(...canvas.getObjects().filter(isTarget))
 }
 
 interface SwapOptions {

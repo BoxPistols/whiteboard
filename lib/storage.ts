@@ -191,6 +191,8 @@ const readSaved = async <T>(place: Place): Promise<T[]> => {
     }
   } catch (error) {
     console.warn('IndexedDB load failed:', error)
+    // 開いた後の読み直しなら、空だったことにせず、いま手元にある内容を使い続けてもらう
+    if (isReadable.get(place.name) && !latest) throw error
   }
   if (!isReadable.has(place.name)) isReadable.set(place.name, isRead || !!latest)
   return latest ?? saved ?? []

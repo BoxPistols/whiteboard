@@ -41,7 +41,7 @@ export interface ComponentEditSlice {
   startComponentEdit: (componentId?: string, options?: StartOptions) => Promise<void>
   finishComponentEdit: () => Promise<void>
   cancelComponentEdit: () => Promise<void>
-  // 再読み込みで中断した編集を再開する
+  // ボードを読み直した後に、途中だった編集を続ける。もう続けられなければ終える
   restoreComponentEdit: () => void
   // 履歴をたどるとき、編集中かどうかをその時点へ戻す
   restoreEditSession: (session: ComponentEditSession | null) => void
@@ -73,6 +73,16 @@ const applyContent = (
     variants: newVariantName
       ? [...variants, { id: variantId, name: newVariantName, ...content }]
       : variants.map((v) => (v.id === variantId ? { ...v, ...content } : v)),
+  }
+}
+
+const readSavedSession = (): ComponentEditSession | null => {
+  try {
+    const saved = localStorage.getItem(COMPONENT_EDIT_STORAGE_KEY)
+    return saved ? (JSON.parse(saved) as ComponentEditSession) : null
+  } catch (e) {
+    console.warn('Failed to read component edit session:', e)
+    return null
   }
 }
 
@@ -236,20 +246,15 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
     },
     restoreComponentEdit: () => {
       const { fabricCanvas: canvas, components, currentPageId, componentEdit } = get()
-      if (!canvas || componentEdit) return
-      try {
-        const saved = localStorage.getItem(COMPONENT_EDIT_STORAGE_KEY)
-        if (!saved) return
-        const session = JSON.parse(saved) as ComponentEditSession
-        if (session.pageId !== currentPageId) return
-        const isStillEditing =
-          Array.isArray(session.baselineIds) &&
-          components.some((c) => c.id === session.componentId) &&
-          !canvas.getObjects().some((o) => o.data?.id === session.instance?.id)
-        setEditSession(isStillEditing ? session : null)
-      } catch (e) {
-        console.warn('Failed to restore component edit session:', e)
-      }
+      const session = componentEdit ?? readSavedSession()
+      // ほかのページで中断した編集は、そのページを開くまで控えておく
+      if (!canvas || !session || (!componentEdit && session.pageId !== currentPageId)) return
+      const isStillEditing =
+        session.pageId === currentPageId &&
+        Array.isArray(session.baselineIds) &&
+        components.some((c) => c.id === session.componentId) &&
+        !canvas.getObjects().some((o) => o.data?.id === session.instance?.id)
+      setEditSession(isStillEditing ? session : null)
     },
     restoreEditSession: (session) => {
       if (get().componentEdit !== session) setEditSession(session)

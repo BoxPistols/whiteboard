@@ -149,6 +149,16 @@ describe('ページの保存', () => {
     expect(localStorage.length).toBe(0)
   })
 
+  it('開いた後の読み直しに失敗したら、空だったことにしない', async () => {
+    const tab = await openTab()
+    await tab.savePagesToDB([page('a', '1', 'A')])
+    await tab.loadPagesFromDB()
+    db.failing.set('get', LOST)
+    await expect(tab.loadPagesFromDB()).rejects.toBe(LOST)
+    db.failing.clear()
+    expect(await tab.loadPagesFromDB()).toEqual([page('a', '1', 'A')])
+  })
+
   it('以前の版が localStorage に残したページを引き継ぐ', async () => {
     localStorage.setItem('twb-pages', JSON.stringify([page('page-1', 'メモ', 'A')]))
     expect(await (await openTab()).loadPagesFromDB()).toEqual([page('page-1', 'メモ', 'A')])
