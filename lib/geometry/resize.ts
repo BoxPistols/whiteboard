@@ -11,6 +11,7 @@ import {
 import { createDial, fitFactors, MAX_FIT_STEPS, type Dial } from './fitFactors'
 import { fitFrameBox, shiftInFrame, type Box } from './frameFit'
 import { setPolygonSize } from './polygon'
+import { alignTableRows } from './tableRows'
 import { fitLabel, keepHeight, setLabel } from '../label/shapeLabel'
 import { fitTextWidth } from '../text/textObject'
 import { dashFor } from '../editor/dash'
@@ -306,6 +307,8 @@ const applyOwnAxes = (
       snap.children.forEach((child) =>
         applyInGroup(child, snap, ax * snap.scaleX, ay * snap.scaleY, styleScale)
       )
+      // 幅を縮めて折り返しが増えても、表の行がそろったままにする
+      alignTableRows(childrenOf(obj))
       const offset = refitGroup(obj)
       obj.setCoords()
       return offset

@@ -4,6 +4,10 @@ import { setupCanvasContext } from '@/tests/canvasContext'
 import { isPlaceable, readTable } from '../editor/pasteTable'
 import { pasteContent } from '../editor/systemClipboard'
 import { settleTables } from '../editor/tableObject'
+import { overrideNodes } from '../components/instance'
+import { getSceneBox } from '../geometry/absolute'
+import { resizeObjectTo } from '../geometry/resize'
+import { openGroup } from '../groups/groupEditing'
 import { fitLabel, setLabel } from '../label/shapeLabel'
 import { useCanvasStore } from '../store'
 
@@ -175,6 +179,51 @@ describe('表の貼り付け', () => {
     expect(b.height).toBe(a.height)
     expect(c.top! - a.top!).toBeCloseTo(gap + a.height! - before)
     expect(settleTables(canvas)).toBe(false)
+  })
+
+  it('幅を縮めて文字の折り返しが増えても、行がそろい、すき間なく並ぶ', () => {
+    paste(
+      '<table><tr><td>長い文字の入ったセル</td><td>a</td></tr><tr><td>b</td><td>c</td></tr></table>'
+    )
+    const [a, b, c, d] = tableAt().getObjects()
+    const before = a.height!
+    resizeObjectTo(tableAt(), { width: 90 })
+    expect(a.height!).toBeGreaterThan(before)
+    expect([b.height, b.top]).toEqual([a.height, a.top])
+    expect(d.top).toBe(c.top)
+    expect(c.top! - a.top!).toBeCloseTo(a.height!)
+  })
+
+  it('グループを開いてセルを伸ばしても、行がそろう', () => {
+    paste(HTML)
+    const [a, b, c] = tableAt().getObjects()
+    openGroup(canvas, tableAt())
+    setLabel(a, { text: '1\n2\n3\n4' })
+    fitLabel(a)
+    expect(settleTables(canvas)).toBe(true)
+    expect(b.height).toBe(a.height)
+    expect(getSceneBox(c).top - getSceneBox(a).top).toBeCloseTo(a.height!)
+  })
+
+  it('グループを解いたセルは、ほかを動かさない', () => {
+    paste(HTML)
+    const cells = tableAt().getObjects()
+    canvas.remove(tableAt())
+    canvas.add(...cells)
+    setLabel(cells[0], { text: '1\n2\n3\n4' })
+    fitLabel(cells[0])
+    expect(settleTables(canvas)).toBe(false)
+  })
+
+  it('部品にしても、置いた先で文字を増やすと行がそろう', () => {
+    paste(HTML)
+    const [a, b, c] = tableAt().getObjects()
+    const group = tableAt()
+    a.data = { ...a.data, nodeId: 'cell' }
+    group.data = { id: 'i', type: 'instance', componentId: 'c' }
+    overrideNodes(group, { cell: { text: '1\n2\n3\n4' } })
+    expect(b.height).toBe(a.height)
+    expect(c.top! - a.top!).toBeCloseTo(a.height!)
   })
 
   it('中身が大きすぎて渡せなかったものは、貼れないことを知らせる', () => {
