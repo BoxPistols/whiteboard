@@ -5,8 +5,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { useCanvasStore } from '@/lib/store'
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
 import { COMPONENT_DRAG_TYPE, COMPONENT_LABELS } from '@/lib/components/componentConstants'
-import CommitTextInput from './CommitTextInput'
-import PopupMenu from './PopupMenu'
+import MenuButton from './ui/MenuButton'
+import TextInput from './ui/TextInput'
 import { ComponentIcon, MoreIcon } from './icons'
 
 // 検索欄を出し始める件数
@@ -51,10 +51,10 @@ function ComponentCard({ component }: ComponentCardProps) {
       </button>
       <div className="mt-1 flex items-center gap-1">
         {isRenaming ? (
-          <CommitTextInput
+          <TextInput
             value={name}
             label={COMPONENT_LABELS.rename}
-            autoFocus
+            isAutoFocus
             onCancel={() => setIsRenaming(false)}
             onCommit={(next) => {
               if (next.trim()) renameComponent(id, next.trim())
@@ -66,25 +66,27 @@ function ComponentCard({ component }: ComponentCardProps) {
             <span className="min-w-0 flex-1 truncate text-xs text-gray-900 dark:text-gray-100">
               {name}
             </span>
-            <PopupMenu
-              label={`${name}の操作`}
-              trigger={<MoreIcon size={16} />}
-              triggerClassName="rounded p-1 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
-              items={[
-                { label: COMPONENT_LABELS.edit, onSelect: () => void startComponentEdit(id) },
-                { label: COMPONENT_LABELS.rename, onSelect: () => setIsRenaming(true) },
-                {
-                  label: COMPONENT_LABELS.remove,
-                  danger: true,
-                  separated: true,
-                  onSelect: () => {
-                    if (window.confirm(`${name}${COMPONENT_LABELS.removeConfirm}`)) {
-                      removeComponent(id)
-                    }
-                  },
-                },
+            <MenuButton
+              label={`${name}${COMPONENT_LABELS.actions}`}
+              getGroups={() => [
+                [
+                  { id: 'edit', label: COMPONENT_LABELS.edit },
+                  { id: 'rename', label: COMPONENT_LABELS.rename },
+                ],
+                [{ id: 'remove', label: COMPONENT_LABELS.remove, isDanger: true }],
               ]}
-            />
+              onSelect={(action) => {
+                if (action === 'edit') void startComponentEdit(id)
+                else if (action === 'rename') setIsRenaming(true)
+                else if (window.confirm(`${name}${COMPONENT_LABELS.removeConfirm}`)) {
+                  removeComponent(id)
+                }
+              }}
+              size="sm"
+              align="end"
+            >
+              <MoreIcon size={16} />
+            </MenuButton>
           </>
         )}
       </div>
@@ -111,7 +113,7 @@ export default function AssetsPanel() {
         className="mb-3 flex w-full items-center justify-center gap-2 rounded border border-gray-300 px-2 py-1.5 text-sm text-gray-900 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:text-gray-100 dark:hover:bg-gray-800"
       >
         <ComponentIcon size={16} />
-        {COMPONENT_LABELS.createShort}
+        {COMPONENT_LABELS.create}
       </button>
       {components.length >= SEARCH_THRESHOLD && (
         <input

@@ -1,42 +1,57 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { CheckIcon } from '@/components/icons'
+import { useDismiss } from '@/hooks/useDismiss'
+import { useFloating } from '@/hooks/useFloating'
+import { FLOATING_ATTRIBUTE } from '@/lib/dom/floating'
+import type { Placement } from '@/lib/dom/placement'
+import { FLOATING_CLASS } from './styles'
 
 export interface MenuItem {
   id: string
   label: string
   shortcut?: string
   isDanger?: boolean
+  isDisabled?: boolean
+  // オン・オフのある項目の状態
+  isChecked?: boolean
+  // 名前の前に見せる色
+  color?: string
 }
 
-interface MenuProps {
+interface MenuProps extends Partial<Placement> {
   label: string
   // 区切り線で分けるまとまりごとの項目
   groups: MenuItem[][]
-  // 開く位置（画面の座標）
-  x: number
-  y: number
+  // 開く場所。押した位置か、元になったボタン
+  at: { x: number; y: number } | HTMLElement
   onSelect: (id: string) => void
   onClose: () => void
 }
 
-const MARGIN = 8
+const rectOf = (at: MenuProps['at']) =>
+  at instanceof HTMLElement
+    ? at.getBoundingClientRect()
+    : { left: at.x, right: at.x, top: at.y, bottom: at.y }
 
-// 押した場所に開くメニュー。画面の端では、切れないように位置をずらす。
+// 押した場所や、ボタンのそばに開くメニュー。
 // 矢印キーで項目を移り、Enter で選び、Esc で閉じる
-export default function Menu({ label, groups, x, y, onSelect, onClose }: MenuProps) {
+export default function Menu({
+  label,
+  groups,
+  at,
+  side = 'bottom',
+  align = 'start',
+  onSelect,
+  onClose,
+}: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState({ left: x, top: y })
-
-  useLayoutEffect(() => {
-    const element = ref.current
-    if (!element) return
-    const { offsetWidth, offsetHeight } = element
-    setPosition({
-      left: Math.max(MARGIN, Math.min(x, window.innerWidth - offsetWidth - MARGIN)),
-      top: Math.max(MARGIN, Math.min(y, window.innerHeight - offsetHeight - MARGIN)),
-    })
-  }, [x, y])
+  const opener = at instanceof HTMLElement ? at : null
+  const style = useFloating(ref, () => rectOf(at), { side, align, gap: opener ? 6 : 0 })
+  useDismiss(ref, onClose, opener)
+  const hasChecks = groups.flat().some((item) => item.isChecked !== undefined)
 
   useEffect(() => {
     const previous = document.activeElement
@@ -47,22 +62,14 @@ export default function Menu({ label, groups, x, y, onSelect, onClose }: MenuPro
   }, [])
 
   useEffect(() => {
-    const handlePress = (e: Event) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
-    }
-    // 指で触れたときも、キャンバスの処理より先に閉じる
-    document.addEventListener('pointerdown', handlePress, true)
     window.addEventListener('blur', onClose)
-    window.addEventListener('resize', onClose)
-    return () => {
-      document.removeEventListener('pointerdown', handlePress, true)
-      window.removeEventListener('blur', onClose)
-      window.removeEventListener('resize', onClose)
-    }
+    return () => window.removeEventListener('blur', onClose)
   }, [onClose])
 
   const moveFocus = (e: React.KeyboardEvent) => {
-    const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+    const items = [
+      ...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? []),
+    ]
     const index = items.indexOf(document.activeElement as HTMLElement)
     const last = items.length - 1
     const targets: Record<string, number> = {
@@ -85,16 +92,17 @@ export default function Menu({ label, groups, x, y, onSelect, onClose }: MenuPro
     } else moveFocus(e)
   }
 
-  return (
+  return createPortal(
     <div
       ref={ref}
       role="menu"
       aria-label={label}
+      {...{ [FLOATING_ATTRIBUTE]: '' }}
       tabIndex={-1}
-      style={position}
+      style={style}
       onKeyDown={handleKeyDown}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-[100] max-h-[calc(100dvh-16px)] min-w-[216px] overflow-y-auto rounded-lg bg-raised p-1 shadow-float outline-none"
+      className={`fixed z-[70] max-h-[calc(100dvh-16px)] min-w-[208px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg p-1 outline-none ${FLOATING_CLASS}`}
     >
       {groups.map((items, i) => (
         <div
@@ -106,21 +114,38 @@ export default function Menu({ label, groups, x, y, onSelect, onClose }: MenuPro
             <button
               key={item.id}
               type="button"
-              role="menuitem"
-              onClick={() => {
+              role={item.isChecked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={item.isChecked}
+              disabled={item.isDisabled}
+              onClick={(e) => {
+                e.stopPropagation()
                 onClose()
                 onSelect(item.id)
               }}
-              className={`flex min-h-8 w-full items-center justify-between gap-6 rounded px-2 text-left text-sm outline-none hover:bg-hover focus-visible:bg-hover touch:min-h-11 ${
+              className={`flex min-h-8 w-full items-center gap-2 rounded px-2 text-left text-sm outline-none focus-visible:bg-hover enabled:hover:bg-hover disabled:opacity-45 touch:min-h-11 ${
                 item.isDanger ? 'text-danger' : 'text-ink'
               }`}
             >
-              <span>{item.label}</span>
-              {item.shortcut && <kbd className="font-sans text-xs text-sub">{item.shortcut}</kbd>}
+              {hasChecks && (
+                <span className="w-4 flex-shrink-0">
+                  {item.isChecked && <CheckIcon size={16} />}
+                </span>
+              )}
+              {item.color && (
+                <span
+                  className="h-4 w-4 flex-shrink-0 rounded-full ring-1 ring-inset ring-ink/20"
+                  style={{ backgroundColor: item.color }}
+                />
+              )}
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {item.shortcut && (
+                <kbd className="pl-4 font-sans text-xs text-sub touch:hidden">{item.shortcut}</kbd>
+              )}
             </button>
           ))}
         </div>
       ))}
-    </div>
+    </div>,
+    document.body
   )
 }

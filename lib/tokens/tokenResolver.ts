@@ -1,7 +1,7 @@
 import type { fabric } from 'fabric'
 import type { TokensData, ModeId, TokenValue } from './tokenTypes'
 import { BINDABLE_PROPS, type BindableProp } from './tokenConstants'
-import { dashFor } from '../editor/dash'
+import { setStrokeWidth } from '../geometry/resize'
 import { canHaveLabel, setLabel } from '../label/shapeLabel'
 import { fitTextWidth } from '../text/textObject'
 import { isTextObject } from '../text/textTypes'
@@ -67,18 +67,12 @@ export function applyResolvedValue(
     return
   }
 
-  if (obj.type === 'group' && (prop === 'fill' || prop === 'stroke' || prop === 'strokeWidth')) {
-    const items = (obj as fabric.Group).getObjects()
-    items.forEach((item) => {
-      setFabricProp(item, prop, value)
-      item.dirty = true
-    })
-  } else {
-    setFabricProp(obj, prop, value)
-    if (prop === 'strokeWidth' && obj.data?.isDashed) {
-      setFabricProp(obj, 'strokeDashArray', dashFor(Number(value)))
-    }
-  }
+  const targets = obj.type === 'group' ? (obj as fabric.Group).getObjects() : [obj]
+  targets.forEach((target) => {
+    if (prop === 'strokeWidth') setStrokeWidth(target, Number(value))
+    else setFabricProp(target, prop, value)
+    target.dirty = true
+  })
 
   if (prop === 'fill' && obj.data) {
     obj.data.baseFill = String(value)

@@ -10,6 +10,7 @@ import {
 } from '../storage'
 import type { Page } from '../storeHelpers'
 import { stringifyCanvas } from '../canvas/serialize'
+import { PAGE_LABELS } from '../editor/labels'
 import { dropGroupSessions } from '../groups/groupEditing'
 import { migrateCanvasJson } from '../label/legacySticky'
 
@@ -17,8 +18,16 @@ export const defaultPageId = 'page-1'
 
 // デフォルトのページデータ
 export const defaultPages = (): Page[] => [
-  { id: defaultPageId, name: 'Page 1', canvasData: null, layers: [] },
+  { id: defaultPageId, name: `${PAGE_LABELS.defaultName} 1`, canvasData: null, layers: [] },
 ]
+
+// まだ使われていない番号を付ける
+const nextPageName = (pages: Page[]): string => {
+  const names = new Set(pages.map((p) => p.name))
+  let number = pages.length + 1
+  while (names.has(`${PAGE_LABELS.defaultName} ${number}`)) number += 1
+  return `${PAGE_LABELS.defaultName} ${number}`
+}
 
 // ページ管理（複数ページ + 永続化 + 初期化）のスライス。store.ts(モノリス)からの段階的分割。
 // canvasData は IndexedDB（lib/storage.ts）へ非同期保存。fabricCanvas/layers/history は
@@ -37,7 +46,9 @@ export interface PagesSlice {
   // 保存状態
   saveStatus: SaveStatus
   saveError: string | null
-  addPage: (name: string) => void
+  // 追加したページの id を返す（名前を省くと「ページ 2」のように付ける）
+  addPage: (name?: string) => string
+  renamePage: (id: string, name: string) => void
   removePage: (id: string) => void
   setCurrentPage: (id: string) => void
   setLoadedPageId: (id: string | null) => void
@@ -57,13 +68,14 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
   saveStatus: 'saved' as SaveStatus,
   saveError: null,
   addPage: (name) => {
+    const { pages } = get()
     const newPage: Page = {
-      id: `page-${Date.now()}`,
-      name,
+      id: `page-${crypto.randomUUID()}`,
+      name: name ?? nextPageName(pages),
       canvasData: null,
       layers: [],
     }
-    const updatedPages = [...get().pages, newPage]
+    const updatedPages = [...pages, newPage]
 
     if (typeof window !== 'undefined') {
       savePagesToDB(updatedPages).catch((error) => {
@@ -71,6 +83,20 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
       })
     }
 
+    set({ pages: updatedPages })
+    return newPage.id
+  },
+  renamePage: (id, name) => {
+    const trimmed = name.trim()
+    if (!trimmed) return
+    const updatedPages = get().pages.map((page) =>
+      page.id === id ? { ...page, name: trimmed } : page
+    )
+    if (typeof window !== 'undefined') {
+      savePagesToDB(updatedPages).catch((error) => {
+        console.error('Failed to save page name:', error)
+      })
+    }
     set({ pages: updatedPages })
   },
   removePage: (id) => {

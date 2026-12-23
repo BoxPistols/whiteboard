@@ -4,38 +4,15 @@ import AlignmentPanel from './AlignmentPanel'
 const meta: Meta<typeof AlignmentPanel> = {
   title: 'Components/AlignmentPanel',
   component: AlignmentPanel,
-  parameters: {
-    layout: 'centered',
-  },
+  parameters: { layout: 'centered' },
   tags: ['autodocs'],
+  args: { canDistribute: true, onAlign: () => undefined },
 }
 
 export default meta
 type Story = StoryObj<typeof AlignmentPanel>
 
-export const Default: Story = {
-  args: {
-    onAlignLeft: () => console.log('Align left'),
-    onAlignCenter: () => console.log('Align center'),
-    onAlignRight: () => console.log('Align right'),
-    onAlignTop: () => console.log('Align top'),
-    onAlignMiddle: () => console.log('Align middle'),
-    onAlignBottom: () => console.log('Align bottom'),
-    onDistributeHorizontal: () => console.log('Distribute horizontal'),
-    onDistributeVertical: () => console.log('Distribute vertical'),
-  },
-}
+export const Default: Story = {}
 
-export const DarkMode: Story = {
-  args: {
-    ...Default.args,
-  },
-  render: (args) => (
-    <div className="dark bg-gray-900 p-8">
-      <AlignmentPanel {...args} />
-    </div>
-  ),
-  parameters: {
-    backgrounds: { default: 'dark' },
-  },
-}
+// 2つだけ選んでいるときは、等間隔に並べる操作を使えない
+export const TwoObjects: Story = { args: { canDistribute: false } }

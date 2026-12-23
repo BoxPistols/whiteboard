@@ -1,8 +1,11 @@
 import type { fabric } from 'fabric'
+import { FRAME_RENAME_EVENT } from '../canvas/events'
 import { objectAt } from '../canvas/hitTest'
+import { toScreen } from '../canvas/viewport'
 import { isInstance } from '../components/nodePaths'
 import { getOutline, isInsideOutline } from '../connectors/connectorGeometry'
 import { isFrame } from '../frames/frames'
+import { isOnTitle } from '../frames/frameTitle'
 import type { Point2D } from '../geometry/linear'
 import { useCanvasStore } from '../store'
 import { createTextAt } from '../text/createText'
@@ -39,13 +42,15 @@ export const writeTextAt = (canvas: fabric.Canvas, point: Point2D): void => {
 }
 
 // 要素の中を開く。グループなら中へ入り、文字を持てるものなら書き始める。
-// 何もない場所（フレームの内側を含む）では、新しい文字を書き始める
+// フレームの見出しでは名前を変え、何もない場所（フレームの内側を含む）では、新しい文字を書き始める
 export const openTarget = (
   canvas: fabric.Canvas,
   target: fabric.Object | null | undefined,
   point: Point2D
 ): void => {
-  if (!target || isFrame(target)) writeTextAt(canvas, point)
+  if (target && isFrame(target) && isOnTitle(canvas, target, toScreen(canvas, point))) {
+    canvas.fire(FRAME_RENAME_EVENT, { target })
+  } else if (!target || isFrame(target)) writeTextAt(canvas, point)
   else if (isInstance(target)) {
     const node = findTextIn(target, point)
     if (node) startTextEditing(canvas, node, { instance: target })

@@ -1,6 +1,7 @@
 import { fabric } from 'fabric'
 
 const FADED_OPACITY = 0.25
+const PIXEL_TOLERANCE = 0.01
 
 type Predicate = (obj: fabric.Object) => boolean
 
@@ -33,17 +34,46 @@ export const withoutDimming = <T>(canvas: fabric.StaticCanvas, run: () => T): T 
   }
 }
 
+interface CacheInternals {
+  cacheTranslationX?: number
+  cacheTranslationY?: number
+  cacheWidth: number
+  _getCacheCanvasDimensions: () => { x: number; y: number }
+}
+
+interface RenderInternals {
+  _setOpacity: (ctx: CanvasRenderingContext2D) => void
+  _updateCacheCanvas: () => boolean
+}
+
+// 端からの距離が、画素の境目からずれているか
+const isOffPixel = (center: number | undefined, size: number): boolean => {
+  if (center === undefined) return false
+  const edge = center - size / 2
+  return Math.abs(edge - Math.round(edge)) > PIXEL_TOLERANCE
+}
+
 let isInstalled = false
 
-export const installFading = (): void => {
+// 画面の見せ方についての、fabric の描画への追加
+export const installRenderHooks = (): void => {
   if (isInstalled) return
   isInstalled = true
-  const proto = fabric.Object.prototype as unknown as {
-    _setOpacity: (ctx: CanvasRenderingContext2D) => void
-  }
-  const original = proto._setOpacity
+  const proto = fabric.Object.prototype as unknown as RenderInternals
+  const { _setOpacity, _updateCacheCanvas } = proto
+
   proto._setOpacity = function (this: fabric.Object, ctx) {
-    original.call(this, ctx)
+    _setOpacity.call(this, ctx)
     if (isDimmed(this)) ctx.globalAlpha *= FADED_OPACITY
+  }
+
+  // 小さな要素は、大きさが変わっても、下描き（キャッシュ）の中心が計算し直されない。
+  // 半画素ずれて線がにじむため、ずれていたら下描きを作り直させる
+  proto._updateCacheCanvas = function (this: CacheInternals) {
+    const { x, y } = this._getCacheCanvasDimensions()
+    if (isOffPixel(this.cacheTranslationX, x) || isOffPixel(this.cacheTranslationY, y)) {
+      this.cacheWidth = 0
+    }
+    return _updateCacheCanvas.call(this)
   }
 }

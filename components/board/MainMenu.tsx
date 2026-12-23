@@ -1,0 +1,99 @@
+'use client'
+
+import { MenuIcon } from '@/components/icons'
+import type { MenuItem } from '@/components/ui/Menu'
+import MenuButton from '@/components/ui/MenuButton'
+import { useFileActions, type FileAction } from '@/hooks/useFileActions'
+import { useShortcutText } from '@/hooks/useShortcutText'
+import { runCommand } from '@/lib/commands/commands'
+import { FILE_LABELS, HELP_LABELS, PANEL_LABELS } from '@/lib/editor/labels'
+import { isWideScreen, togglePanel } from '@/lib/editor/panels'
+import { useCanvasStore } from '@/lib/store'
+import { TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
+
+const FILE_ITEMS: MenuItem[] = [
+  { id: 'exportPng', label: FILE_LABELS.exportPng },
+  { id: 'exportSvg', label: FILE_LABELS.exportSvg },
+  { id: 'exportJson', label: FILE_LABELS.exportJson },
+  { id: 'importJson', label: FILE_LABELS.importJson },
+]
+const FILE_ACTIONS = new Set<string>([
+  'addImage',
+  'reset',
+  ...FILE_ITEMS.map((item) => item.id),
+] satisfies (FileAction | string)[])
+
+const HIDDEN_INPUT = { type: 'file', className: 'hidden', tabIndex: -1 } as const
+
+// 画面の左上のメニュー。書き出し・読み込みと、画面全体の設定をまとめる
+export default function MainMenu() {
+  const files = useFileActions()
+  const textOf = useShortcutText()
+
+  const getGroups = (): MenuItem[][] => {
+    const { gridEnabled, theme } = useCanvasStore.getState()
+    // 広い画面では、パネルと使い方を開くボタンが外に出ている
+    const panels: MenuItem[] = [
+      { id: 'left', label: PANEL_LABELS.leftPanel },
+      { id: 'right', label: PANEL_LABELS.properties },
+    ]
+    return [
+      [{ id: 'addImage', label: FILE_LABELS.addImage }],
+      FILE_ITEMS,
+      ...(isWideScreen() ? [] : [panels]),
+      [
+        { id: 'grid', label: PANEL_LABELS.grid, isChecked: gridEnabled },
+        { id: 'theme', label: FILE_LABELS.darkMode, isChecked: theme === 'dark' },
+        { id: 'zoomToFit', label: textOf('zoomToFit').label, shortcut: textOf('zoomToFit').keys },
+      ],
+      [
+        { id: 'tokens', label: TOKEN_LABELS.panelTitle },
+        {
+          id: 'showShortcuts',
+          label: HELP_LABELS.open,
+          shortcut: textOf('showShortcuts').keys,
+        },
+      ],
+      [{ id: 'reset', label: FILE_LABELS.reset, isDanger: true }],
+    ]
+  }
+
+  const select = (id: string) => {
+    const { toggleGrid, toggleTheme, setShowTokenManager } = useCanvasStore.getState()
+    if (FILE_ACTIONS.has(id)) files.run(id as FileAction)
+    else if (id === 'left' || id === 'right') togglePanel(id)
+    else if (id === 'grid') toggleGrid()
+    else if (id === 'theme') toggleTheme()
+    else if (id === 'tokens') setShowTokenManager(true)
+    else runCommand(id)
+  }
+
+  return (
+    <>
+      <MenuButton
+        label={FILE_LABELS.menu}
+        getGroups={getGroups}
+        onSelect={select}
+        tipSide="bottom"
+        tipAlign="start"
+      >
+        <MenuIcon />
+      </MenuButton>
+      <input
+        ref={files.jsonRef}
+        accept=".json,application/json"
+        aria-label={FILE_LABELS.importJson}
+        onChange={files.handleJson}
+        {...HIDDEN_INPUT}
+      />
+      <input
+        ref={files.imageRef}
+        accept="image/*"
+        multiple
+        aria-label={FILE_LABELS.addImage}
+        onChange={files.handleImages}
+        {...HIDDEN_INPUT}
+      />
+    </>
+  )
+}

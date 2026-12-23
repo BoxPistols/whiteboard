@@ -1,0 +1,163 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { EyedropperIcon } from '@/components/icons'
+import IconButton from '@/components/ui/IconButton'
+import NumberInput from '@/components/ui/NumberInput'
+import { hexToRgba, parseColor } from '@/lib/colorUtils'
+import { COLOR_LABELS, PANEL_LABELS } from '@/lib/editor/labels'
+import { loadSavedColors, rememberColor } from '@/lib/editor/savedColors'
+import { BASIC_SWATCHES, TRANSPARENT, type Swatch as SwatchItem } from '@/lib/editor/swatches'
+import { STICKY_COLORS } from '@/lib/editor/sticky'
+import { useCanvasStore } from '@/lib/store'
+import { resolveToken } from '@/lib/tokens/tokenResolver'
+import HexInput from './HexInput'
+import Swatch from './Swatch'
+
+interface EyeDropperApi {
+  open: () => Promise<{ sRGBHex: string }>
+}
+
+export interface ColorPickerProps {
+  // 選んだ要素ごとに違うときは undefined
+  value: string | undefined
+  onChange: (color: string) => void
+  // 付箋では、付箋の色だけを大きく見せる
+  variant?: 'basic' | 'sticky'
+  hasTransparent?: boolean
+  // 指定すると、登録した色（トークン）も選べる
+  onTokenSelect?: (tokenId: string) => void
+  boundTokenId?: string
+}
+
+const GRID_CLASS = 'grid grid-cols-7 gap-1'
+const STICKY_SWATCHES: readonly SwatchItem[] = STICKY_COLORS
+
+const withAlpha = (hex: string, alpha: number): string =>
+  alpha === 1 ? hex : hexToRgba(hex, alpha)
+
+const createEyeDropper = (): EyeDropperApi | null => {
+  const { EyeDropper } = window as unknown as { EyeDropper?: new () => EyeDropperApi }
+  return EyeDropper ? new EyeDropper() : null
+}
+
+// 色を選ぶ小窓の中身。見本・最近使った色・トークン・細かい指定を1枚に収める
+export default function ColorPicker({
+  value,
+  onChange,
+  variant = 'basic',
+  hasTransparent = true,
+  onTokenSelect,
+  boundTokenId,
+}: ColorPickerProps) {
+  const [saved] = useState(loadSavedColors)
+  const tokensData = useCanvasStore((s) => s.tokensData)
+  const theme = useCanvasStore((s) => s.theme)
+  const { hex, alpha } = parseColor(value ?? '')
+  const isEmpty = value === TRANSPARENT || value === ''
+
+  // 閉じるときに使っていた色を、次からすぐ選べるように覚える（ドラッグ中の途中の色は残さない）
+  const picked = useRef<string | null>(null)
+  useEffect(
+    () => () => {
+      if (picked.current) rememberColor(picked.current)
+    },
+    []
+  )
+
+  const pick = (color: string) => {
+    picked.current = color
+    onChange(color)
+  }
+  const pickHex = (next: string) => pick(withAlpha(next, isEmpty || alpha === 0 ? 1 : alpha))
+  const isCurrent = (color: string): boolean =>
+    value !== undefined &&
+    (color === TRANSPARENT ? isEmpty : !isEmpty && hex === parseColor(color).hex)
+
+  const renderSwatch = ({ name, value: color }: SwatchItem) => (
+    <Swatch
+      key={color}
+      name={name}
+      color={color}
+      isSelected={isCurrent(color)}
+      onSelect={() => (color === TRANSPARENT ? pick(color) : pickHex(color))}
+    />
+  )
+  const colorTokens = onTokenSelect ? tokensData.tokens.filter((t) => t.type === 'color') : []
+  const isSticky = variant === 'sticky'
+  const swatches = isSticky
+    ? STICKY_SWATCHES
+    : BASIC_SWATCHES.filter((s) => hasTransparent || s.value !== TRANSPARENT)
+
+  const pickFromScreen = () =>
+    void createEyeDropper()
+      ?.open()
+      .then(({ sRGBHex }) => pickHex(sRGBHex.toUpperCase()))
+      // 選ばずにやめたときは、何もしない
+      .catch(() => undefined)
+
+  return (
+    <div className="w-[220px] space-y-3 touch:w-[276px]">
+      <div className={GRID_CLASS}>{swatches.map(renderSwatch)}</div>
+      {saved.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-sub">{COLOR_LABELS.recent}</p>
+          <div className={GRID_CLASS}>
+            {saved.map((color) => (
+              <Swatch
+                key={color}
+                name={color}
+                color={color}
+                isSelected={value?.toLowerCase() === color.toLowerCase()}
+                onSelect={() => pick(color)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+      {colorTokens.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-sub">{COLOR_LABELS.tokens}</p>
+          <div className={GRID_CLASS}>
+            {colorTokens.map((token) => (
+              <Swatch
+                key={token.id}
+                name={token.name}
+                color={String(resolveToken(tokensData, token.id, theme) ?? '')}
+                isSelected={token.id === boundTokenId}
+                onSelect={() => onTokenSelect?.(token.id)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="flex items-center gap-1.5">
+        <input
+          type="color"
+          title={COLOR_LABELS.custom}
+          aria-label={COLOR_LABELS.custom}
+          value={hex}
+          onChange={(e) => pickHex(e.target.value.toUpperCase())}
+          className="h-8 w-8 flex-shrink-0 cursor-pointer rounded border border-line bg-raised p-0.5 touch:h-11 touch:w-11"
+        />
+        <HexInput value={value === undefined ? undefined : isEmpty ? '' : hex} onChange={pickHex} />
+        {!isSticky && (
+          <NumberInput
+            label={PANEL_LABELS.opacity}
+            value={value === undefined ? undefined : Math.round((isEmpty ? 0 : alpha) * 100)}
+            onChange={(percent) => pick(withAlpha(hex, percent / 100))}
+            min={0}
+            max={100}
+            unit="%"
+            className="w-16 flex-shrink-0"
+          />
+        )}
+        {'EyeDropper' in window && (
+          <IconButton label={COLOR_LABELS.eyedropper} tipAlign="end" onClick={pickFromScreen}>
+            <EyedropperIcon size={18} />
+          </IconButton>
+        )}
+      </div>
+    </div>
+  )
+}

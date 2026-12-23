@@ -1,71 +1,94 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Toolbar from '../Toolbar'
 import { useCanvasStore } from '@/lib/store'
 
+const button = (name: string) => screen.getByRole('button', { name })
+
 describe('Toolbar', () => {
   beforeEach(() => {
-    // Reset store state before each test
     useCanvasStore.setState({
       selectedTool: 'select',
-      selectedObjectId: null,
-      layers: [],
-      zoom: 100,
+      isToolLocked: false,
+      scaleMode: false,
       fabricCanvas: null,
-      selectedObjectProps: null,
-      clipboard: null,
-      pages: [{ id: 'page-1', name: 'Page 1', canvasData: null, layers: [] }],
-      currentPageId: 'page-1',
     })
   })
 
-  it('renders all tool buttons', () => {
+  it('ツールを1列に並べる', () => {
     render(<Toolbar />)
-
-    // Check if all tool buttons are rendered (by their titles)
-    expect(screen.getByTitle('選択')).toBeInTheDocument()
-    expect(screen.getByTitle('矩形')).toBeInTheDocument()
-    expect(screen.getByTitle('円')).toBeInTheDocument()
-    expect(screen.getByTitle('線')).toBeInTheDocument()
-    expect(screen.getByTitle('矢印')).toBeInTheDocument()
-    expect(screen.getByTitle('テキスト')).toBeInTheDocument()
-    expect(screen.getByTitle('鉛筆')).toBeInTheDocument()
+    const names = within(screen.getByRole('toolbar'))
+      .getAllByRole('button')
+      .map((el) => el.getAttribute('aria-label'))
+    expect(names).toEqual([
+      '選択',
+      '手のひら',
+      '拡大縮小',
+      '付箋',
+      '図形',
+      '線・矢印',
+      '文字',
+      'ペン',
+      '消しゴム',
+      'フレーム',
+    ])
   })
 
-  it('highlights selected tool', () => {
-    render(<Toolbar />)
-
-    const selectButton = screen.getByTitle('選択')
-    expect(selectButton).toHaveClass('bg-blue-100')
+  it('狭い画面では、2本指で代わりができる手のひらと、拡大縮小を省く', () => {
+    render(<Toolbar isWide={false} />)
+    expect(screen.queryByRole('button', { name: '手のひら' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '拡大縮小' })).toBeNull()
+    expect(button('付箋')).toBeInTheDocument()
   })
 
-  it('changes tool on click', async () => {
+  it('押したツールに切り替わり、選んでいるものがわかる', async () => {
     const user = userEvent.setup()
     render(<Toolbar />)
+    expect(button('選択')).toHaveAttribute('aria-pressed', 'true')
 
-    const rectangleButton = screen.getByTitle('矩形')
-    await user.click(rectangleButton)
-
-    const { selectedTool } = useCanvasStore.getState()
-    expect(selectedTool).toBe('rectangle')
+    await user.click(button('付箋'))
+    expect(useCanvasStore.getState().selectedTool).toBe('sticky')
+    expect(button('付箋')).toHaveAttribute('aria-pressed', 'true')
+    expect(button('選択')).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('updates visual state when tool changes', async () => {
+  it('同じツールをもう一度押すと固定され、さらに押すと外れる', async () => {
     const user = userEvent.setup()
     render(<Toolbar />)
+    await user.click(button('付箋'))
+    expect(useCanvasStore.getState().isToolLocked).toBe(false)
+    await user.click(button('付箋'))
+    expect(useCanvasStore.getState().isToolLocked).toBe(true)
+    await user.click(button('付箋'))
+    expect(useCanvasStore.getState().isToolLocked).toBe(false)
+  })
 
-    const selectButton = screen.getByTitle('選択')
-    const circleButton = screen.getByTitle('円')
+  it('図形のボタンは四角を選びつつ、ほかの図形を選べる小窓を開く', async () => {
+    const user = userEvent.setup()
+    render(<Toolbar />)
+    await user.click(button('図形'))
+    expect(useCanvasStore.getState().selectedTool).toBe('rectangle')
 
-    // Initially select tool is highlighted
-    expect(selectButton).toHaveClass('bg-blue-100')
+    await user.click(within(screen.getByRole('dialog', { name: '図形' })).getByLabelText('丸'))
+    expect(useCanvasStore.getState().selectedTool).toBe('circle')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
 
-    // Click circle tool
-    await user.click(circleButton)
+  it('前回使った図形を覚えていて、次に押したときに選ぶ', async () => {
+    const user = userEvent.setup()
+    render(<Toolbar />)
+    await user.click(button('図形'))
+    await user.click(within(screen.getByRole('dialog', { name: '図形' })).getByLabelText('ひし形'))
+    await user.click(button('選択'))
+    await user.click(button('図形'))
+    expect(useCanvasStore.getState().selectedTool).toBe('diamond')
+  })
 
-    // Circle tool should now be highlighted
-    expect(circleButton).toHaveClass('bg-blue-100')
-    expect(selectButton).not.toHaveClass('bg-blue-100')
+  it('拡大縮小の間は、選択ツールではなく拡大縮小を選んでいる表示にする', () => {
+    useCanvasStore.setState({ scaleMode: true })
+    render(<Toolbar />)
+    expect(button('拡大縮小')).toHaveAttribute('aria-pressed', 'true')
+    expect(button('選択')).toHaveAttribute('aria-pressed', 'false')
   })
 })

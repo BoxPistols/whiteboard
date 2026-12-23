@@ -7,6 +7,8 @@ export type CanvasEvent = fabric.IEvent & {
 
 // 線の端点を動かしている間に出すイベント
 export const ENDPOINT_MOVE_EVENT = 'object:endpoint'
+// フレームの見出しを書き換えるときに出すイベント
+export const FRAME_RENAME_EVENT = 'frame:rename'
 
 type Handlers = Record<string, (event: CanvasEvent) => void>
 

@@ -1,756 +1,257 @@
+import type { ReactNode } from 'react'
+
 export interface IconProps {
   className?: string
   size?: number
 }
 
-export const SelectIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
-  </svg>
+// 24×24 のます目に、太さ2の線で描くアイコンを作る。
+// 名前はボタンの側に付けるため、読み上げからは外す
+const createIcon = (displayName: string, content: ReactNode) => {
+  const Icon = ({ className, size = 20 }: IconProps) => (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {content}
+    </svg>
+  )
+  Icon.displayName = displayName
+  return Icon
+}
+
+// 線だけのアイコン
+const createPath = (displayName: string, d: string) => createIcon(displayName, <path d={d} />)
+
+// 整列のアイコンに使う、塗りつぶした長方形 [x, y, 幅, 高さ]
+const createBars = (displayName: string, line: string, bars: number[][]) =>
+  createIcon(
+    displayName,
+    <>
+      {line && <path d={line} />}
+      {bars.map(([x, y, width, height]) => (
+        <rect
+          key={`${x},${y}`}
+          x={x}
+          y={y}
+          width={width}
+          height={height}
+          rx="1"
+          fill="currentColor"
+          stroke="none"
+        />
+      ))}
+    </>
+  )
+
+// --- ツール ---
+
+export const SelectIcon = createPath('SelectIcon', 'M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z')
+export const HandIcon = createPath(
+  'HandIcon',
+  'M8 13V6.5a1.5 1.5 0 0 1 3 0V11V4.5a1.5 1.5 0 0 1 3 0V11V6a1.5 1.5 0 0 1 3 0v6V9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.6a6 6 0 0 1-4.7-2.3L4.4 15a1.6 1.6 0 0 1 2.4-2.1L8 14'
+)
+export const StickyIcon = createPath(
+  'StickyIcon',
+  'M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3zM15 3v6h6'
+)
+export const RectangleIcon = createIcon(
+  'RectangleIcon',
+  <rect x="3" y="4.5" width="18" height="15" rx="2" />
+)
+export const CircleIcon = createIcon('CircleIcon', <circle cx="12" cy="12" r="9" />)
+export const DiamondIcon = createPath('DiamondIcon', 'M12 3l9 9-9 9-9-9z')
+export const TriangleIcon = createPath('TriangleIcon', 'M12 4l9 16H3z')
+export const LineIcon = createPath('LineIcon', 'M5 19L19 5')
+export const ArrowIcon = createPath('ArrowIcon', 'M5 19L19 5M9 5h10v10')
+export const TextIcon = createPath('TextIcon', 'M5 7V4h14v3M9 20h6M12 4v16')
+export const PencilIcon = createPath(
+  'PencilIcon',
+  'M13 21h8M15.4 4.6a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3L8.5 19.5 3.5 20.5l1-5zM13 7l4 4'
+)
+export const EraserIcon = createPath(
+  'EraserIcon',
+  'M9 20l-4.6-4.6a2 2 0 0 1 0-2.8l8.2-8.2a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8L11 20M8 8.9l7 7M9 20h11'
+)
+export const FrameIcon = createPath('FrameIcon', 'M7 3v18M17 3v18M3 7h18M3 17h18')
+export const ImageIcon = createPath(
+  'ImageIcon',
+  'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 17l5-5 4 4 3-3 6 6M15.5 8.5h.01'
+)
+export const ScaleIcon = createPath('ScaleIcon', 'M4 14v6h6M20 10V4h-6M4 20L20 4')
+
+// --- 要素の種類 ---
+
+export const ComponentIcon = createPath(
+  'ComponentIcon',
+  'M12 2l3.5 3.5L12 9 8.5 5.5zM12 15l3.5 3.5L12 22l-3.5-3.5zM5.5 8.5L9 12l-3.5 3.5L2 12zM18.5 8.5L22 12l-3.5 3.5L15 12z'
+)
+export const InstanceIcon = createPath('InstanceIcon', 'M12 3l9 9-9 9-9-9z')
+export const PolygonIcon = DiamondIcon
+export const GroupIcon = createPath(
+  'GroupIcon',
+  'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z'
+)
+export const UngroupIcon = createPath('UngroupIcon', 'M4 4h9v9H4zM17 11h3v9h-9v-3')
+export const FolderIcon = createPath(
+  'FolderIcon',
+  'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'
+)
+export const LayersIcon = createPath('LayersIcon', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5')
+export const TokenIcon = createPath(
+  'TokenIcon',
+  'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2 0-1.5-1-1.5-1-2.5 0-1 .8-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01'
 )
 
-export const RectangleIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-  </svg>
-)
+// --- 操作 ---
 
-export const CircleIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <circle cx="12" cy="12" r="10" />
-  </svg>
+export const UndoIcon = createPath('UndoIcon', 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11')
+export const RedoIcon = createPath('RedoIcon', 'M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13')
+export const MenuIcon = createPath('MenuIcon', 'M4 6h16M4 12h16M4 18h16')
+export const MoreIcon = createPath('MoreIcon', 'M5 12h.01M12 12h.01M19 12h.01')
+export const PlusIcon = createPath('PlusIcon', 'M12 5v14M5 12h14')
+export const MinusIcon = createPath('MinusIcon', 'M5 12h14')
+export const XIcon = createPath('XIcon', 'M18 6L6 18M6 6l12 12')
+export const CheckIcon = createPath('CheckIcon', 'M5 12l5 5L20 7')
+export const SearchIcon = createIcon(
+  'SearchIcon',
+  <>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-4-4" />
+  </>
 )
-
-export const LineIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <line x1="5" y1="19" x2="19" y2="5" />
-  </svg>
+export const HelpIcon = createPath(
+  'HelpIcon',
+  'M8.5 8.5a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3v.5M12 19h.01'
 )
-
-export const ArrowIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <line x1="5" y1="12" x2="19" y2="12" />
-    <polyline points="12 5 19 12 12 19" />
-  </svg>
+export const EditIcon = createPath('EditIcon', 'M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19zM14 6.5l3.5 3.5')
+export const TrashIcon = createPath(
+  'TrashIcon',
+  'M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6'
 )
-
-export const TextIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <polyline points="4 7 4 4 20 4 20 7" />
-    <line x1="9" y1="20" x2="15" y2="20" />
-    <line x1="12" y1="4" x2="12" y2="20" />
-  </svg>
+export const LinkIcon = createPath(
+  'LinkIcon',
+  'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'
 )
-
-export const PencilIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M12 19l7-7 3 3-7 7-3-3z" />
-    <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
-    <path d="M2 2l7.586 7.586" />
-    <circle cx="11" cy="11" r="2" />
-  </svg>
+export const UnlinkIcon = createPath(
+  'UnlinkIcon',
+  'M18.8 13.2l1.7-1.7a5 5 0 0 0-7-7l-1.7 1.7M5.2 10.8l-1.7 1.7a5 5 0 0 0 7 7l1.7-1.7M3 3l18 18'
 )
+export const FitIcon = createPath('FitIcon', 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5')
 
-export const EyeIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
+// --- 状態・表示 ---
+
+export const EyeIcon = createIcon(
+  'EyeIcon',
+  <>
     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
     <circle cx="12" cy="12" r="3" />
-  </svg>
+  </>
 )
-
-export const EyeOffIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-    <line x1="1" y1="1" x2="23" y2="23" />
-  </svg>
+export const EyeOffIcon = createPath(
+  'EyeOffIcon',
+  'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22'
 )
-
-export const LockIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+export const LockIcon = createIcon(
+  'LockIcon',
+  <>
+    <rect x="3" y="11" width="18" height="11" rx="2" />
     <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-  </svg>
+  </>
 )
-
-export const UnlockIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+export const UnlockIcon = createIcon(
+  'UnlockIcon',
+  <>
+    <rect x="3" y="11" width="18" height="11" rx="2" />
     <path d="M7 11V7a5 5 0 0 1 9.9-1" />
-  </svg>
+  </>
 )
-
-export const TrashIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <polyline points="3 6 5 6 21 6" />
-    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-    <line x1="10" y1="11" x2="10" y2="17" />
-    <line x1="14" y1="11" x2="14" y2="17" />
-  </svg>
-)
-
-export const SunIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
+export const SunIcon = createIcon(
+  'SunIcon',
+  <>
     <circle cx="12" cy="12" r="5" />
-    <line x1="12" y1="1" x2="12" y2="3" />
-    <line x1="12" y1="21" x2="12" y2="23" />
-    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-    <line x1="1" y1="12" x2="3" y2="12" />
-    <line x1="21" y1="12" x2="23" y2="12" />
-    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-  </svg>
+    <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+  </>
 )
-
-export const MoonIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-  </svg>
+export const MoonIcon = createPath('MoonIcon', 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z')
+export const ArrowUpIcon = createPath('ArrowUpIcon', 'M18 15l-6-6-6 6')
+export const ArrowDownIcon = createPath('ArrowDownIcon', 'M6 9l6 6 6-6')
+export const ChevronRightIcon = createPath('ChevronRightIcon', 'M9 18l6-6-6-6')
+export const ChevronDownIcon = createPath('ChevronDownIcon', 'M6 9l6 6 6-6')
+export const PanelLeftIcon = createPath(
+  'PanelLeftIcon',
+  'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4v16'
 )
+export const SlidersIcon = createPath('SlidersIcon', 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4')
+export const RotationIcon = createPath('RotationIcon', 'M5 4v16h15M5 12a8 8 0 0 1 8 8')
+export const CornerIcon = createPath('CornerIcon', 'M4 20v-8a8 8 0 0 1 8-8h8')
 
-export const ArrowUpIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <polyline points="18 15 12 9 6 15" />
-  </svg>
+// --- 整列・配置 ---
+
+export const AlignLeftIcon = createBars('AlignLeftIcon', 'M4 3v18', [
+  [7, 6, 13, 4],
+  [7, 14, 8, 4],
+])
+export const AlignCenterHIcon = createBars('AlignCenterHIcon', 'M12 3v18', [
+  [4, 6, 16, 4],
+  [7, 14, 10, 4],
+])
+export const AlignRightIcon = createBars('AlignRightIcon', 'M20 3v18', [
+  [4, 6, 13, 4],
+  [9, 14, 8, 4],
+])
+export const AlignTopIcon = createBars('AlignTopIcon', 'M3 4h18', [
+  [6, 7, 4, 13],
+  [14, 7, 4, 8],
+])
+export const AlignMiddleVIcon = createBars('AlignMiddleVIcon', 'M3 12h18', [
+  [6, 4, 4, 16],
+  [14, 7, 4, 10],
+])
+export const AlignBottomIcon = createBars('AlignBottomIcon', 'M3 20h18', [
+  [6, 4, 4, 13],
+  [14, 9, 4, 8],
+])
+export const DistributeHorizontalIcon = createBars('DistributeHorizontalIcon', '', [
+  [3, 5, 3, 14],
+  [10.5, 5, 3, 14],
+  [18, 5, 3, 14],
+])
+export const DistributeVerticalIcon = createBars('DistributeVerticalIcon', '', [
+  [5, 3, 14, 3],
+  [5, 10.5, 14, 3],
+  [5, 18, 14, 3],
+])
+export const LayoutRowIcon = createPath('LayoutRowIcon', 'M4 6h6v12H4zM14 6h6v12h-6z')
+export const LayoutColumnIcon = createPath('LayoutColumnIcon', 'M6 4h12v6H6zM6 14h12v6H6z')
+
+// --- 文字・線 ---
+
+export const BoldIcon = createPath(
+  'BoldIcon',
+  'M7 5h5.5a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z'
 )
-
-export const ArrowDownIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <polyline points="6 9 12 15 18 9" />
-  </svg>
+export const TextLeftIcon = createPath('TextLeftIcon', 'M4 6h16M4 12h10M4 18h13')
+export const TextCenterIcon = createPath('TextCenterIcon', 'M4 6h16M7 12h10M5.5 18h13')
+export const TextRightIcon = createPath('TextRightIcon', 'M4 6h16M10 12h10M7 18h13')
+export const SolidLineIcon = createPath('SolidLineIcon', 'M3 12h18')
+export const DashedLineIcon = createPath('DashedLineIcon', 'M3 12h3M10.5 12h3M18 12h3')
+export const HeadNoneIcon = SolidLineIcon
+export const HeadEndIcon = createPath('HeadEndIcon', 'M3 12h18M15 6l6 6-6 6')
+export const HeadBothIcon = createPath('HeadBothIcon', 'M3 12h18M16 7l5 5-5 5M8 7l-5 5 5 5')
+export const EyedropperIcon = createPath(
+  'EyedropperIcon',
+  'M4 20l1-4 8.5-8.5 3 3L8 19zM12 6l6 6M14.5 5.5l1.8-1.8a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3l-1.8 1.8'
 )
-
-export const ChevronRightIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <polyline points="9 18 15 12 9 6" />
-  </svg>
-)
-
-export const ChevronDownIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <polyline points="6 9 12 15 18 9" />
-  </svg>
-)
-
-export const FolderIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-  </svg>
-)
-
-// 付箋（sticky note）アイコン。右下が折れた矩形で FigJam 等と近い表現
-export const StickyIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z" />
-    <path d="M15 3v6h6" />
-  </svg>
-)
-
-// --- 整列 / 分散アイコン（ガイド線=stroke、対象バー=fill） ---
-
-export const AlignLeftIcon = ({ className, size = 20 }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <line
-      x1="4"
-      y1="3"
-      x2="4"
-      y2="21"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    />
-    <rect x="6" y="6" width="13" height="4" rx="1" fill="currentColor" />
-    <rect x="6" y="14" width="8" height="4" rx="1" fill="currentColor" />
-  </svg>
-)
-
-export const AlignCenterHIcon = ({ className, size = 20 }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <line
-      x1="12"
-      y1="3"
-      x2="12"
-      y2="21"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    />
-    <rect x="4" y="6" width="16" height="4" rx="1" fill="currentColor" />
-    <rect x="7" y="14" width="10" height="4" rx="1" fill="currentColor" />
-  </svg>
-)
-
-export const AlignRightIcon = ({ className, size = 20 }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <line
-      x1="20"
-      y1="3"
-      x2="20"
-      y2="21"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    />
-    <rect x="5" y="6" width="13" height="4" rx="1" fill="currentColor" />
-    <rect x="10" y="14" width="8" height="4" rx="1" fill="currentColor" />
-  </svg>
-)
-
-export const AlignTopIcon = ({ className, size = 20 }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <line
-      x1="3"
-      y1="4"
-      x2="21"
-      y2="4"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    />
-    <rect x="6" y="6" width="4" height="13" rx="1" fill="currentColor" />
-    <rect x="14" y="6" width="4" height="8" rx="1" fill="currentColor" />
-  </svg>
-)
-
-export const AlignMiddleVIcon = ({ className, size = 20 }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <line
-      x1="3"
-      y1="12"
-      x2="21"
-      y2="12"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    />
-    <rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" />
-    <rect x="14" y="7" width="4" height="10" rx="1" fill="currentColor" />
-  </svg>
-)
-
-export const AlignBottomIcon = ({ className, size = 20 }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <line
-      x1="3"
-      y1="20"
-      x2="21"
-      y2="20"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    />
-    <rect x="6" y="5" width="4" height="13" rx="1" fill="currentColor" />
-    <rect x="14" y="10" width="4" height="8" rx="1" fill="currentColor" />
-  </svg>
-)
-
-export const DistributeHorizontalIcon = ({ className, size = 20 }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <rect x="3" y="5" width="3" height="14" rx="1" fill="currentColor" />
-    <rect x="10.5" y="5" width="3" height="14" rx="1" fill="currentColor" />
-    <rect x="18" y="5" width="3" height="14" rx="1" fill="currentColor" />
-  </svg>
-)
-
-export const DistributeVerticalIcon = ({ className, size = 20 }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <rect x="5" y="3" width="14" height="3" rx="1" fill="currentColor" />
-    <rect x="5" y="10.5" width="14" height="3" rx="1" fill="currentColor" />
-    <rect x="5" y="18" width="14" height="3" rx="1" fill="currentColor" />
-  </svg>
-)
-
-// --- 汎用グリフ置換アイコン ---
-
-export const PlusIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <line x1="12" y1="5" x2="12" y2="19" />
-    <line x1="5" y1="12" x2="19" y2="12" />
-  </svg>
-)
-
-export const XIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
-  </svg>
-)
-
-export const StarIcon = ({
-  className,
-  size = 20,
-  filled = false,
-}: IconProps & { filled?: boolean }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill={filled ? 'currentColor' : 'none'}
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-  </svg>
-)
-
-export const ComponentIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M12 2l3.5 3.5L12 9 8.5 5.5zM12 15l3.5 3.5L12 22l-3.5-3.5zM5.5 8.5L9 12l-3.5 3.5L2 12zM18.5 8.5L22 12l-3.5 3.5L15 12z" />
-  </svg>
-)
-
-export const InstanceIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M12 3l9 9-9 9-9-9z" />
-  </svg>
-)
-
-export const ScaleIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M4 14v6h6M20 10V4h-6M4 20L20 4" />
-  </svg>
-)
-
-export const LinkIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-  </svg>
-)
-
-export const UnlinkIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M18.8 13.2l1.7-1.7a5 5 0 0 0-7-7l-1.7 1.7M5.2 10.8l-1.7 1.7a5 5 0 0 0 7 7l1.7-1.7M3 3l18 18" />
-  </svg>
-)
-
-export const LayersIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" />
-  </svg>
-)
-
-export const TokenIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2 0-1.5-1-1.5-1-2.5 0-1 .8-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01" />
-  </svg>
-)
-
-export const SlidersIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4" />
-  </svg>
-)
-
-export const RotationIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M5 4v16h15M5 12a8 8 0 0 1 8 8" />
-  </svg>
-)
-
-export const MoreIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M5 12h.01M12 12h.01M19 12h.01" />
-  </svg>
-)
-
-export const CheckIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M5 12l5 5L20 7" />
-  </svg>
-)
-
-export const GroupIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z" />
-  </svg>
-)
-
-export const FrameIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    className={className}
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M7 3v18M17 3v18M3 7h18M3 17h18" />
-  </svg>
-)
-
-export const PolygonIcon = ({ className, size = 20 }: IconProps) => (
-  <svg
-    className={className}
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M12 3l9 9-9 9-9-9z" />
-  </svg>
+export const CopyIcon = createPath(
+  'CopyIcon',
+  'M10 8h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM5 16a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1'
 )

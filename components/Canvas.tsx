@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
-import SelectionBar from '@/components/board/SelectionBar'
+import FrameNameInput from '@/components/board/FrameNameInput'
 import ComponentEditBanner from '@/components/ComponentEditBanner'
 import Menu from '@/components/ui/Menu'
 import { useBoard } from '@/hooks/canvas/useBoard'
@@ -19,18 +19,17 @@ export default function Canvas() {
   const { menu, open, close, select } = useBoardMenu(canvas)
 
   return (
-    <div className="relative min-w-0 flex-1 overflow-hidden bg-board" {...drop}>
+    <div className="absolute inset-0 overflow-hidden" {...drop}>
       <div className="absolute inset-0" onContextMenu={open}>
         <canvas ref={canvasRef} />
       </div>
-      <SelectionBar canvas={canvas} />
+      <FrameNameInput />
       <ComponentEditBanner />
       {menu && (
         <Menu
           key={`${menu.x},${menu.y}`}
           label={EDITOR_LABELS.boardMenu}
-          x={menu.x}
-          y={menu.y}
+          at={menu}
           groups={menu.groups}
           onSelect={select}
           onClose={close}

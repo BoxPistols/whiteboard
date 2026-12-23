@@ -3,7 +3,7 @@ import type { ObjectProperties } from '../store'
 import type { StyleDefaults } from '../slices/styleDefaultsSlice'
 import { disconnect } from '../connectors/connectors'
 import { getLinearEndpoints, isLinearObject, setLinearEndpoints } from '../geometry/linear'
-import { resizeObjectTo } from '../geometry/resize'
+import { refitGroupInPlace, resizeObjectTo, setStrokeWidth } from '../geometry/resize'
 import { isSticky, markDirty } from '../label/shapeLabel'
 import { writeTextStyle, type TextStyle } from '../text/textStyle'
 import { isTextObject } from '../text/textTypes'
@@ -46,7 +46,7 @@ const setColor = (obj: fabric.Object, key: 'fill' | 'stroke', color: string, the
   obj.set({ [key]: color })
   if (key === 'stroke' && !obj.strokeWidth && color !== 'transparent') {
     // 太さが 0 のままだと、色を選んでも何も変わらないように見える
-    obj.set({ strokeWidth: DEFAULT_STROKE_WIDTH })
+    setStrokeWidth(obj, DEFAULT_STROKE_WIDTH)
   }
   // 付箋の色は、テーマを切り替えても変えない
   obj.data = isSticky(obj)
@@ -54,13 +54,12 @@ const setColor = (obj: fabric.Object, key: 'fill' | 'stroke', color: string, the
     : { ...obj.data, [key === 'fill' ? 'baseFill' : 'baseStroke']: color, baseTheme: theme }
 }
 
-const setStrokeWidth = (obj: fabric.Object, strokeWidth: number): void => {
-  if (isTextObject(obj) || isSticky(obj) || obj.type === 'image') return
-  obj.set({ strokeWidth, ...(obj.data?.isDashed && { strokeDashArray: dashFor(strokeWidth) }) })
-}
+// 線の太さや破線を持たない要素
+const hasNoOutline = (obj: fabric.Object): boolean =>
+  isTextObject(obj) || isSticky(obj) || obj.type === 'image'
 
 const setDashed = (obj: fabric.Object, isDashed: boolean): void => {
-  if (isTextObject(obj) || isSticky(obj) || obj.type === 'image') return
+  if (hasNoOutline(obj)) return
   obj.set({ strokeDashArray: isDashed ? dashFor(obj.strokeWidth ?? 0) : undefined })
   obj.data = { ...obj.data, isDashed }
 }
@@ -85,15 +84,17 @@ export const applyProperty = (
     // インスタンスの見た目は、部品の側か上書きで変える
     if (obj.data?.type === 'instance') return
     ;(obj as fabric.Group).getObjects().forEach((o) => applyProperty(o, key, value, theme))
-    obj.dirty = true
+    // 線の太さや文字の大きさで、中の要素の大きさが変わることがある
+    refitGroupInPlace(obj)
     return
   }
   dropTokenRef(obj, key)
   if (DETACHING_KEYS.has(key)) disconnect(obj)
   if (TEXT_KEYS.has(key)) writeTextStyle(obj, { [key]: value } as TextStyle, theme)
   else if (key === 'fill' || key === 'stroke') setColor(obj, key, value as string, theme)
-  else if (key === 'strokeWidth') setStrokeWidth(obj, value as number)
-  else if (key === 'isDashed') setDashed(obj, value as boolean)
+  else if (key === 'strokeWidth') {
+    if (!hasNoOutline(obj)) setStrokeWidth(obj, value as number)
+  } else if (key === 'isDashed') setDashed(obj, value as boolean)
   else if (key === 'heads') setHeads(obj, value as LineHeads)
   else if (key === 'cornerRadius') {
     if (obj.type === 'rect') (obj as fabric.Rect).set({ rx: Number(value), ry: Number(value) })

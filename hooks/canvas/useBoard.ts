@@ -11,6 +11,7 @@ import { useGrid } from './useGrid'
 import { useGroupEditing } from './useGroupEditing'
 import { useInlineText } from './useInlineText'
 import { useInteractionRules } from './useInteractionRules'
+import { useKeyboardReveal } from './useKeyboardReveal'
 import { useLineTools } from './useLineTools'
 import { useMoveSnapping } from './useMoveSnapping'
 import { usePageSync } from './usePageSync'
@@ -42,6 +43,7 @@ export const useBoard = (canvas: fabric.Canvas | null) => {
   useComponentEditScope(canvas)
   useSelectionGestures(canvas)
   useInlineText(canvas)
+  useKeyboardReveal(canvas)
 
   useShapeTools(canvas)
   useLineTools(canvas)

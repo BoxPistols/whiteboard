@@ -3,8 +3,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useCanvasStore } from '@/lib/store'
 import { useModalA11y } from '@/lib/useModalA11y'
-import HexColorInput from './HexColorInput'
-import NumberInput from './NumberInput'
+import HexInput from './color/HexInput'
+import NumberInput from './ui/NumberInput'
 import { exportToDTCG, importFromDTCG } from '@/lib/tokens/dtcg'
 import type { DesignToken, TokenType, ModeId, TokenValue } from '@/lib/tokens/tokenTypes'
 import {
@@ -37,23 +37,12 @@ function ValueEditor({
           className="w-8 h-8 border border-gray-300 dark:border-gray-600 rounded cursor-pointer shrink-0"
           aria-label={TOKEN_LABELS.value}
         />
-        <HexColorInput
-          value={color}
-          onChange={onChange}
-          className="w-24 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 font-mono"
-        />
+        <HexInput value={color} onChange={onChange} />
       </div>
     )
   }
   const num = typeof raw === 'number' ? raw : Number(raw) || 0
-  return (
-    <NumberInput
-      value={num}
-      onValueChange={onChange}
-      aria-label={TOKEN_LABELS.value}
-      className="w-24 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-    />
-  )
+  return <NumberInput label={TOKEN_LABELS.value} value={num} onChange={onChange} className="w-24" />
 }
 
 export default function TokenManagerModal() {

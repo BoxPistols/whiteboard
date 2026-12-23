@@ -25,7 +25,7 @@ export interface FramesSlice {
   frameSelection: () => void
   // フレームの自動配置を設定する（null で解除）
   setFrameLayout: (patch: Partial<FrameLayout> | null) => void
-  // フレームの見出しを変える
+  // フレームの見出しを変える（レイヤーの名前も変えるときは updateLayerName を使う）
   renameFrame: (objectId: string, name: string) => void
   // 要素が属するフレームを位置から決め直し、自動配置のフレームを整える
   settleFrames: (moved?: fabric.Object[]) => void

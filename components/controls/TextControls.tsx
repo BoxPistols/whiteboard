@@ -1,0 +1,94 @@
+'use client'
+
+import { BoldIcon, TextCenterIcon, TextLeftIcon, TextRightIcon } from '@/components/icons'
+import IconButton from '@/components/ui/IconButton'
+import NumberInput from '@/components/ui/NumberInput'
+import PopoverButton from '@/components/ui/PopoverButton'
+import Segmented from '@/components/ui/Segmented'
+import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
+import { hasValue, sharedValue } from '@/lib/editor/selectionValues'
+import type { ObjectProperties } from '@/lib/store'
+
+export const MIN_FONT_SIZE = 1
+export const MAX_FONT_SIZE = 400
+
+// よく使う大きさ
+const SIZES = [
+  { value: 14, label: '小' },
+  { value: 20, label: '中' },
+  { value: 32, label: '大' },
+  { value: 56, label: '特大' },
+] as const
+
+export const TEXT_ALIGN_OPTIONS = [
+  { value: 'left', label: STYLE_LABELS.alignLeft, Icon: TextLeftIcon },
+  { value: 'center', label: STYLE_LABELS.alignCenter, Icon: TextCenterIcon },
+  { value: 'right', label: STYLE_LABELS.alignRight, Icon: TextRightIcon },
+] as const
+
+interface TextControlsProps {
+  props: ObjectProperties
+  onChange: (key: keyof ObjectProperties, value: string | number | boolean) => void
+}
+
+// 文字の大きさ・太字・位置
+export default function TextControls({ props, onChange }: TextControlsProps) {
+  const size = sharedValue(props, 'fontSize')
+  const align = sharedValue(props, 'textAlign')
+  const isBold = sharedValue(props, 'bold')
+  const { Icon: AlignIcon } =
+    TEXT_ALIGN_OPTIONS.find((option) => option.value === align) ?? TEXT_ALIGN_OPTIONS[0]
+
+  return (
+    <>
+      <PopoverButton
+        label={STYLE_LABELS.textSize}
+        side="top"
+        gap={12}
+        className="px-1.5 text-sm tabular-nums"
+        face={size === undefined ? '–' : Math.round(size)}
+      >
+        <div className="flex items-center gap-2">
+          <Segmented
+            label={STYLE_LABELS.textSize}
+            options={SIZES}
+            value={size === undefined ? undefined : Math.round(size)}
+            onChange={(next) => onChange('fontSize', next)}
+          />
+          <NumberInput
+            label={PANEL_LABELS.fontSize}
+            value={size === undefined ? undefined : Math.round(size)}
+            onChange={(next) => onChange('fontSize', next)}
+            min={MIN_FONT_SIZE}
+            max={MAX_FONT_SIZE}
+            className="w-16"
+          />
+        </div>
+      </PopoverButton>
+      {hasValue(props, 'bold') && (
+        <IconButton
+          label={STYLE_LABELS.bold}
+          isActive={!!isBold}
+          onClick={() => onChange('bold', !isBold)}
+        >
+          <BoldIcon size={18} />
+        </IconButton>
+      )}
+      {hasValue(props, 'textAlign') && (
+        <PopoverButton
+          label={STYLE_LABELS.textAlign}
+          side="top"
+          gap={12}
+          face={<AlignIcon size={18} />}
+        >
+          <Segmented
+            label={STYLE_LABELS.textAlign}
+            options={TEXT_ALIGN_OPTIONS}
+            value={align}
+            onChange={(next) => onChange('textAlign', next)}
+          />
+        </PopoverButton>
+      )}
+    </>
+  )
+}

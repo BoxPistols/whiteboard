@@ -1,48 +1,101 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { fabric } from 'fabric'
-import AlignmentPanel from '@/components/AlignmentPanel'
+import { FLOATING_CLASS } from '@/components/ui/styles'
+import { useIsWriting } from '@/hooks/canvas/useIsWriting'
 import { useSelectionAnchor } from '@/hooks/canvas/useSelectionAnchor'
-import { runCommand } from '@/lib/commands/commands'
-import { MULTI_SELECTION_ID } from '@/lib/editor/objectProps'
+import { useFloating } from '@/hooks/useFloating'
+import type { AnchorRect } from '@/lib/dom/placement'
+import { EDITOR_LABELS } from '@/lib/editor/labels'
 import type { SceneBox } from '@/lib/geometry/absolute'
-import { useCanvasStore } from '@/lib/store'
+import { useCanvasStore, type SelectionKind } from '@/lib/store'
+import SelectionActions from './selection/SelectionActions'
+
+const BAR_CLASS = `pointer-events-auto flex h-10 items-center gap-0.5 rounded-lg p-1 touch:h-[52px] ${FLOATING_CLASS}`
 
 const GAP = 12
-const BAR_HEIGHT = 40
+// フレームの上には見出しがある
+const FRAME_GAP = 32
+// 要素の下には回転のつまみがある
+const BELOW_GAP = 44
+// 左上のメニューと、下のツールバーには重ねない
+const TOP_INSET = 48
+const BOTTOM_INSET = 56
 
-interface SelectionBarProps {
-  canvas: fabric.Canvas | null
+interface FloatingBarProps {
+  canvas: fabric.Canvas
+  // 選択中の要素の範囲（キャンバスの左上から測った画面上の位置）
+  box: SceneBox
+  kind: SelectionKind
+  children: ReactNode
 }
 
-// 選んだ要素のそばに出す操作バー
-export default function SelectionBar({ canvas }: SelectionBarProps) {
-  const [box, setBox] = useState<SceneBox | null>(null)
-  const handleChange = useCallback((next: SceneBox | null) => setBox(next), [])
-  useSelectionAnchor(canvas, handleChange)
-  const isMulti = useCanvasStore((s) => s.selectedObjectId === MULTI_SELECTION_ID)
-  if (!box || !isMulti) return null
+function FloatingBar({ canvas, box, kind, children }: FloatingBarProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const getBounds = (): AnchorRect => {
+    const { left, right, top, bottom } = canvas.getElement().getBoundingClientRect()
+    return { left, right, top: top + TOP_INSET, bottom: bottom - BOTTOM_INSET }
+  }
+  const getAnchor = (): AnchorRect => {
+    const { left, top } = canvas.getElement().getBoundingClientRect()
+    return {
+      left: left + box.left,
+      right: left + box.left + box.width,
+      top: top + box.top,
+      bottom: top + box.top + box.height,
+    }
+  }
+  const placement = {
+    side: 'top',
+    align: 'center',
+    gap: kind === 'frame' ? FRAME_GAP : GAP,
+    flipGap: BELOW_GAP,
+  } as const
+  const style = useFloating(ref, getAnchor, placement, getBounds)
 
-  const isAbove = box.top - GAP - BAR_HEIGHT > 0
   return (
     <div
-      className="absolute z-10 -translate-x-1/2"
-      style={{
-        left: box.left + box.width / 2,
-        top: isAbove ? box.top - GAP - BAR_HEIGHT : box.top + box.height + GAP,
-      }}
+      ref={ref}
+      role="toolbar"
+      aria-label={EDITOR_LABELS.selectionBar}
+      style={style}
+      className={`fixed z-20 ${BAR_CLASS}`}
     >
-      <AlignmentPanel
-        onAlignLeft={() => runCommand('align:left')}
-        onAlignCenter={() => runCommand('align:center')}
-        onAlignRight={() => runCommand('align:right')}
-        onAlignTop={() => runCommand('align:top')}
-        onAlignMiddle={() => runCommand('align:middle')}
-        onAlignBottom={() => runCommand('align:bottom')}
-        onDistributeHorizontal={() => runCommand('align:distributeH')}
-        onDistributeVertical={() => runCommand('align:distributeV')}
-      />
+      {children}
+    </div>
+  )
+}
+
+interface SelectionBarProps {
+  // 選んだ要素のそばに浮かせる。狭い画面では、置かれた場所にそのまま出す
+  isFloating?: boolean
+}
+
+// 選んだ要素に、よく使う操作を並べたバー
+export default function SelectionBar({ isFloating }: SelectionBarProps) {
+  const canvas = useCanvasStore((s) => s.fabricCanvas)
+  const props = useCanvasStore((s) => s.selectedObjectProps)
+  const [box, setBox] = useState<SceneBox | null>(null)
+  const isWriting = useIsWriting(canvas)
+  useSelectionAnchor(canvas, setBox)
+  if (!canvas || !box || !props?.kind) return null
+
+  const actions = <SelectionActions props={props} isWriting={isWriting} isDocked={!isFloating} />
+  if (isFloating) {
+    return (
+      <FloatingBar canvas={canvas} box={box} kind={props.kind}>
+        {actions}
+      </FloatingBar>
+    )
+  }
+  return (
+    <div
+      role="toolbar"
+      aria-label={EDITOR_LABELS.selectionBar}
+      className={`${BAR_CLASS} max-w-full`}
+    >
+      {actions}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import type { Tool } from '@/types'
 import { isInstance } from '../components/nodePaths'
 import { getSelectedRoots } from '../editor/objectGraph'
+import { toggleAllPanels } from '../editor/panels'
 import { getLastPointer } from '../editor/pointerPosition'
 import { pasteFromMenu, writeSystemClipboard } from '../editor/systemClipboard'
 import { DEFAULT_LAYOUT, isFrame } from '../frames/frames'
@@ -184,13 +185,7 @@ const viewCommands: CommandTable = {
   zoomToFit: { run: ({ state }) => state.zoomToFit() },
   zoomToSelection: { isEnabled: hasSelection, run: ({ state }) => state.zoomToSelection() },
   showShortcuts: { run: ({ state }) => state.setShowShortcutsModal(true) },
-  togglePanels: {
-    run: ({ state }) => {
-      const isHiding = state.showLeftPanel || state.showRightPanel
-      if (state.showLeftPanel === isHiding) state.toggleLeftPanel()
-      if (state.showRightPanel === isHiding) state.toggleRightPanel()
-    },
-  },
+  togglePanels: { run: () => toggleAllPanels() },
 }
 
 // 操作の一覧。キー・右クリックメニュー・ツールバーは、すべてここを通して実行する

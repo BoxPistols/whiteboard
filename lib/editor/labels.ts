@@ -6,45 +6,144 @@ export const EDITOR_LABELS = {
   unlock: 'ロックを解除',
   stopAutoLayout: '自動で並べるのをやめる',
   boardMenu: 'ボードの操作',
+  toolbar: 'ツール',
+  shapes: '図形',
+  lines: '線・矢印',
+  lockTool: '続けて使う',
+  selectionBar: '選択中の要素の操作',
+  frameName: 'フレームの名前',
 } as const
 
 export const PANEL_LABELS = {
   layers: 'レイヤー',
-  assets: 'アセット',
+  assets: '部品',
   tokens: 'トークン',
-  properties: 'プロパティ',
-  selectHint: '要素を選択すると、ここで調整できます',
-  layout: 'レイアウト',
+  leftPanel: 'レイヤー・部品',
+  properties: '詳しい設定',
+  multiple: '個を選択中',
+  mixed: '混在',
+  position: '位置と大きさ',
   length: '長さ',
   width: '幅',
   height: '高さ',
   rotation: '回転',
   cornerRadius: '角丸',
   lockAspect: '縦横比を固定',
-  unlockAspect: '縦横比の固定を解除',
   opacity: '不透明度',
   fill: '塗り',
   stroke: '線',
   strokeWidth: '線の太さ',
   text: '文字',
   fontSize: '文字サイズ',
-  palette: 'パレット',
   groupColors: 'グループ内の色',
   close: '閉じる',
-  notes: 'ページメモ',
+  done: '完了',
+  resize: 'パネルの幅を変える',
+  board: 'ボードの設定',
+  background: '背景',
+  grid: 'グリッド',
+  gridShow: '表示する',
+  gridSnap: 'グリッドに合わせて置く',
+  gridSize: '間隔',
+  gridColor: 'グリッドの色',
+  gridOpacity: '濃さ',
+  notes: 'メモ',
+  notesHint: 'このページのメモ',
+  behavior: '操作',
+  nudge: 'Shift+矢印キーで動く幅',
+  autoTextColor: '背景に合わせて文字色を変える',
+} as const
+
+// 色・線・文字など、見た目の設定
+export const STYLE_LABELS = {
+  color: '色',
+  fill: '塗りの色',
+  stroke: '線の色',
+  textFill: '文字の色',
+  lineStyle: '線の太さと種類',
+  lineWidth: '太さ',
+  solid: '実線',
+  dashed: '破線',
+  heads: '矢じり',
+  headNone: '矢じりなし',
+  headEnd: '片側だけ',
+  headBoth: '両側',
+  textSize: '文字の大きさ',
+  bold: '太字',
+  textAlign: '文字の位置',
+  alignLeft: '左に寄せる',
+  alignCenter: '中央に寄せる',
+  alignRight: '右に寄せる',
+  alignTop: '上に寄せる',
+  alignMiddle: '上下の中央に寄せる',
+  alignBottom: '下に寄せる',
+  arrange: '整列',
+  layout: '並べ方',
+  layoutNone: '自由に置く',
+  layoutRow: '横に並べる',
+  layoutColumn: '縦に並べる',
+  layoutGap: '間隔',
+  layoutPadding: '余白',
+  layoutAlign: 'そろえ方',
+  more: 'その他の操作',
+} as const
+
+export const COLOR_LABELS = {
+  picker: '色を選ぶ',
+  transparent: '透明',
+  hex: '色の番号（HEX）',
+  custom: '好きな色を作る',
+  eyedropper: '画面から色を取る',
+  recent: '最近使った色',
+  tokens: 'トークン',
 } as const
 
 export const FILE_LABELS = {
-  menu: 'ファイル',
+  menu: 'メニュー',
+  addImage: '画像を追加',
   exportJson: 'JSON で書き出す',
   exportSvg: 'SVG で書き出す',
   exportPng: 'PNG で書き出す',
   importJson: 'JSON を読み込む',
   importError: 'ファイルを読み込めませんでした。このツールで書き出した JSON か確認してください。',
+  darkMode: 'ダークモード',
   reset: 'すべてのページを消去',
   resetConfirm:
-    'すべてのページの内容を消去しますか？この操作は取り消せません。（登録済みのコンポーネントとトークンは残ります）',
+    'すべてのページの内容を消去しますか？この操作は取り消せません。（登録済みの部品とトークンは残ります）',
 } as const
 
-export const SCALE_LABEL = '拡大縮小'
-export const SCALE_HINT = '拡大縮小 (K)：線幅・文字・矢じりも含めて比例で変形'
+export const PAGE_LABELS = {
+  switcher: 'ページを切り替える',
+  defaultName: 'ページ',
+  add: 'ページを追加',
+  rename: 'ページの名前を変える',
+  remove: 'ページを削除',
+  removeConfirm: 'を削除しますか？この操作は取り消せません。',
+} as const
+
+export const ZOOM_LABELS = {
+  menu: '表示の大きさ',
+  percent: '倍率',
+} as const
+
+export const HELP_LABELS = {
+  open: '使い方とキー操作',
+} as const
+
+// 何も置いていないボードに出す案内
+export const GUIDE_LABELS = {
+  title: '最初の1つを置く',
+  write: 'ダブルクリックで文字',
+  writeTouch: 'ダブルタップで文字',
+  pan: 'ドラッグで移動',
+  panTouch: '2本指で移動・拡大',
+} as const
+
+export const SAVE_LABELS = {
+  failed: '保存に失敗しました',
+  failedHint:
+    'データを保存できませんでした。メニューの「JSON で書き出す」で、作業内容を手元に残してください。',
+} as const
+
+export const SCALE_LABEL = '線や文字も一緒に拡大縮小'
+export const SCALE_HINT = 'オンの間は、角をつまむと線の太さや文字も含めて比例で変わります'

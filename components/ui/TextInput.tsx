@@ -1,0 +1,100 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { useCommitOnOutsidePress } from '@/hooks/useCommitOnOutsidePress'
+import { isCommandPressed } from '@/lib/dom/platform'
+import { INPUT_CLASS } from './styles'
+
+interface TextInputProps {
+  label: string
+  value: string
+  onCommit: (value: string) => void
+  // 変えずに終えたとき、または Esc でやめたとき
+  onCancel?: () => void
+  placeholder?: string
+  // 開いたらすぐ打てるようにする（名前の変更など）
+  isAutoFocus?: boolean
+  // 複数行。Enter は改行になり、⌘Enter（Ctrl+Enter）か、欄を離れたときに確定する
+  isMultiline?: boolean
+  className?: string
+}
+
+const MAX_ROWS = 4
+
+// 文字の入力欄。打っている途中は手元に置き、Enter（複数行では ⌘Enter）か、
+// 欄を離れたときに確定する
+export default function TextInput({
+  label,
+  value,
+  onCommit,
+  onCancel,
+  placeholder,
+  isAutoFocus,
+  isMultiline,
+  className = '',
+}: TextInputProps) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const areaRef = useRef<HTMLTextAreaElement>(null)
+  const isCancelled = useRef(false)
+  const [draft, setDraft] = useState(value)
+
+  useEffect(() => setDraft(value), [value])
+
+  useEffect(() => {
+    if (!isAutoFocus) return
+    const element = inputRef.current ?? areaRef.current
+    element?.focus()
+    element?.select()
+  }, [isAutoFocus])
+
+  const commit = () => {
+    if (isCancelled.current) return
+    if (draft !== value) onCommit(draft)
+    else onCancel?.()
+  }
+  useCommitOnOutsidePress(isMultiline ? areaRef : inputRef, commit)
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    // 日本語の変換を確定する Enter では、入力を終えない
+    if (e.nativeEvent.isComposing) return
+    if (e.key === 'Enter' && (!isMultiline || isCommandPressed(e.nativeEvent))) {
+      e.preventDefault()
+      e.currentTarget.blur()
+    }
+    if (e.key === 'Escape') {
+      isCancelled.current = true
+      setDraft(value)
+      e.currentTarget.blur()
+      isCancelled.current = false
+      onCancel?.()
+    }
+  }
+
+  const shared = {
+    value: draft,
+    placeholder,
+    'aria-label': label,
+    onKeyDown: handleKeyDown,
+    onBlur: commit,
+  }
+  if (isMultiline) {
+    return (
+      <textarea
+        ref={areaRef}
+        rows={Math.min(MAX_ROWS, draft.split('\n').length)}
+        onChange={(e) => setDraft(e.target.value)}
+        className={`w-full min-w-0 resize-y rounded border border-line bg-raised px-2 py-1.5 text-sm text-ink placeholder:text-sub focus:border-accent focus:outline-none ${className}`}
+        {...shared}
+      />
+    )
+  }
+  return (
+    <input
+      ref={inputRef}
+      type="text"
+      onChange={(e) => setDraft(e.target.value)}
+      className={`${INPUT_CLASS} ${className}`}
+      {...shared}
+    />
+  )
+}

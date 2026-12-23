@@ -394,14 +394,18 @@ export const applyResize = (
   obj.setCoords()
 }
 
-// パネル表示用の寸法（線幅を含まない。線/矢印は長さ）
-export const getObjectSize = (obj: fabric.Object): Size => {
-  if (isLinearObject(obj)) return { width: getLinearLength(obj), height: 0 }
-  return {
-    width: (obj.width ?? 0) * (obj.scaleX ?? 1),
-    height: (obj.height ?? 0) * (obj.scaleY ?? 1),
-  }
+// 線の太さを変える。見えている大きさと位置は変えない（太らせる分は、図形の内側で吸収する）
+export const setStrokeWidth = (obj: fabric.Object, strokeWidth: number): void => {
+  const center = obj.getCenterPoint()
+  if (isLinearObject(obj)) setLineWidth(obj, strokeWidth)
+  else applyOwnAxes({ ...captureGeometry(obj), strokeWidth }, 1, 1, 1)
+  setCenter(obj, center)
+  obj.setCoords()
 }
+
+// パネルに出す寸法（見えている大きさ。線/矢印は長さ）
+export const getObjectSize = (obj: fabric.Object): Size =>
+  isLinearObject(obj) ? { width: getLinearLength(obj), height: 0 } : getOuterSize(obj)
 
 // パネルなどから寸法を数値指定する。左上（回転時は左上角）を固定する
 export const resizeObjectTo = (
@@ -413,12 +417,11 @@ export const resizeObjectTo = (
     if (target.width) setLinearLength(obj, target.width)
     return
   }
-  const size = getObjectSize(obj)
   const snap = captureGeometry(obj)
-  const ratio = (next: number | undefined, inner: number, outer: number) =>
-    next === undefined || outer <= 0 ? undefined : (next + outer - inner) / outer
-  const fx = ratio(target.width, size.width, snap.outer.width)
-  const fy = ratio(target.height, size.height, snap.outer.height)
+  const ratio = (next: number | undefined, current: number) =>
+    next === undefined || current <= 0 ? undefined : next / current
+  const fx = ratio(target.width, snap.outer.width)
+  const fy = ratio(target.height, snap.outer.height)
   const isUniform = lockAspect || snap.kind === 'text'
   const point = obj.translateToOriginPoint(obj.getCenterPoint(), 'left', 'top')
   applyResize(

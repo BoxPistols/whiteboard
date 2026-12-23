@@ -20,11 +20,18 @@ const SMALL_SIDE_PX = 36
 // 細い線を、線の近くをクリックして選べるようにする許容幅
 export const LINE_HIT_TOLERANCE = 6
 
+// 回転のつまみは、上に出る操作バーと重ならないよう、要素の下に置く
+const ROTATE_OFFSET = 24
+const ROTATE_CURSOR = 'grab'
+
 const HORIZONTAL_SIDES = ['ml', 'mr']
 const VERTICAL_SIDES = ['mt', 'mb']
 
 const { drawControls } = fabric.Object.prototype
 const { getVisibility } = fabric.Control.prototype
+const { renderCircleControl } = (
+  fabric as unknown as { controlsUtils: { renderCircleControl: fabric.Control['render'] } }
+).controlsUtils
 
 // 小さく見えている辺のつまみは隠す（角のつまみと重なり、本体をつかめなくなるため）
 const isRoomy = (obj: fabric.Object, key: string): boolean => {
@@ -49,6 +56,13 @@ export const applySelectionStyle = (): void => {
     drawControls(this: fabric.Object, ...args: Parameters<typeof drawControls>) {
       return this.group?.type === 'group' ? this : drawControls.apply(this, args)
     },
+  })
+  Object.assign(fabric.Object.prototype.controls.mtr, {
+    y: 0.5,
+    offsetY: ROTATE_OFFSET,
+    withConnection: false,
+    cursorStyle: ROTATE_CURSOR,
+    render: renderCircleControl,
   })
   Object.assign(fabric.Control.prototype, {
     // ロックした要素は、レイヤーの一覧から選んでも、つまみでは動かせないようにする

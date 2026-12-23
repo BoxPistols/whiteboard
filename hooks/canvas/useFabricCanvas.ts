@@ -2,7 +2,8 @@ import { useEffect, useState, type RefObject } from 'react'
 import { fabric } from 'fabric'
 import { listen } from '@/lib/canvas/events'
 import { installInteractionPolicy } from '@/lib/canvas/interaction'
-import { installFading } from '@/lib/canvas/renderHooks'
+import { installRenderHooks } from '@/lib/canvas/renderHooks'
+import { panBy } from '@/lib/canvas/viewport'
 import {
   applyObjectBehavior,
   applySelectionStyle,
@@ -17,7 +18,7 @@ import { useCanvasStore } from '@/lib/store'
 applySelectionStyle()
 installLabelRendering()
 installSmartWrap()
-installFading()
+installRenderHooks()
 installInteractionPolicy()
 
 const CANVAS_OPTIONS: fabric.ICanvasOptions = {
@@ -50,9 +51,14 @@ export const useFabricCanvas = (ref: RefObject<HTMLCanvasElement | null>): fabri
         if (target) applyObjectBehavior(target)
       },
     })
+    let origin = container.getBoundingClientRect()
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
+      const rect = container.getBoundingClientRect()
       next.setDimensions({ width, height })
+      // 左のパネルを開閉しても、描いたものが画面の上で動かないようにする
+      panBy(next, origin.left - rect.left, origin.top - rect.top)
+      origin = rect
       next.renderAll()
     })
     observer.observe(container)

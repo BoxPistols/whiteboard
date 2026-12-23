@@ -24,8 +24,9 @@ const RIGHT_PANEL_MIN = 250
 const RIGHT_PANEL_MAX = 500
 
 export const createPanelSlice: StateCreator<CanvasStore, [], [], PanelSlice> = (set) => ({
-  showLeftPanel: true,
-  showRightPanel: true,
+  // はじめはボードだけを広く見せる
+  showLeftPanel: false,
+  showRightPanel: false,
   leftPanelWidth: 240,
   leftTab: 'layers',
   setLeftTab: (tab) => set({ leftTab: tab }),

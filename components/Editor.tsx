@@ -1,163 +1,77 @@
 'use client'
 
-import { useState, useEffect } from 'react'
 import Canvas from '@/components/Canvas'
-import Toolbar from '@/components/Toolbar'
+import Dock from '@/components/board/Dock'
+import EmptyGuide from '@/components/board/EmptyGuide'
+import SelectionBar from '@/components/board/SelectionBar'
+import TopBar from '@/components/board/TopBar'
+import TopRightBar from '@/components/board/TopRightBar'
 import LeftPanel from '@/components/LeftPanel'
-import MobilePanels from '@/components/MobilePanels'
+import MobileSheet from '@/components/MobileSheet'
 import PropertiesPanel from '@/components/PropertiesPanel'
-import ShortcutsModal from '@/components/ShortcutsModal'
-import TokenManagerModal from '@/components/TokenManagerModal'
-import { ChevronRightIcon } from '@/components/icons'
 import SaveIndicator from '@/components/SaveIndicator'
+import ShortcutsModal from '@/components/ShortcutsModal'
+import SidePanel from '@/components/SidePanel'
+import TokenManagerModal from '@/components/TokenManagerModal'
+import { useKeyboardInset } from '@/hooks/useKeyboardInset'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { useSavedSettings } from '@/hooks/useSavedSettings'
+import { PANEL_LABELS } from '@/lib/editor/labels'
+import { WIDE_QUERY } from '@/lib/editor/panels'
 import { useCanvasStore } from '@/lib/store'
 
-const DESKTOP_QUERY = '(min-width: 768px)'
-
+// 画面全体の配置。ボードを広く見せ、道具はその上に浮かせる。
+// 広い画面ではパネルを左右に、狭い画面では下に出す
 export default function Editor() {
-  const {
-    showLeftPanel,
-    showRightPanel,
-    leftPanelWidth,
-    rightPanelWidth,
-    toggleLeftPanel,
-    toggleRightPanel,
-    setLeftPanelWidth,
-    setRightPanelWidth,
-    loadSavedShortcuts,
-    loadSavedNudgeAmount,
-    loadSavedTokens,
-    loadSavedComponents,
-    initializePages,
-  } = useCanvasStore()
-  const isDesktop = useMediaQuery(DESKTOP_QUERY)
+  useSavedSettings()
   useKeyboardShortcuts()
-
-  // 保存されたショートカット設定、ナッジ設定、デザイントークンを読み込み＆IndexedDBからページデータ復元
-  useEffect(() => {
-    loadSavedShortcuts()
-    loadSavedNudgeAmount()
-    loadSavedTokens()
-    // ページ内のインスタンスを最新版に合わせられるよう、コンポーネントを先に読み込む
-    void loadSavedComponents()
-      .catch((e) => console.error('Failed to load components:', e))
-      .then(initializePages)
-  }, [
-    loadSavedShortcuts,
-    loadSavedNudgeAmount,
-    loadSavedTokens,
-    loadSavedComponents,
-    initializePages,
-  ])
-
-  const [isResizingLeft, setIsResizingLeft] = useState(false)
-  const [isResizingRight, setIsResizingRight] = useState(false)
-
-  // リサイズハンドル処理
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (isResizingLeft) {
-        const newWidth = Math.max(200, Math.min(e.clientX, 400))
-        setLeftPanelWidth(newWidth)
-      }
-      if (isResizingRight) {
-        const newWidth = Math.max(250, Math.min(window.innerWidth - e.clientX, 500))
-        setRightPanelWidth(newWidth)
-      }
-    }
-
-    const handleMouseUp = () => {
-      setIsResizingLeft(false)
-      setIsResizingRight(false)
-    }
-
-    if (isResizingLeft || isResizingRight) {
-      document.addEventListener('mousemove', handleMouseMove)
-      document.addEventListener('mouseup', handleMouseUp)
-
-      return () => {
-        document.removeEventListener('mousemove', handleMouseMove)
-        document.removeEventListener('mouseup', handleMouseUp)
-      }
-    }
-  }, [isResizingLeft, isResizingRight, setLeftPanelWidth, setRightPanelWidth])
+  useKeyboardInset()
+  const isWide = useMediaQuery(WIDE_QUERY)
+  const isLeftOpen = useCanvasStore((s) => s.showLeftPanel)
+  const isRightOpen = useCanvasStore((s) => s.showRightPanel)
+  const leftPanelWidth = useCanvasStore((s) => s.leftPanelWidth)
+  const rightPanelWidth = useCanvasStore((s) => s.rightPanelWidth)
+  const setLeftPanelWidth = useCanvasStore((s) => s.setLeftPanelWidth)
+  const setRightPanelWidth = useCanvasStore((s) => s.setRightPanelWidth)
+  const sheet = isRightOpen ? 'right' : isLeftOpen ? 'left' : null
 
   return (
-    // h-screen + overflow-hidden: ページ全体の高さを画面に固定し、内側リストだけスクロールさせる
-    <main className="flex h-dvh flex-col overflow-hidden touch-none">
-      <Toolbar />
-      <div className="flex flex-1 overflow-hidden relative">
-        {/* 左パネルトグルボタン＋パネル */}
-        {isDesktop && (
-          <div
-            className="relative z-40 flex-shrink-0"
-            style={{ width: showLeftPanel ? `${leftPanelWidth}px` : '0px' }}
-          >
-            {/* パネル本体 */}
-            {showLeftPanel && <LeftPanel />}
-
-            {/* リサイズハンドル */}
-            {showLeftPanel && (
-              <div
-                className="absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-blue-500 transition-colors z-50"
-                onMouseDown={() => setIsResizingLeft(true)}
-                title="ドラッグしてリサイズ"
-              />
-            )}
-
-            {/* トグルボタン - パネルの右端に固定 */}
-            <button
-              onClick={toggleLeftPanel}
-              className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-full z-50 w-4 h-10 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-r flex items-center justify-center text-gray-600 dark:text-gray-300 transition-colors"
-              title={showLeftPanel ? '左パネルを隠す' : '左パネルを表示'}
-              aria-label={showLeftPanel ? '左パネルを隠す' : '左パネルを表示'}
-            >
-              <ChevronRightIcon size={12} className={showLeftPanel ? 'rotate-180' : ''} />
-            </button>
-          </div>
-        )}
-
+    <main
+      className={`relative flex h-dvh touch-none overflow-hidden bg-board text-ink ${isWide ? '' : 'flex-col'}`}
+    >
+      {isWide && isLeftOpen && (
+        <SidePanel
+          side="left"
+          label={PANEL_LABELS.leftPanel}
+          width={leftPanelWidth}
+          onResize={setLeftPanelWidth}
+        >
+          <LeftPanel />
+        </SidePanel>
+      )}
+      <div className="relative min-h-0 min-w-0 flex-1">
         <Canvas />
-
-        {/* 右パネルトグルボタン＋パネル */}
-        {isDesktop && (
-          <div
-            className="relative z-40 flex-shrink-0"
-            style={{ width: showRightPanel ? `${rightPanelWidth}px` : '0px' }}
-          >
-            {/* トグルボタン - パネルの左端に固定 */}
-            <button
-              onClick={toggleRightPanel}
-              className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-full z-50 w-4 h-10 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-l flex items-center justify-center text-gray-600 dark:text-gray-300 transition-colors"
-              title={showRightPanel ? 'プロパティパネルを隠す' : 'プロパティパネルを表示'}
-              aria-label={showRightPanel ? 'プロパティパネルを隠す' : 'プロパティパネルを表示'}
-            >
-              <ChevronRightIcon size={12} className={showRightPanel ? '' : 'rotate-180'} />
-            </button>
-
-            {/* リサイズハンドル */}
-            {showRightPanel && (
-              <div
-                className="absolute top-0 left-0 w-1 h-full cursor-col-resize hover:bg-blue-500 transition-colors z-50"
-                onMouseDown={() => setIsResizingRight(true)}
-                title="ドラッグしてリサイズ"
-              />
-            )}
-
-            {/* パネル本体 */}
-            {showRightPanel && <PropertiesPanel />}
-          </div>
-        )}
+        <EmptyGuide />
+        {isWide && <SelectionBar isFloating />}
+        {(isWide || !sheet) && <Dock isWide={isWide} />}
       </div>
-      {!isDesktop && <MobilePanels />}
+      {isWide && isRightOpen && (
+        <SidePanel
+          side="right"
+          label={PANEL_LABELS.properties}
+          width={rightPanelWidth}
+          onResize={setRightPanelWidth}
+        >
+          <PropertiesPanel />
+        </SidePanel>
+      )}
+      <TopBar isWide={isWide} />
+      <TopRightBar isWide={isWide} />
+      {!isWide && sheet && <MobileSheet side={sheet} />}
 
-      {/* ショートカット一覧モーダル */}
       <ShortcutsModal />
-      {/* デザイントークン管理モーダル */}
       <TokenManagerModal />
-      {/* 保存エラー通知 */}
       <SaveIndicator />
     </main>
   )
