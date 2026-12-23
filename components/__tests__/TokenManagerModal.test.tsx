@@ -216,7 +216,14 @@ describe('TokenManagerModal', () => {
   it('読み込みで増えたモードは列が増え、それだけは消せる', async () => {
     const user = userEvent.setup()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
-    store().addMode('高コントラスト')
+    act(() => {
+      const { modes, tokens, ...data } = store().tokensData
+      store().setTokensData({
+        ...data,
+        modes: [...modes, { id: 'contrast', name: '高コントラスト' }],
+        tokens: tokens.map((t) => ({ ...t, values: { ...t.values, contrast: t.values.light } })),
+      })
+    })
     render(<TokenManagerModal />)
     expect(screen.getByLabelText('radius/md 高コントラスト')).toHaveValue('8')
     await user.click(screen.getByRole('button', { name: '高コントラストを削除' }))

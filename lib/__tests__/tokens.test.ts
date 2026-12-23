@@ -103,25 +103,6 @@ describe('TokensSlice', () => {
     expect(visible.tokens).toHaveLength(0)
   })
 
-  it('addMode は全コレクションへモードを足し、各トークンに値をシードする', () => {
-    const collectionId = useCanvasStore.getState().tokensData.collections[0].id
-    useCanvasStore.getState().addToken({
-      name: 'c',
-      collectionId,
-      type: 'color',
-      values: { [MODE_LIGHT]: '#abc', [MODE_DARK]: '#def' },
-    })
-    useCanvasStore.getState().addMode('High Contrast')
-
-    const { tokensData } = useCanvasStore.getState()
-    expect(tokensData.modes).toHaveLength(3)
-    const newMode = tokensData.modes[2]
-    // 全コレクションが新モードを保持
-    expect(tokensData.collections.every((c) => c.modeIds.includes(newMode.id))).toBe(true)
-    // トークンに新モードの値がシードされる（先頭モードの値をコピー）
-    expect(tokensData.tokens[0].values[newMode.id]).toBe('#abc')
-  })
-
   it('removeMode は一覧から消すが、最後の1モードは保護する', () => {
     const collectionId = useCanvasStore.getState().tokensData.collections[0].id
     useCanvasStore.getState().addToken({ name: 'c', collectionId, type: 'color' })

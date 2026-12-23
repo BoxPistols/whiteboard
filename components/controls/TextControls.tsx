@@ -6,7 +6,7 @@ import NumberInput from '@/components/ui/NumberInput'
 import PopoverButton from '@/components/ui/PopoverButton'
 import Segmented from '@/components/ui/Segmented'
 import { useShortcutText } from '@/hooks/useShortcutText'
-import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
+import { PANEL_LABELS, STYLE_LABELS, TEXT_SIZE_LABELS } from '@/lib/editor/labels'
 import type { PropertyChange } from '@/lib/editor/applyProperty'
 import { eachNumber, hasValue, sharedValue } from '@/lib/editor/selectionValues'
 import type { ObjectProperties } from '@/lib/store'
@@ -16,10 +16,10 @@ export const MAX_FONT_SIZE = 400
 
 // よく使う大きさ
 const SIZES = [
-  { value: 14, label: '小' },
-  { value: 20, label: '中' },
-  { value: 32, label: '大' },
-  { value: 56, label: '特大' },
+  { value: 14, label: TEXT_SIZE_LABELS.small },
+  { value: 20, label: TEXT_SIZE_LABELS.medium },
+  { value: 32, label: TEXT_SIZE_LABELS.large },
+  { value: 56, label: TEXT_SIZE_LABELS.huge },
 ] as const
 
 export const TEXT_ALIGN_OPTIONS = [

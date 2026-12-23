@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import { nextNumberedName } from '../editor/numberedName'
 import type { fabric } from 'fabric'
 import type { CanvasStore } from '../store'
 import type {
@@ -71,13 +72,6 @@ export interface ComponentsSlice {
   syncCanvasInstances: () => Promise<void>
 }
 
-const nextComponentName = (components: ComponentDefinition[]): string => {
-  const names = new Set(components.map((c) => c.name))
-  let n = components.length + 1
-  while (names.has(`${COMPONENT_LABELS.defaultName} ${n}`)) n += 1
-  return `${COMPONENT_LABELS.defaultName} ${n}`
-}
-
 // 登録した要素があった場所に、同じ見た目で置くための配置
 const placementOf = (roots: fabric.Object[]): InstancePlacement => {
   const [first] = roots
@@ -128,7 +122,7 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     const definition: ComponentDefinition = {
       ...(await buildContent(captureNodes(roots, get()))),
       id: crypto.randomUUID(),
-      name: hasOwnName ? layer.name : nextComponentName(components),
+      name: hasOwnName ? layer.name : nextNumberedName(COMPONENT_LABELS.defaultName, components),
       version: 1,
       lockAspect: roots.length === 1 ? isAspectLocked(roots[0]) : false,
     }

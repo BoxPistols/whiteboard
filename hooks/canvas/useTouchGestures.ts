@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { clientPointOf } from '@/lib/dom/pointer'
 import type { fabric } from 'fabric'
 import { internalsOf } from '@/lib/canvas/internals'
 import { sendLongPress } from '@/lib/canvas/longPress'
@@ -22,7 +23,6 @@ const HOLD_VIBRATION_MS = 10
 // hold は、何もない場所を長押しした状態。outside は、文字を書いている間に、何もない場所へ触れた状態
 type Gesture = 'none' | 'touch' | 'outside' | 'pan' | 'pinch' | 'menu' | 'hold' | 'marquee'
 
-const pointOf = (touch: Touch): Point2D => ({ x: touch.clientX, y: touch.clientY })
 const middleOf = (a: Point2D, b: Point2D): Point2D => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 const distance = (a: Point2D, b: Point2D): number => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -67,7 +67,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
     }
 
     const startPinch = (touches: TouchList) => {
-      const [a, b] = [pointOf(touches[0]), pointOf(touches[1])]
+      const [a, b] = [clientPointOf(touches[0]), clientPointOf(touches[1])]
       cancelPointerAction(canvas)
       // 1本目の指で動いたカーソルを、触れる前の位置へ戻す
       restoreCaret()
@@ -98,7 +98,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
         startPinch(e.touches)
         return
       }
-      start = pointOf(e.touches[0])
+      start = clientPointOf(e.touches[0])
       last = start
       isMoved = false
       origin = canvas.getPointer(e)
@@ -124,7 +124,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
     }
 
     const handlePinch = (e: TouchEvent) => {
-      const [a, b] = [pointOf(e.touches[0]), pointOf(e.touches[1])]
+      const [a, b] = [clientPointOf(e.touches[0]), clientPointOf(e.touches[1])]
       const middle = middleOf(a, b)
       panBy(canvas, middle.x - last.x, middle.y - last.y)
       const rect = upperCanvasEl.getBoundingClientRect()
@@ -139,7 +139,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
     }
 
     const handleMove = (e: TouchEvent) => {
-      const point = pointOf(e.touches[0])
+      const point = clientPointOf(e.touches[0])
       isMoved ||= distance(point, start) > TOUCH_DRAG_SLOP
       if (gesture === 'hold' && isMoved) {
         startMarquee(canvas, origin)
@@ -189,7 +189,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       const isCancelled = e.type === 'touchcancel'
       if (isCancelled && gesture !== 'none') stopFabric(e)
       if (e.touches.length > 0) {
-        last = pointOf(e.touches[0])
+        last = clientPointOf(e.touches[0])
         // ピンチの後に残った1本の指では、続けて画面を動かす
         if (gesture === 'pinch') gesture = 'pan'
         return
@@ -201,7 +201,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       // 書いている文字の中のタップは、カーソルを動かすだけ。外を押して書き終えたのなら、1回目のタップに数える
       const isMovingCaret = wasEditing && !!getActiveEditor(canvas)
       if (!isTap || isMovingCaret || useCanvasStore.getState().selectedTool !== 'select') return
-      const at = pointOf(e.changedTouches[0])
+      const at = clientPointOf(e.changedTouches[0])
       const time = Date.now()
       const isDouble =
         !!lastTap &&

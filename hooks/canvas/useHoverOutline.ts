@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { setHovered } from '@/lib/editor/hover'
 import type { fabric } from 'fabric'
 import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
 import { clipOutside, strokePoints } from '@/lib/canvas/paint'
@@ -40,11 +41,6 @@ const draw = (canvas: fabric.Canvas, target: fabric.Object): void => {
 export const useHoverOutline = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
-    const setHovered = (id: string | null) => {
-      const { hoveredObjectId, setHoveredObjectId } = useCanvasStore.getState()
-      if (id !== hoveredObjectId) setHoveredObjectId(id)
-    }
-
     const handleOver = ({ e, target }: CanvasEvent) => {
       const isTouch = 'touches' in e
       if (!isTouch && useCanvasStore.getState().selectedTool === 'select') {

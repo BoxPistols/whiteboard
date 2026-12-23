@@ -22,8 +22,6 @@ export const EDITOR_LABELS = {
   separator: '、',
   board: 'ボード',
   copySuffix: 'のコピー',
-  group: 'Group',
-  text: 'text',
   unlock: 'ロックを解除',
   saveAsImage: 'PNG で保存',
   table: '表',
@@ -156,8 +154,25 @@ export const STYLE_LABELS = {
   more: 'その他の操作',
 } as const
 
+// 選んだ要素をそろえるボタン
+export const ALIGN_LABELS = {
+  left: '左をそろえる',
+  center: '左右の中央をそろえる',
+  right: '右をそろえる',
+  distributeH: '横に等間隔で並べる',
+  top: '上をそろえる',
+  middle: '上下の中央をそろえる',
+  bottom: '下をそろえる',
+  distributeV: '縦に等間隔で並べる',
+} as const
+
+// よく使う文字の大きさ
+export const TEXT_SIZE_LABELS = { small: '小', medium: '中', large: '大', huge: '特大' } as const
+
+// 文の中で、利用者が付けた名前を囲む
+export const quote = (name: string): string => `「${name}」`
+
 export const COLOR_LABELS = {
-  picker: '色を選ぶ',
   transparent: '透明',
   hex: '色の番号（HEX）',
   custom: '好きな色を作る',

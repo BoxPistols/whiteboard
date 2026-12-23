@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand'
+import { idSetOf } from '../canvas/objectLists'
 import type { fabric } from 'fabric'
 import type { CanvasStore } from '../store'
 import type { ComponentContent, ComponentDefinition } from '../components/componentTypes'
@@ -141,14 +142,11 @@ export const placementAt = (
   variantId,
 })
 
-const idsOf = (objects: fabric.Object[]): Set<string> =>
-  new Set(objects.flatMap((o) => o.data?.id ?? []))
-
 // グループの中の要素も含めた ID。線は、グループの中の図形にもつなげる
 const idsWithin = (objects: fabric.Object[]): Set<string> => {
   const all: fabric.Object[] = []
   objects.forEach((root) => walkObjects(root, (o) => all.push(o)))
-  return idsOf(all)
+  return idSetOf(all)
 }
 
 // 部品の組み立てを待つ間に、取り消しや別のタブの変更の取り込みがあると、ボードの要素は
@@ -177,7 +175,7 @@ export const removeObjects = (
   canvas: fabric.Canvas,
   objects: fabric.Object[]
 ): void => {
-  const ids = idsOf(objects)
+  const ids = idSetOf(objects)
   set(({ layers }) => {
     const roots = layers.filter((l) => ids.has(l.objectId)).map((l) => l.id)
     const removed = new Set(roots.flatMap((id) => [id, ...getDescendantIds(id, layers)]))

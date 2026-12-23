@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import Button from '@/components/ui/Button'
 import { useShortcutRecorder } from '@/hooks/useShortcutRecorder'
-import { HELP_LABELS } from '@/lib/editor/labels'
+import { HELP_LABELS, quote } from '@/lib/editor/labels'
 import { canChangeKey, CATEGORY_LABELS, getModifierKeys, getShortcutKeys } from '@/lib/shortcuts'
 import { useCanvasStore } from '@/lib/store'
 import type { ShortcutCategory } from '@/types'
@@ -53,7 +53,7 @@ export default function ShortcutList() {
   // 描く道具を選んでいる間は、同じキーが「置く」になる
   const placeShortcut = shortcuts.find((s) => s.action === 'openSelection')
   const message = waiting?.usedBy
-    ? `「${waiting.usedBy}」${HELP_LABELS.inUse}`
+    ? `${quote(waiting.usedBy)}${HELP_LABELS.inUse}`
     : HELP_LABELS.waiting
 
   return (

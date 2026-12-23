@@ -1,15 +1,11 @@
 import { useEffect } from 'react'
+import { setHovered } from '@/lib/editor/hover'
 import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { findWritingPlace, getTextMargin } from '@/lib/editor/writingPlace'
 import { useCanvasStore } from '@/lib/store'
 import { getActiveEditor } from '@/lib/text/writing'
-
-const setHovered = (id: string | null) => {
-  const { hoveredObjectId, setHoveredObjectId } = useCanvasStore.getState()
-  if (id !== hoveredObjectId) setHoveredObjectId(id)
-}
 
 // 文字の道具では、押すと書き足せる文字や図形を枠で示す（新しい文字を置く所では、何も出ない）
 export const useWritingHover = (canvas: fabric.Canvas | null) => {

@@ -3,7 +3,7 @@ import { isInstance } from '../components/nodePaths'
 import { getSceneBox, moveInScene } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { refitGroupInPlace } from '../geometry/resize'
-import { alignTableRows, measureRowHeights, type CellPlane } from '../geometry/tableRows'
+import { alignTableRows, measureRowHeights, sum, type CellPlane } from '../geometry/tableRows'
 import { isEditingInside, isInOpenGroup } from '../groups/groupEditing'
 import { labelTextOptions, setLabel } from '../label/shapeLabel'
 import { measureUnwrappedWidth } from '../label/smartWrap'
@@ -15,8 +15,6 @@ const MIN_COLUMN_WIDTH = 80
 const MAX_COLUMN_WIDTH = 240
 const MIN_ROW_HEIGHT = 36
 const BORDER_WIDTH = 1
-
-const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)
 
 const createCell = ({ text, isBold }: TableCell, width: number, theme: Theme): fabric.Rect => {
   const fill = SHAPE_FILL[theme]

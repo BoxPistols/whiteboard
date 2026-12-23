@@ -16,7 +16,7 @@ const CLIPBOARD_ACTIONS = new Set(['copy', 'cut', 'paste'])
 // どの欄で打っている間も使う操作。ブラウザの拡大の代わりに、ボードの倍率を変える
 const TYPING_ACTIONS = new Set(['zoomIn', 'zoomOut', 'resetZoom'])
 // ボードの文字を書いている間に使う操作。どれも、書いている文字を終わらせない
-const WRITING_ACTIONS = new Set([...TYPING_ACTIONS, 'undo', 'redo', 'toggleBold'])
+const BOARD_TEXT_ACTIONS = new Set([...TYPING_ACTIONS, 'undo', 'redo', 'toggleBold'])
 // ボタンなどにフォーカスがあるときは、その部品の操作に使うキー
 const CONTROL_KEYS = new Set(['Enter', ' ', 'Tab'])
 const FUNCTION_KEY = /^F\d+$/
@@ -40,7 +40,7 @@ const getTypingActions = (
   editor: fabric.IText | null
 ): Set<string> | null => {
   if (isTypingTarget(target) && target !== editor?.hiddenTextarea) return TYPING_ACTIONS
-  return editor ? WRITING_ACTIONS : null
+  return editor ? BOARD_TEXT_ACTIONS : null
 }
 
 // 書いている文字へキーを渡す。文字は入力欄へそのまま入り、矢印や Esc は fabric が処理する

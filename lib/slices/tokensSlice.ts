@@ -55,7 +55,6 @@ export interface TokensSlice {
   removeCollection: (id: string) => void
   // 空の名前では変えない
   renameCollection: (id: string, name: string) => void
-  addMode: (name: string) => void
   removeMode: (id: ModeId) => void
   addToken: (input: {
     name: string
@@ -167,29 +166,6 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
       commit({
         ...tokensData,
         collections: tokensData.collections.map((c) => (c.id === id ? { ...c, name: next } : c)),
-      })
-    },
-    addMode: (name) => {
-      const { tokensData } = get()
-      const modeId = crypto.randomUUID()
-      const firstMode = tokensData.modes[0]?.id
-      commit({
-        ...tokensData,
-        modes: [...tokensData.modes, { id: modeId, name }],
-        // 全コレクションに新モードを追加
-        collections: tokensData.collections.map((c) => ({
-          ...c,
-          modeIds: [...c.modeIds, modeId],
-        })),
-        // 各トークンに新モードの値をシード（先頭モードの値をコピー＝orphan undefined を避ける）
-        tokens: tokensData.tokens.map((t) => ({
-          ...t,
-          values: {
-            ...t.values,
-            [modeId]:
-              firstMode !== undefined ? t.values[firstMode] : TOKEN_TYPE_DEFAULT_VALUE[t.type],
-          },
-        })),
       })
     },
     removeMode: (id) => {

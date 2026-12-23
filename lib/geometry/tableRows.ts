@@ -34,7 +34,7 @@ export interface CellBox {
 export const isTableCell = (obj: fabric.Object): boolean =>
   obj.type === 'rect' && !!obj.data?.isCell && Math.abs(obj.angle ?? 0) < MAX_TILT
 
-const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)
+export const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)
 
 const heightOf = (obj: fabric.Object): number => (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1)
 

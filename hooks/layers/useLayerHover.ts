@@ -1,11 +1,7 @@
 import { useEffect } from 'react'
+import { setHovered } from '@/lib/editor/hover'
 import { useCanvasStore } from '@/lib/store'
 import { layerIdAt } from './layerElements'
-
-const setHovered = (id: string | null): void => {
-  const { hoveredObjectId, setHoveredObjectId } = useCanvasStore.getState()
-  if (id !== hoveredObjectId) setHoveredObjectId(id)
-}
 
 // 行に乗っている間、ボードの同じ要素を枠で示す
 export const useLayerHover = () => {

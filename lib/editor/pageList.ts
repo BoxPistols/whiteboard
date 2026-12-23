@@ -1,4 +1,5 @@
 import type { Page } from '../storeHelpers'
+import { nextNumberedName } from './numberedName'
 import { PAGE_LABELS } from './labels'
 
 export const DEFAULT_PAGE_ID = 'page-1'
@@ -10,12 +11,8 @@ export const createDefaultPages = (): Page[] => [
 ]
 
 // まだ使われていない番号を付ける
-export const nextPageName = (pages: Page[]): string => {
-  const names = new Set(pages.map((p) => p.name))
-  let number = pages.length + 1
-  while (names.has(`${PAGE_LABELS.defaultName} ${number}`)) number += 1
-  return `${PAGE_LABELS.defaultName} ${number}`
-}
+export const nextPageName = (pages: Page[]): string =>
+  nextNumberedName(PAGE_LABELS.defaultName, pages)
 
 // 同じ名前のページがあれば、後ろに番号を付けて見分けられるようにする
 export const uniquePageName = (pages: Page[], name: string): string => {

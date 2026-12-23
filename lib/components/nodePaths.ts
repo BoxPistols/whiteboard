@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { childObjectsOf } from '../canvas/objectLists'
 import type { SerializedObject } from '../editor/objectGraph'
 import { remapConnectorEnds } from '../connectors/connectors'
 
@@ -16,9 +17,6 @@ export const isInstance = (obj: fabric.Object | null | undefined): obj is fabric
   obj?.data?.type === 'instance'
 
 const isInstanceNode = (node: SerializedObject): boolean => node.data?.type === 'instance'
-
-const childrenOf = (obj: fabric.Object): fabric.Object[] =>
-  obj.type === 'group' ? (obj as fabric.Group).getObjects() : []
 
 // 上書きできる要素の一覧（グループ自身は含めない）
 export const listEditableNodes = (node: SerializedObject, prefix = ''): EditableNode[] =>
@@ -47,7 +45,7 @@ const search = (
   nodeId: string,
   isDeep: boolean
 ): fabric.Object | undefined => {
-  for (const child of childrenOf(root)) {
+  for (const child of childObjectsOf(root)) {
     if (isNode(child, nodeId)) return child
     const found = !isDeep && isInstance(child) ? undefined : search(child, nodeId, isDeep)
     if (found) return found
@@ -138,7 +136,7 @@ export const assignIds = (
     if (nodeId) ids.set(nodeId, id)
     obj.data = { ...data, id, ...(keepNodeId && nodeId && { nodeId }) }
     all.push(obj)
-    if (!isInstance(obj)) childrenOf(obj).forEach(visit)
+    if (!isInstance(obj)) childObjectsOf(obj).forEach(visit)
   }
   objects.forEach(visit)
   all.forEach((obj) => {

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { clientPointOf } from '@/lib/dom/pointer'
 import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { internalsOf } from '@/lib/canvas/internals'
@@ -15,7 +16,6 @@ const MIDDLE_BUTTON = 1
 // ホイールの1目盛りを行・ページ単位で返すブラウザ（Firefox など）向けの換算値
 const WHEEL_UNITS: Record<number, number> = { 1: 16, 2: 400 }
 
-const pointOf = (e: MouseEvent): Point2D => ({ x: e.clientX, y: e.clientY })
 const distanceOf = ({ deltaMode, deltaX, deltaY }: WheelEvent) => {
   const unit = WHEEL_UNITS[deltaMode] ?? 1
   return { dx: deltaX * unit, dy: deltaY * unit }
@@ -52,7 +52,7 @@ export const useViewportControls = (canvas: fabric.Canvas | null) => {
         stopPan()
         return
       }
-      const point = pointOf(e)
+      const point = clientPointOf(e)
       panBy(canvas, point.x - last.x, point.y - last.y)
       last = point
     }
@@ -66,7 +66,7 @@ export const useViewportControls = (canvas: fabric.Canvas | null) => {
       // 中ボタンの自動スクロールを止める
       if (isMiddle) e.preventDefault()
       e.stopPropagation()
-      last = pointOf(e)
+      last = clientPointOf(e)
       window.addEventListener('mousemove', handlePanMove, true)
       window.addEventListener('mouseup', handlePanEnd, true)
       updateCursor()

@@ -1,6 +1,7 @@
 'use client'
 
 import type { CSSProperties } from 'react'
+import { quote } from '@/lib/editor/labels'
 import { TrashIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import { useCanvasStore } from '@/lib/store'
@@ -27,7 +28,7 @@ export default function TokenTable({ newId, onCreate }: TokenTableProps) {
   // ライトとダークは画面の明暗に使うため消せない。読み込みで増えたものだけを消せる
   const isExtra = ({ id }: TokenMode) => !(id in MODE_LABELS)
   const deleteMode = (mode: TokenMode) => {
-    if (window.confirm(`「${getModeLabel(mode)}」${TOKEN_LABELS.removeModeConfirm}`))
+    if (window.confirm(`${quote(getModeLabel(mode))}${TOKEN_LABELS.removeModeConfirm}`))
       removeMode(mode.id)
   }
 

@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { childObjectsOf } from '../canvas/objectLists'
 import { isConnector } from '../connectors/connectors'
 import { arrange, isShifted, shiftUnder } from '../frames/frameLayout'
 import { setFrameSize } from '../frames/boardLayout'
@@ -7,9 +8,6 @@ import type { Point2D } from '../geometry/linear'
 import { getParentPlaneBox, refitGroupInPlace } from '../geometry/resize'
 import { alignTableRows, isTableCell } from '../geometry/tableRows'
 import { markDirty } from '../label/shapeLabel'
-
-const childrenOf = (obj: fabric.Object): fabric.Object[] =>
-  obj.type === 'group' ? (obj as fabric.Group).getObjects() : []
 
 const boxOf = (obj: fabric.Object): SceneBox => {
   const { left, top, right, bottom } = getParentPlaneBox(obj)
@@ -43,17 +41,17 @@ const arrangeFrame = (frame: fabric.Object, siblings: fabric.Object[], scale: nu
 
 // 直下にあるフレームを並べ直す。グループの大きさは、呼び出し側で合わせる。動いたら true
 export const arrangeFrames = (group: fabric.Object, scale = 1): boolean => {
-  const children = childrenOf(group)
+  const children = childObjectsOf(group)
   return children.map((child) => arrangeFrame(child, children, scale)).some(Boolean)
 }
 
 // 中にあるフレームを並べ直し、グループの大きさも合わせる。フレームの左上は動かない。動いたら true
 export const layoutGroup = (group: fabric.Object, scale = 1): boolean => {
   // 中にある部品の大きさが決まってから、外側を並べる
-  const isInnerChanged = childrenOf(group)
+  const isInnerChanged = childObjectsOf(group)
     .map((child) => layoutPlaced(child, scale * (child.data?.styleScale ?? 1)))
     .some(Boolean)
-  const isTableChanged = alignTableRows(childrenOf(group))
+  const isTableChanged = alignTableRows(childObjectsOf(group))
   const isArranged = arrangeFrames(group, scale)
   if (!isInnerChanged && !isTableChanged && !isArranged) return false
   refitGroupInPlace(group)
@@ -68,6 +66,6 @@ export const layoutPlaced = (obj: fabric.Object, scale = obj.data?.styleScale): 
 
 // 並べ方を持つフレームか、表のセルが、中にあるか
 export const hasLayout = (group: fabric.Object): boolean =>
-  childrenOf(group).some(
+  childObjectsOf(group).some(
     (child) => !!child.data?.frame?.layout || isTableCell(child) || hasLayout(child)
   )

@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { idSetOf } from '../canvas/objectLists'
 import type { Layer } from '@/types'
 import { isConnector } from '../connectors/connectors'
 import { boxContainsBox, getSceneBox, moveInScene, unionBoxes } from '../geometry/absolute'
@@ -26,9 +27,6 @@ interface BoardItem extends LayoutItem {
 }
 
 const NONE: MovedItems = { ids: new Set() }
-
-const idsOf = (objects: fabric.Object[]): Set<string> =>
-  new Set(objects.flatMap((o) => o.data?.id ?? []))
 
 // つなぐ線と、要素の上に描いた線は、並べない
 const isArranged = (obj: fabric.Object): boolean => !isConnector(obj) && !obj.data?.isLoose
@@ -137,7 +135,7 @@ export const applyAllFrameLayouts = (
   layers: Layer[],
   { isTarget = () => true, moved = [], lead }: LayoutOptions = {}
 ): boolean => {
-  const movedItems = { ids: idsOf(moved), leadId: lead?.data?.id }
+  const movedItems = { ids: idSetOf(moved), leadId: lead?.data?.id }
   return canvas
     .getObjects()
     .filter((o) => isFrame(o) && !!o.data?.layout && isTarget(o))
@@ -177,7 +175,7 @@ export const findLayoutFrame = (
   layers: Layer[],
   objects: fabric.Object[]
 ): fabric.Object | undefined => {
-  const ids = [...idsOf(objects.filter((o) => !isConnector(o)))]
+  const ids = [...idSetOf(objects.filter((o) => !isConnector(o)))]
   if (ids.length === 0) return undefined
   return canvas.getObjects().find((frame) => {
     const layout = isFrame(frame) ? frame.data?.layout : undefined
@@ -217,7 +215,7 @@ export const stepInFrame = (
 ): boolean => {
   const layout = frame.data?.layout
   const order =
-    layout && stepItems(readSortedItems(canvas, layers, frame, layout), idsOf(objects), step)
+    layout && stepItems(readSortedItems(canvas, layers, frame, layout), idSetOf(objects), step)
   if (!order) return false
   rememberOrder(frame, order)
   return true
@@ -244,7 +242,7 @@ export const findDropLine = (
 ): [Point2D, Point2D] | null => {
   const layout = frame.data?.layout
   if (!layout || !isArranged(lead)) return null
-  const movingIds = idsOf(moving)
+  const movingIds = idSetOf(moving)
   const placed = readSortedItems(canvas, layers, frame, layout).filter(
     ({ id, isHidden }) => !isHidden && !movingIds.has(id)
   )

@@ -45,7 +45,7 @@ const EMPTY_GROUPS = [
 ]
 
 // 書いている文字の上で開いたとき。名前とキーは、要素に使うときと同じにする
-const WRITING_ACTIONS = ['cut', 'copy', 'paste', 'selectAll']
+const WRITING_MENU_ITEMS = ['cut', 'copy', 'paste', 'selectAll']
 
 // 操作の名前。選んでいるものによって変わることがある
 export const labelOf = (id: string): string => {
@@ -84,7 +84,7 @@ export const getBoardMenu = (isOnLocked: boolean, origin?: MenuOrigin): BoardMen
 // 書いている文字の上で開いたメニューの項目。その文字だけに効く
 export const getWritingMenu = (): BoardMenuItem[][] => {
   const { shortcuts } = useCanvasStore.getState()
-  const items = WRITING_ACTIONS.filter((id) => canRunCommand(`writing:${id}`)).map((id) => ({
+  const items = WRITING_MENU_ITEMS.filter((id) => canRunCommand(`writing:${id}`)).map((id) => ({
     id: `writing:${id}`,
     label: labelOf(id),
     shortcut: getShortcutLabel(id, shortcuts),

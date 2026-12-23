@@ -1,6 +1,7 @@
 'use client'
 
 import { PlusIcon, TrashIcon } from '@/components/icons'
+import { quote } from '@/lib/editor/labels'
 import IconButton from '@/components/ui/IconButton'
 import MenuButton from '@/components/ui/MenuButton'
 import { focusNeighbor } from '@/lib/dom/focusReturn'
@@ -35,7 +36,8 @@ export default function CollectionRows({
   const label = getCollectionLabel(collection)
   const remove = (e: React.MouseEvent<HTMLElement>) => {
     const isConfirmed =
-      tokens.length === 0 || window.confirm(`「${label}」${TOKEN_LABELS.removeCollectionConfirm}`)
+      tokens.length === 0 ||
+      window.confirm(`${quote(label)}${TOKEN_LABELS.removeCollectionConfirm}`)
     if (!isConfirmed) return
     if (e.detail === 0) focusNeighbor(e.currentTarget.closest('[role=rowgroup]'), 'input')
     removeCollection(id)

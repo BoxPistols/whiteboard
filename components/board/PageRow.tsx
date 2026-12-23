@@ -10,7 +10,7 @@ import { useRenaming } from '@/hooks/useRenaming'
 import { isTypingTarget, keepBoardFocus } from '@/lib/dom/focus'
 import { RENAME_KEY } from '@/lib/dom/keys'
 import { focusNeighbor } from '@/lib/dom/focusReturn'
-import { PAGE_LABELS } from '@/lib/editor/labels'
+import { PAGE_LABELS, quote } from '@/lib/editor/labels'
 import { useCanvasStore } from '@/lib/store'
 
 const REMOVE_KEYS = new Set(['Delete', 'Backspace'])
@@ -51,7 +51,7 @@ export default function PageRow({
   const { renamingId, startRenaming, endRenaming } = useRenaming(() => renameRef.current?.focus())
 
   const remove = (e: React.UIEvent) => {
-    if (!window.confirm(`「${name}」${PAGE_LABELS.removeConfirm}`)) return
+    if (!window.confirm(`${quote(name)}${PAGE_LABELS.removeConfirm}`)) return
     // キーで押したときの detail は 0
     if (e.detail === 0) focusNeighbor(rowRef.current, 'button')
     removePage(id)

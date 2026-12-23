@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { childObjectsOf } from '../canvas/objectLists'
 import type { Layer } from '@/types'
 import type { CanvasStore } from '../store'
 import { assignIds } from '../components/nodePaths'
@@ -8,9 +9,6 @@ import { relinkConnectors } from '../connectors/connectors'
 import { createLayersFor } from '../editor/layerFactory'
 import { ancestorsOf, getLayerTree } from '../editor/layerTree'
 import type { GetStore, SetStore } from './componentHelpers'
-
-const childrenOf = (instance: fabric.Object): fabric.Object[] =>
-  (instance as fabric.Group).getObjects()
 
 const replaceLayer = (set: SetStore, layer: Layer | undefined, created: Layer[]): void =>
   set(({ layers }) => ({
@@ -53,7 +51,7 @@ const spreadContents = (
 ): fabric.Object[] => {
   handDownChanges(instance)
   const index = canvas.getObjects().indexOf(instance)
-  const items = [...childrenOf(instance)]
+  const items = [...childObjectsOf(instance)]
   ;(instance as fabric.Group).destroy()
   items.forEach((item) => delete item.group)
   canvas.remove(instance)
@@ -80,7 +78,7 @@ export const detachInstance = (
   instance: fabric.Object
 ): fabric.Object[] => {
   const layer = get().layers.find((l) => l.objectId === instance.data?.id)
-  const hasFrame = childrenOf(instance).some(({ data }) => !!data?.frame)
+  const hasFrame = childObjectsOf(instance).some(({ data }) => !!data?.frame)
   if (hasFrame && canHoldFrames(instance, layer, get())) {
     return spreadContents(get, set, canvas, instance, layer)
   }

@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { childObjectsOf } from '../canvas/objectLists'
 import {
   getLinearEndpoints,
   getLinearPoints,
@@ -44,14 +45,11 @@ export const canConnectTo = (obj: fabric.Object): boolean =>
   !obj.excludeFromExport &&
   !(isTextObject(obj) && !obj.text)
 
-const childrenOf = (obj: fabric.Object): fabric.Object[] =>
-  obj.type === 'group' ? (obj as fabric.Group).getObjects() : []
-
 const isAncestor = (group: fabric.Object, obj: fabric.Object): boolean =>
   !!obj.group && (obj.group === group || isAncestor(group, obj.group))
 
 const findNodeIn = (group: fabric.Object, nodeId: string): fabric.Object | null => {
-  for (const child of childrenOf(group)) {
+  for (const child of childObjectsOf(group)) {
     if (child.data?.nodeId === nodeId || child.data?.id === nodeId) return child
     const nested = findNodeIn(child, nodeId)
     if (nested) return nested
@@ -66,7 +64,7 @@ export const indexTargets = (canvas: fabric.StaticCanvas): TargetIndex => {
   const index: TargetIndex = new Map()
   const visit = (obj: fabric.Object) => {
     if (obj.data?.id) index.set(obj.data.id, obj)
-    childrenOf(obj).forEach(visit)
+    childObjectsOf(obj).forEach(visit)
   }
   canvas.getObjects().forEach(visit)
   return index
@@ -200,7 +198,7 @@ export const collectConnectors = (canvas: fabric.StaticCanvas): fabric.Object[] 
   const found: fabric.Object[] = []
   const visit = (obj: fabric.Object) => {
     if (isConnector(obj)) found.push(obj)
-    childrenOf(obj).forEach(visit)
+    childObjectsOf(obj).forEach(visit)
   }
   canvas.getObjects?.().forEach(visit)
   return found

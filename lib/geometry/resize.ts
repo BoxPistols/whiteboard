@@ -92,7 +92,8 @@ const kindOf = (obj: fabric.Object): NodeKind => {
   }
 }
 
-const childrenOf = (obj: fabric.Object): fabric.Object[] => (obj as fabric.Group).getObjects()
+// グループか、いくつか選んだものの中身
+const membersOf = (obj: fabric.Object): fabric.Object[] => (obj as fabric.Group).getObjects()
 
 // 親と同じ座標系での外接矩形（回転込み）
 export const getParentPlaneBox = (obj: fabric.Object): Box => {
@@ -116,7 +117,7 @@ const boxContains = (outer: Box, inner: Box) =>
 export const captureGeometry = (obj: fabric.Object): GeometrySnapshot => {
   const kind = kindOf(obj)
   const shape = obj as fabric.Rect & fabric.Textbox
-  const children = kind === 'group' ? childrenOf(obj).map(captureGeometry) : []
+  const children = kind === 'group' ? membersOf(obj).map(captureGeometry) : []
   // 文字は、それを囲む最小の図形（ボタンの背景など）を基準に配置を保つ
   children.forEach((child) => {
     if (child.kind !== 'text' && child.kind !== 'textbox') return
@@ -187,7 +188,7 @@ const setCenter = (obj: fabric.Object, p: Point2D) =>
 
 // 子の外接矩形にグループ寸法を合わせる。ズレた分のオフセット（グループ局所座標）を返す
 export const refitGroup = (group: fabric.Object): Point2D => {
-  const children = childrenOf(group)
+  const children = membersOf(group)
   if (children.length === 0) return ZERO
   const boxes = children.map(getParentPlaneBox)
   const left = Math.min(...boxes.map((b) => b.left))
@@ -592,7 +593,7 @@ export const resizeObjectTo = (
 // 自身と子孫を順に訪れる
 export const walkObjects = (obj: fabric.Object, visit: (o: fabric.Object) => void): void => {
   visit(obj)
-  if (obj.type === 'group') childrenOf(obj).forEach((child) => walkObjects(child, visit))
+  if (obj.type === 'group') membersOf(obj).forEach((child) => walkObjects(child, visit))
 }
 
 export { isArrowObject }

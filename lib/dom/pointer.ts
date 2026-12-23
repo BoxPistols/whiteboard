@@ -72,3 +72,9 @@ export const trackPointer = (): (() => void) => {
     pressed.clear()
   }
 }
+
+// 画面の左上から測った位置
+export const clientPointOf = ({ clientX, clientY }: Pick<Touch, 'clientX' | 'clientY'>) => ({
+  x: clientX,
+  y: clientY,
+})

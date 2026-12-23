@@ -7,7 +7,7 @@ import { getTextSession, startTextEditing } from './inlineEditor'
 import { getActiveEditor } from './writing'
 
 // 文字を書いている要素と、文の中での位置
-export interface WritingPlace {
+export interface WritingPosition {
   id: string
   // 部品の中の文字を書いているとき、部品の中での指し方
   nodeKey: string | null
@@ -18,7 +18,7 @@ export interface WritingPlace {
   end: number
 }
 
-export const readWritingPlace = (canvas: fabric.Canvas): WritingPlace | null => {
+export const readWritingPlace = (canvas: fabric.Canvas): WritingPosition | null => {
   const editor = getActiveEditor(canvas)
   const owner = getEditingOwner(editor)
   const id = (owner ?? editor)?.data?.id
@@ -53,7 +53,7 @@ const putBlank = (
 // 終わったままだと、続けて打った文字がショートカットとして働いてしまう
 export const resumeWriting = (
   canvas: fabric.Canvas,
-  { id, nodeKey, blank, start, end }: WritingPlace
+  { id, nodeKey, blank, start, end }: WritingPosition
 ): void => {
   const isLoaded = useCanvasStore.getState().layers.some((l) => l.objectId === id)
   if (blank && !isLoaded) putBlank(canvas, blank)
