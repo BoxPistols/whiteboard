@@ -1,6 +1,8 @@
 import { fabric } from 'fabric'
 import { internalsOf } from '../canvas/internals'
 import { setDimmer } from '../canvas/renderHooks'
+import { boxCenter, boxOfPoints, getSceneCorners } from '../geometry/absolute'
+import type { Point2D } from '../geometry/linear'
 import { refitGroupInPlace } from '../geometry/resize'
 
 // グループの中を編集している間、子をキャンバス直下に並べておくための控え
@@ -184,4 +186,35 @@ export const withClosedGroups = <T>(canvas: fabric.StaticCanvas, run: () => T): 
     internals._objects = original
     restores.reverse().forEach((restore) => restore())
   }
+}
+
+// 閉じたときのグループと同じ位置・大きさ・傾きの枠
+const frameAround = (group: fabric.Group, members: fabric.Object[]): fabric.Object => {
+  const matrix = group.calcTransformMatrix() as number[]
+  const inverse = fabric.util.invertTransform(matrix)
+  const transform = ({ x, y }: Point2D, by: number[]) =>
+    fabric.util.transformPoint(new fabric.Point(x, y), by)
+  const box = boxOfPoints(members.flatMap(getSceneCorners).map((p) => transform(p, inverse)))
+  const { width, height } = box
+  const frame = new fabric.Rect({ width, height, strokeWidth: 0, data: { id: group.data?.id } })
+  fabric.util.applyTransformToObject(frame, matrix)
+  frame.setPositionByOrigin(transform(boxCenter(box), matrix), 'center', 'center')
+  return frame
+}
+
+// 開いているグループを閉じたときの枠。中を編集している間も、グループにつながった線を合わせるために使う。
+// 描くたびに呼ばれるため、実際に閉じて測ることはせず、中身の四隅から求める
+export const getClosedFrames = (canvas: fabric.StaticCanvas): fabric.Object[] => {
+  const frames: fabric.Object[] = []
+  let contents = canvas.getObjects()
+  ;[...stackOf(canvas)].reverse().forEach((session) => {
+    const members = membersOf(contents, session)
+    // 中身をすべて消したグループは、閉じると無くなる
+    if (members.length === 0) return
+    const frame = frameAround(session.group, members)
+    const inside = new Set(members)
+    contents = [...contents.filter((o) => !inside.has(o)), frame]
+    frames.push(frame)
+  })
+  return frames
 }

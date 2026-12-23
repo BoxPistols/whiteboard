@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
 import { setupCanvasContext } from '@/tests/canvasContext'
+import { stringifyCanvas } from '../canvas/serialize'
 import { findConnection } from '../connectors/connecting'
 import type { ConnectorEnds } from '../connectors/connectorTypes'
 import {
@@ -243,6 +244,63 @@ describe('つながった線を引き直す', () => {
     const [, end] = getSceneEndpoints(arrow)
     expect(end.x).toBeLessThan(350)
     expect(end.y).toBeGreaterThan(200)
+  })
+
+  describe('グループの中を編集しているとき', () => {
+    const groupOf = (...objects: fabric.Object[]): fabric.Object => {
+      selectObjects(canvas, objects)
+      store().groupSelection()
+      return canvas.getActiveObject()!
+    }
+    // 閉じると線が動くようでは、動いた分がもう1回の取り消しになる
+    const expectSettled = () => {
+      const opened = stringifyCanvas(canvas)
+      store().exitAllGroups()
+      expect(rerouteAll(canvas)).toBe(false)
+      expect(stringifyCanvas(canvas)).toBe(opened)
+    }
+
+    it.each([
+      ['まっすぐな', 0],
+      ['傾いた', 30],
+    ])('%sグループにつながった線は、中を動かすとついてきて、閉じても動かない', (_, angle) => {
+      const group = groupOf(addShape('a', 200, 200), addShape('b', 400, 200))
+      group.rotate(angle)
+      const connect = { end: { id: group.data!.id! } }
+      const arrow = addArrow(connect, { x: 900, y: 700 }, { x: 500, y: 300 })
+      rerouteAll(canvas)
+      const [, before] = getSceneEndpoints(arrow)
+      moveTo(store().revealObject('b')!, 300, 500)
+      expect(rerouteAll(canvas)).toBe(true)
+      expect(getSceneEndpoints(arrow)[1]).not.toEqual(before)
+      expectSettled()
+    })
+
+    it('グループの中のグループを開いていても、それぞれにつながった線がついてくる', () => {
+      const inner = groupOf(addShape('a', 200, 200), addShape('b', 400, 200))
+      inner.rotate(20)
+      const outer = groupOf(inner, addShape('c', 300, 400))
+      const ends = [inner, outer].map((group) => ({ end: { id: group.data!.id! } }))
+      const lines = ends.map((connect, i) =>
+        addArrow(connect, { x: 900, y: 700 }, { x: 500, y: 300 }, `arrow-${i}`)
+      )
+      rerouteAll(canvas)
+      const before = lines.map(getSceneEndpoints)
+      moveTo(store().revealObject('a')!, 100, 40)
+      rerouteAll(canvas)
+      lines.forEach((line, i) => expect(getSceneEndpoints(line)).not.toEqual(before[i]))
+      expectSettled()
+    })
+
+    it('中身をすべて消したグループにつながった線は、その場に残る', () => {
+      const group = groupOf(addShape('a', 200, 200), addShape('b', 400, 200))
+      const arrow = addArrow({ end: { id: group.data!.id! } }, { x: 900, y: 700 }, { x: 0, y: 0 })
+      rerouteAll(canvas)
+      const before = getSceneEndpoints(arrow)
+      canvas.remove(store().revealObject('a')!, store().revealObject('b')!)
+      expect(rerouteAll(canvas)).toBe(false)
+      expect(getSceneEndpoints(arrow)).toEqual(before)
+    })
   })
 
   it('動いていなければ、線を作り直さない', () => {

@@ -7,6 +7,7 @@ import {
   type Point2D,
 } from '../geometry/linear'
 import { toParentPoint, toScenePoint } from '../geometry/absolute'
+import { getClosedFrames, getOpenGroupIds } from '../groups/groupEditing'
 import type { ConnectorEnd, ConnectorEnds } from './connectorTypes'
 import { isTextObject } from '../text/textTypes'
 import { clipToOutline, getOutline, getSidePoint, isInsideOutline } from './connectorGeometry'
@@ -157,10 +158,25 @@ export const collectConnectors = (canvas: fabric.StaticCanvas): fabric.Object[] 
   return found
 }
 
+// 中を編集しているグループは、キャンバスに無い。つながっている線があれば、閉じたときの枠を代わりにする
+const addOpenGroups = (
+  canvas: fabric.StaticCanvas,
+  index: TargetIndex,
+  connectors: fabric.Object[]
+): void => {
+  const missing = new Set(getOpenGroupIds(canvas).filter((id) => !index.has(id)))
+  const isMissing = (end?: ConnectorEnd) => !!end && missing.has(end.id)
+  const isNeeded = connectors.some(
+    ({ data }) => isMissing(data?.connect?.start) || isMissing(data?.connect?.end)
+  )
+  if (isNeeded) getClosedFrames(canvas).forEach((frame) => index.set(frame.data?.id ?? '', frame))
+}
+
 export const rerouteAll = (canvas: fabric.StaticCanvas): boolean => {
   const connectors = collectConnectors(canvas)
   if (connectors.length === 0) return false
   const index = indexTargets(canvas)
+  addOpenGroups(canvas, index, connectors)
   return connectors.map((obj) => rerouteConnector(obj, index)).some(Boolean)
 }
 

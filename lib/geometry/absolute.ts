@@ -40,14 +40,14 @@ export const boxOfPoints = (points: Point2D[]): SceneBox => {
   return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top }
 }
 
-// ボード全体の座標での外接矩形（回転・グループの変形込み、線幅を含む）
-export const getSceneBox = (obj: fabric.Object): SceneBox => {
+// ボード全体の座標での四隅（回転・グループの変形込み、線幅を含む）
+export const getSceneCorners = (obj: fabric.Object): Point2D[] => {
   const { x: w, y: h } = (
     obj as unknown as { _getTransformedDimensions: () => Point2D }
   )._getTransformedDimensions()
   const center = obj.getCenterPoint()
   const rad = ((obj.angle ?? 0) * Math.PI) / 180
-  const corners = [
+  return [
     [-w / 2, -h / 2],
     [w / 2, -h / 2],
     [w / 2, h / 2],
@@ -58,8 +58,10 @@ export const getSceneBox = (obj: fabric.Object): SceneBox => {
       y: center.y + dx * Math.sin(rad) + dy * Math.cos(rad),
     })
   )
-  return boxOfPoints(corners)
 }
+
+// ボード全体の座標での外接矩形
+export const getSceneBox = (obj: fabric.Object): SceneBox => boxOfPoints(getSceneCorners(obj))
 
 export const unionBoxes = (boxes: SceneBox[]): SceneBox => {
   const left = Math.min(...boxes.map((b) => b.left))
