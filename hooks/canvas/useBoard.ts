@@ -13,7 +13,6 @@ import { useGroupEditing } from './useGroupEditing'
 import { useHoverOutline } from './useHoverOutline'
 import { useInlineText } from './useInlineText'
 import { useInteractionRules } from './useInteractionRules'
-import { useKeyboardReveal } from './useKeyboardReveal'
 import { useLineTools } from './useLineTools'
 import { useMoveSnapping } from './useMoveSnapping'
 import { usePageSync } from './usePageSync'
@@ -29,6 +28,7 @@ import { useTouchGestures } from './useTouchGestures'
 import { useTransformCancel } from './useTransformCancel'
 import { useViewportControls } from './useViewportControls'
 import { useWritingFocus } from './useWritingFocus'
+import { useWritingView } from './useWritingView'
 
 // ボードの操作をまとめて有効にする。
 // 同じイベントを複数のフックが受け取るため、上から順に実行されることを前提にしている:
@@ -49,7 +49,7 @@ export const useBoard = (canvas: fabric.Canvas | null) => {
   useHoverOutline(canvas)
   useInlineText(canvas)
   useWritingFocus(canvas)
-  useKeyboardReveal(canvas)
+  useWritingView(canvas)
 
   useShapeTools(canvas)
   useLineTools(canvas)

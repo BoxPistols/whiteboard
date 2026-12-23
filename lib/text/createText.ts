@@ -19,5 +19,9 @@ export const createTextAt = (point: Point2D, options: TextOptions = {}): fabric.
     styleDefaults.textFill || pickReadableTextColor(null, fabricCanvas?.backgroundColor ?? null)
   // クリックで置くときは、1行目の中央がクリックした高さにくるようにする
   const top = options.width === undefined ? point.y - (fontSize * LABEL_LINE_HEIGHT) / 2 : point.y
-  return createTextObject({ x: point.x, y: top }, { fill, fontSize, theme }, options)
+  return createTextObject(
+    { x: point.x, y: top },
+    { fill, fontSize, theme },
+    { ...options, canvas: fabricCanvas }
+  )
 }

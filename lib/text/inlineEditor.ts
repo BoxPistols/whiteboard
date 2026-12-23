@@ -128,7 +128,10 @@ const createEditor = (node: fabric.Object): fabric.Textbox => {
     ? {
         ...Object.fromEntries(COPIED_TEXT_PROPS.map((key) => [key, node[key]])),
         splitByGrapheme: node.type === 'textbox',
-        data: { isAutoWidth: node.type !== 'textbox' || !!node.data?.isAutoWidth },
+        data: {
+          isAutoWidth: node.type !== 'textbox' || !!node.data?.isAutoWidth,
+          wrapWidth: node.data?.wrapWidth,
+        },
       }
     : labelTextOptions(node, createLabel(node))
   const text = isTextObject(node) ? (node.text ?? '') : createLabel(node).text

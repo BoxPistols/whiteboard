@@ -20,6 +20,7 @@ declare module 'fabric' {
         heads?: LineHeads // 矢じりを付ける端（未指定は終点のみ）
         isDashed?: boolean // 破線（間隔は線の太さに合わせて決める）
         isAutoWidth?: boolean // 文字の長さに合わせて幅が伸びる文字
+        wrapWidth?: number // 狭い画面で折り返した幅（文字の大きさ 20px のとき。未指定は既定の幅）
         headScale?: number // 矢じりの倍率（K ツールでの拡大時のみ変化する）
         lockAspect?: boolean // 縦横比を固定してリサイズする
         nodeId?: string // コンポーネント内の要素を版をまたいで対応付けるID

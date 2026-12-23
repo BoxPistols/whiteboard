@@ -11,7 +11,7 @@ import { useCanvasStore } from '@/lib/store'
 import { getEditingOwner } from '@/lib/text/editingOwner'
 import { getTextSession } from '@/lib/text/inlineEditor'
 import { trackInputHistory } from '@/lib/text/inputHistory'
-import { fitTextWidth } from '@/lib/text/textObject'
+import { fitTypedText } from '@/lib/text/textObject'
 import { isTextObject } from '@/lib/text/textTypes'
 import { getActiveEditor, stopTextEditing } from '@/lib/text/writing'
 
@@ -53,7 +53,7 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
 
     const handleTextChanged = ({ target }: CanvasEvent) => {
       if (!target || getEditingOwner(target)) return
-      fitTextWidth(target)
+      fitTypedText(target)
       canvas.requestRenderAll()
     }
 

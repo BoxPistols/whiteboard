@@ -7,18 +7,23 @@ import { getActiveTarget } from '../text/editingOwner'
 // 動かした後に、端や道具との間に空ける距離
 const MARGIN = 16
 
-interface ClearArea {
+export interface ClearArea {
   left: number
   top: number
   right: number
   bottom: number
 }
 
-// 上に浮かせた道具（data-overlay="top" か "bottom" を付けたもの）に隠れていない範囲。
-// キャンバスの左上から測った、画面上の位置で表す
+// 端末のキーボードにも、上に浮かせた道具（data-overlay="top" か "bottom" を付けたもの）にも
+// 隠れていない範囲。キャンバスの左上から測った、画面上の位置で表す
 export const getClearArea = (canvas: fabric.Canvas): ClearArea => {
   const board = canvas.getElement().getBoundingClientRect()
   const area = { left: 0, top: 0, right: canvas.getWidth(), bottom: canvas.getHeight() }
+  const viewport = window.visualViewport
+  if (viewport) {
+    area.top = Math.max(area.top, viewport.offsetTop - board.top)
+    area.bottom = Math.min(area.bottom, viewport.offsetTop + viewport.height - board.top)
+  }
   document.querySelectorAll<HTMLElement>('[data-overlay]').forEach((el) => {
     const box = el.getBoundingClientRect()
     // 開いているパネルの上にある道具は、ボードを隠していない
