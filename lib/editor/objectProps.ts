@@ -147,13 +147,17 @@ const SHARED_KEYS = [
 
 const TEXT_KEYS = new Set<string>(['fontSize', 'textFill', 'textAlign', 'bold'])
 
+// その項目の値を比べる要素。まだ文字の無い図形の書式は見えないため、文字のあるものが選択にあれば、それだけを比べる
+const holdersOf = (all: ObjectProperties[], key: keyof ObjectProperties): ObjectProperties[] => {
+  const isTextOnly = TEXT_KEYS.has(key) && all.some((p) => p.hasText)
+  return all.filter((p) => p[key] !== undefined && (!isTextOnly || p.hasText))
+}
+
 // その項目を持つ要素が、すべて同じトークンを使っているものだけを返す
 const readSharedRefs = (all: ObjectProperties[]): ObjectProperties['tokenRefs'] =>
   Object.fromEntries(
     BINDABLE_PROPS.flatMap((key) => {
-      const [ref, ...rest] = new Set(
-        all.filter((p) => p[key] !== undefined).map((p) => p.tokenRefs?.[key])
-      )
+      const [ref, ...rest] = new Set(holdersOf(all, key).map((p) => p.tokenRefs?.[key]))
       return ref && rest.length === 0 ? [[key, ref]] : []
     })
   )
@@ -178,11 +182,8 @@ export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
   }
   const component = readSharedComponent(all)
   const mixed: string[] = [...(component.mixed ?? [])]
-  const withText = all.filter((p) => p.hasText)
   SHARED_KEYS.forEach((key) => {
-    // まだ文字の無い図形の書式は見えないため、文字のあるものがそろっていれば、そろっているとみなす
-    const holders = TEXT_KEYS.has(key) && withText.length > 0 ? withText : all
-    const values = holders.map((p) => p[key]).filter((v) => v !== undefined)
+    const values = holdersOf(all, key).map((p) => p[key])
     if (values.length === 0) return
     result[key] = values[0]
     if (values.some((v) => v !== values[0])) mixed.push(key)
