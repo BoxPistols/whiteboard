@@ -1,5 +1,5 @@
 import { fabric } from 'fabric'
-import { parseRgba, hexToRgb } from '../colorUtils'
+import { isDarkColor, mixOver, readRgba } from '../colorUtils'
 import { isLinearObject } from '../geometry/linear'
 import { setPolygonSize } from '../geometry/polygon'
 import type { ShapeLabel } from './labelTypes'
@@ -15,8 +15,7 @@ const SHAPE_PADDING = 10
 const STICKY_PADDING = 16
 // 図形を手で縮めるときは、文字の上下の余白をここまで詰められる（付箋は詰めない）
 const TIGHT_PADDING = 2
-const LUMINANCE_THRESHOLD = 0.5
-const DEFAULT_SURFACE = '#ffffff'
+const DEFAULT_SURFACE = { r: 255, g: 255, b: 255, a: 1 }
 const LABEL_TYPES = new Set(['rect', 'ellipse', 'circle', 'polygon'])
 // 線の上の文字は、この長さ（文字の大きさの何倍か）まで横に伸び、それより長い文は折り返す
 const MAX_LINE_LABEL_EM = 12
@@ -39,7 +38,8 @@ export interface LabelBox {
 }
 
 // フレームは、部品の中にある、フレームだった図形も含めて、中に文字を持たない
-const isFrameShape = ({ data }: fabric.Object): boolean => data?.type === 'frame' || !!data?.frame
+export const isFrameShape = ({ data }: fabric.Object): boolean =>
+  data?.type === 'frame' || !!data?.frame
 
 export const canHaveLabel = (obj: fabric.Object | null | undefined): obj is fabric.Object =>
   !!obj && ((LABEL_TYPES.has(obj.type ?? '') && !isFrameShape(obj)) || isLinearObject(obj))
@@ -86,23 +86,10 @@ export const getLabelBox = (obj: fabric.Object): LabelBox => {
   }
 }
 
-const toRgba = (color: unknown): { r: number; g: number; b: number; a: number } | null => {
-  if (typeof color !== 'string' || !color || color === 'transparent') return null
-  if (color.startsWith('rgb')) return parseRgba(color)
-  const rgb = hexToRgb(color)
-  return rgb ? { ...rgb, a: 1 } : null
-}
-
 // 半透明の塗りは、背景と重ねた見た目の色で明暗を判断する
 export const pickReadableTextColor = (fill: unknown, surface: unknown): string => {
-  const base = toRgba(surface) ?? toRgba(DEFAULT_SURFACE)!
-  const top = toRgba(fill)
-  const mix = (a: number, b: number) => (top ? a * top.a + b * (1 - top.a) : b)
-  const r = mix(top?.r ?? 0, base.r)
-  const g = mix(top?.g ?? 0, base.g)
-  const b = mix(top?.b ?? 0, base.b)
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-  return luminance < LUMINANCE_THRESHOLD ? TEXT_ON_DARK : TEXT_ON_LIGHT
+  const base = readRgba(surface) ?? DEFAULT_SURFACE
+  return isDarkColor(mixOver(readRgba(fill), base)) ? TEXT_ON_DARK : TEXT_ON_LIGHT
 }
 
 // 線の上の文字は、線の色ではなくボードの色の上に載る

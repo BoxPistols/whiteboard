@@ -156,7 +156,10 @@ describe('部品の中の部品', () => {
     const next = {
       ...button,
       version: button.version + 1,
-      node: { ...button.node, objects: [{ ...node, fill: RED }] },
+      node: {
+        ...button.node,
+        objects: [{ ...node, fill: RED, data: { ...node.data, baseFill: RED } }],
+      },
     }
     useCanvasStore.setState((s) => ({
       components: s.components.map((c) => (c.id === button.id ? next : c)),

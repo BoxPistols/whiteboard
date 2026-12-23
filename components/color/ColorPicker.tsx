@@ -8,6 +8,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { hexToRgba, parseColor } from '@/lib/colorUtils'
 import { keepBoardFocus } from '@/lib/dom/focus'
 import { TOUCH_QUERY } from '@/lib/dom/platform'
+import { getBoardTone } from '@/lib/editor/boardTone'
 import { COLOR_LABELS, PANEL_LABELS } from '@/lib/editor/labels'
 import { loadSavedColors, rememberColor } from '@/lib/editor/savedColors'
 import { BASIC_SWATCHES, TRANSPARENT, type Swatch as SwatchItem } from '@/lib/editor/swatches'
@@ -57,7 +58,7 @@ export default function ColorPicker({
 }: ColorPickerProps) {
   const [saved] = useState(loadSavedColors)
   const tokensData = useCanvasStore((s) => s.tokensData)
-  const theme = useCanvasStore((s) => s.theme)
+  const tone = useCanvasStore(getBoardTone)
   const isTouch = useMediaQuery(TOUCH_QUERY)
   const { hex, alpha } = parseColor(value ?? '')
   const isEmpty = value === TRANSPARENT || value === ''
@@ -129,7 +130,7 @@ export default function ColorPicker({
               <Swatch
                 key={token.id}
                 name={token.name}
-                color={String(resolveToken(tokensData, token.id, theme) ?? '')}
+                color={String(resolveToken(tokensData, token.id, tone) ?? '')}
                 isSelected={token.id === boundTokenId}
                 onSelect={() => onTokenSelect?.(token.id)}
               />

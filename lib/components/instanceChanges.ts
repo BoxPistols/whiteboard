@@ -1,10 +1,29 @@
 import type { fabric } from 'fabric'
 import { getObjectSize } from '../geometry/resize'
-import type { InstanceOverrides, InstanceSize, NodeOverride } from './componentTypes'
+import type { Theme } from '../editor/palette'
+import type {
+  InstanceOverrides,
+  InstanceSize,
+  NodeOverride,
+  OverrideColorKey,
+} from './componentTypes'
 import { isInstance } from './nodePaths'
 
 const hasValue = (override: NodeOverride): boolean =>
   Object.values(override).some((value) => value !== undefined)
+
+const COLOR_KEYS: OverrideColorKey[] = ['fill', 'stroke', 'textFill']
+
+// 変えた色に、選んだときの明るさを添える。色を元の部品に戻すときは、明るさも消す
+export const withColorTones = (patch: NodeOverride, tone: Theme): NodeOverride => ({
+  ...patch,
+  ...Object.fromEntries(
+    COLOR_KEYS.filter((key) => key in patch).map((key) => [
+      `${key}Tone`,
+      patch[key] === undefined ? undefined : tone,
+    ])
+  ),
+})
 
 // 上書きを1つ加える。値を消して何も残らなくなった要素は、変えていないものとして取り除く
 export const mergeOverride = (

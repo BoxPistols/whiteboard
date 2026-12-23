@@ -96,12 +96,12 @@ describe('coerceForProp', () => {
 })
 
 describe('applyResolvedValue', () => {
-  it('色は base 色と baseTheme を同期する', () => {
+  it('色は 選んだ色と、選んだときのボードの明るさも控える', () => {
     const obj = mockObj({ type: 'rect', data: { id: 'o1' } })
     applyResolvedValue(obj, 'fill', '#123456', 'dark')
     expect(obj.fill).toBe('#123456')
     expect(obj.data?.baseFill).toBe('#123456')
-    expect(obj.data?.baseTheme).toBe('dark')
+    expect(obj.data?.fillTone).toBe('dark')
     expect(obj.dirty).toBe(true)
   })
 

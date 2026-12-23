@@ -5,6 +5,8 @@ import { usePageSync } from '@/hooks/canvas/usePageSync'
 import { internalsOf } from '@/lib/canvas/internals'
 import { centerOn, getViewCenter, isContentOutOfView } from '@/lib/canvas/viewport'
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
+import { applyProperty } from '@/lib/editor/applyProperty'
+import { getBoardTone } from '@/lib/editor/boardTone'
 import { addDraft, releaseDraft } from '@/lib/editor/drafts'
 import { createLayersFor } from '@/lib/editor/layerFactory'
 import { selectObjects } from '@/lib/editor/objectGraph'
@@ -742,7 +744,7 @@ describe('別のタブで保存されたとき', () => {
     // 赤い四角の部品を置いた状態にする
     const placeComponent = async () => {
       await open()
-      objectOf('a').set({ fill: '#ff0000' })
+      applyProperty(objectOf('a'), 'fill', '#ff0000', getBoardTone(store()))
       selectObjects(canvas, [objectOf('a')])
       await store().createComponentFromSelection()
       await wait(SAVE_DELAY_MS * 2)

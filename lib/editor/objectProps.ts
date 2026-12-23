@@ -2,7 +2,7 @@ import type { fabric } from 'fabric'
 import type { ObjectProperties, SelectionKind } from '../store'
 import { getObjectSize, walkObjects } from '../geometry/resize'
 import { getLinearEndpoints, isLinearObject } from '../geometry/linear'
-import { hasLabelText, isSticky, resolveLabelFill } from '../label/shapeLabel'
+import { hasLabelStyle, hasLabelText, isSticky, resolveLabelFill } from '../label/shapeLabel'
 import { readTextStyle } from '../text/textStyle'
 import { isTextObject } from '../text/textTypes'
 import { isFrame } from '../frames/frames'
@@ -37,6 +37,31 @@ export const kindOfObject = (obj: fabric.Object): SelectionKind => {
   if (obj.type === 'image') return 'image'
   if (obj.type === 'path') return 'pen'
   return 'shape'
+}
+
+// 要素がその見た目の項目を持つか。色を選ぶとき、トークンを当てるとき、右のパネルに出すとき、
+// 次に描く要素へ引き継ぐときの、どれもこの決まりに従う。グループは、中の要素ごとに調べる
+export const holdsProperty = (obj: fabric.Object, key: keyof ObjectProperties): boolean => {
+  const kind = kindOfObject(obj)
+  switch (key) {
+    case 'textFill':
+    case 'fontSize':
+    case 'textAlign':
+    case 'bold':
+      return kind === 'text' || hasLabelStyle(obj)
+    case 'fill':
+      return kind === 'shape' || kind === 'frame' || kind === 'sticky'
+    case 'cornerRadius':
+      return obj.type === 'rect' && kind !== 'sticky'
+    case 'stroke':
+    case 'strokeWidth':
+    case 'isDashed':
+      return kind === 'shape' || kind === 'frame' || kind === 'linear' || kind === 'pen'
+    case 'heads':
+      return kind === 'linear'
+    default:
+      return true
+  }
 }
 
 const isVisibleColor = (v: unknown): v is string =>
@@ -79,20 +104,20 @@ const readStyle = (obj: fabric.Object, kind: SelectionKind): ObjectProperties =>
   const isContainer = kind === 'group' || kind === 'instance'
   if (isContainer) return kind === 'group' ? { groupColors: readGroupColors(obj) } : {}
   const { tokenRefs } = obj.data ?? {}
+  const held = <T>(key: keyof ObjectProperties, value: T): T | undefined =>
+    holdsProperty(obj, key) ? value : undefined
   if (kind === 'text') {
     // 文字の色は、図形の中の文字と同じ「文字色」として扱う
     const { fill, ...refs } = tokenRefs ?? {}
     return { ...readTextStyle(obj), tokenRefs: tokenRefs && { ...refs, textFill: fill } }
   }
   if (kind === 'image') return {}
-  const hasStroke = kind !== 'sticky'
   return {
-    fill: kind === 'linear' || kind === 'pen' ? undefined : asColorString(obj.fill),
-    stroke: hasStroke ? asColorString(obj.stroke) : undefined,
-    strokeWidth: hasStroke ? obj.strokeWidth : undefined,
-    isDashed: hasStroke ? !!obj.data?.isDashed : undefined,
-    cornerRadius:
-      obj.type === 'rect' && kind !== 'sticky' ? ((obj as fabric.Rect).rx ?? 0) : undefined,
+    fill: held('fill', asColorString(obj.fill)),
+    stroke: held('stroke', asColorString(obj.stroke)),
+    strokeWidth: held('strokeWidth', obj.strokeWidth),
+    isDashed: held('isDashed', !!obj.data?.isDashed),
+    cornerRadius: held('cornerRadius', (obj as fabric.Rect).rx ?? 0),
     ...(kind !== 'frame' && readTextStyle(obj)),
     ...(kind === 'linear' && { heads: obj.type === 'line' ? 'none' : (obj.data?.heads ?? 'end') }),
     ...(kind === 'frame' && { layout: obj.data?.layout ?? null }),

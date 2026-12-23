@@ -4,6 +4,7 @@ import { selectObjects } from '../editor/objectGraph'
 import { getSceneBox, unionBoxes } from '../geometry/absolute'
 import { applyResize, captureGeometry, type GeometrySnapshot } from '../geometry/resize'
 import { applyCurrentStyles } from '../slices/componentHelpers'
+import { LIGHT_CANVAS_BG } from '../slices/themeSlice'
 import { useCanvasStore } from '../store'
 import { canUseToken } from '../tokens/canUseToken'
 import { releaseScaledRefs } from '../tokens/releaseScaledRefs'
@@ -313,7 +314,11 @@ describe('要素との結び付き', () => {
     canvas = new fabric.Canvas(null, { width: 800, height: 600 })
     canvas.renderAll = () => canvas
     canvas.requestRenderAll = () => canvas
-    useCanvasStore.setState({ fabricCanvas: canvas, theme: 'light' })
+    useCanvasStore.setState({
+      fabricCanvas: canvas,
+      theme: 'light',
+      canvasBackground: LIGHT_CANVAS_BG,
+    })
     // 画面と同じく、トークンが変わったらボードへ反映する
     unsubscribe = useCanvasStore.subscribe((state, previous) => {
       if (state.tokensVersion !== previous.tokensVersion) {

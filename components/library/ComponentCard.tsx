@@ -10,6 +10,7 @@ import { COMPONENT_DRAG_TYPE, COMPONENT_LABELS } from '@/lib/components/componen
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
 import { focusBoard } from '@/lib/dom/focus'
 import { focusMenuButton, focusNeighbor, isKeyboardFocus, MENU_BUTTON } from '@/lib/dom/focusReturn'
+import { getBoardColor } from '@/lib/editor/boardTone'
 import { useCanvasStore } from '@/lib/store'
 import { canPlace, getComponentMenu, runComponentAction } from './componentMenu'
 import { useThumbnail } from './useThumbnail'
@@ -28,6 +29,7 @@ interface ComponentCardProps {
 export default function ComponentCard({ component }: ComponentCardProps) {
   const { id, name, variants = [] } = component
   const picture = useThumbnail(component)
+  const board = useCanvasStore(getBoardColor)
   const isPlaceable = useCanvasStore((s) => canPlace(s, id))
   const itemRef = useRef<HTMLLIElement>(null)
   const { renamingId, startRenaming, endRenaming } = useRenaming(() =>
@@ -79,11 +81,13 @@ export default function ComponentCard({ component }: ComponentCardProps) {
           e.dataTransfer.effectAllowed = 'copy'
         }}
         onDragEnd={releaseMouseFocus}
+        // 置いたときと同じ見え方になるよう、いまのボードの色の上に載せる
+        style={{ backgroundColor: board }}
         onClick={() => {
           releaseMouseFocus()
           if (isPlaceable) void useCanvasStore.getState().insertInstance(id)
         }}
-        className="relative flex h-20 w-full items-center justify-center rounded-lg border border-line bg-board p-2 hover:border-sub aria-disabled:opacity-45 aria-disabled:hover:border-line"
+        className="relative flex h-20 w-full items-center justify-center rounded-lg border border-line p-2 hover:border-sub aria-disabled:opacity-45 aria-disabled:hover:border-line"
       >
         {/* 手元で作る小さな data URL のため、next/image の最適化は要らない */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

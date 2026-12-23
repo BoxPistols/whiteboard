@@ -12,6 +12,7 @@ import {
 } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { isConnector } from '../connectors/connectors'
+import { chosenColorData } from '../editor/chosenColor'
 import { FRAME_FILL, FRAME_STROKE, type Theme } from '../editor/palette'
 import { getOpenContents } from '../groups/groupEditing'
 import { arrange, isShifted, sortAlong } from './frameLayout'
@@ -44,9 +45,8 @@ export const createFrame = (box: SceneBox, name: string, theme: Theme): fabric.R
       id: crypto.randomUUID(),
       type: 'frame',
       name,
-      baseFill: FRAME_FILL[theme],
-      baseStroke: FRAME_STROKE[theme],
-      baseTheme: theme,
+      ...chosenColorData('fill', FRAME_FILL[theme], theme),
+      ...chosenColorData('stroke', FRAME_STROKE[theme], theme),
     },
   })
 

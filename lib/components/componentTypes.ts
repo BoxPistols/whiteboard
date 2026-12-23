@@ -1,4 +1,5 @@
 import type { SerializedObject } from '../editor/objectGraph'
+import type { Theme } from '../editor/palette'
 import type { FrameLayout } from '../frames/frameTypes'
 
 // インスタンスごとの上書き。要素の nodeId をキーに持つ
@@ -10,7 +11,13 @@ export interface NodeOverride {
   stroke?: string
   // 図形の中や線の上の文字の色
   textFill?: string
+  // それぞれの色を選んだときの、ボードの明るさ。残っていない古い上書きは、明暗で変えない
+  fillTone?: Theme
+  strokeTone?: Theme
+  textFillTone?: Theme
 }
+// 上書きできる色
+export type OverrideColorKey = 'fill' | 'stroke' | 'textFill'
 export type InstanceOverrides = Record<string, NodeOverride>
 
 // 置いた先で決めた大きさ。変えた向きだけを持ち、ほかの向きは元の部品に合わせて変わる

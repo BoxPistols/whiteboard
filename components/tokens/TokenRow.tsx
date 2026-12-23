@@ -6,6 +6,7 @@ import IconButton from '@/components/ui/IconButton'
 import Popover from '@/components/ui/Popover'
 import { keepBoardFocus } from '@/lib/dom/focus'
 import { focusNeighbor } from '@/lib/dom/focusReturn'
+import { getBoardTone } from '@/lib/editor/boardTone'
 import { useCanvasStore } from '@/lib/store'
 import { TOKEN_LABELS, type BindableProp, type TokenUsageSpec } from '@/lib/tokens/tokenConstants'
 import { splitTokenName } from '@/lib/tokens/tokenNames'
@@ -43,7 +44,7 @@ interface TokenRowProps {
 // トークン1つの行。押すと選んでいる要素に当たり、もう一度押すと外れる。
 // 何も選んでいないときは、押すと編集の小窓が開く
 function TokenRow({ token, usage, target, isNew, onNewIdChange }: TokenRowProps) {
-  const value = useCanvasStore((s) => token.values[s.theme])
+  const value = useCanvasStore((s) => token.values[getBoardTone(s)])
   const isApplied = useCanvasStore(
     (s) => !!target && s.selectedObjectProps?.tokenRefs?.[target] === token.id
   )

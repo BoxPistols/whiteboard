@@ -6,6 +6,7 @@ import { isSticky } from '../label/shapeLabel'
 import { useCanvasStore } from '../store'
 import { startTextEditing } from '../text/inlineEditor'
 import { isTextObject } from '../text/textTypes'
+import { getBoardColor, toneOf } from './boardTone'
 import type { DrawStyle } from './shapeFactory'
 
 const PRIMARY_BUTTON = 1
@@ -19,8 +20,9 @@ export const isClickDistance = (canvas: fabric.Canvas, a: Point2D, b: Point2D): 
   Math.hypot(a.x - b.x, a.y - b.y) * canvas.getZoom() < CLICK_DISTANCE_PX
 
 export const getDrawStyle = (): DrawStyle => {
-  const { styleDefaults, theme } = useCanvasStore.getState()
-  return { defaults: styleDefaults, theme }
+  const state = useCanvasStore.getState()
+  const background = getBoardColor(state)
+  return { defaults: state.styleDefaults, theme: toneOf(background), background }
 }
 
 // 描くときの位置。グリッドへの吸着がオンなら、線の交点に合わせる

@@ -4,6 +4,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fabric } from 'fabric'
 import TokensPanel from '../TokensPanel'
+import { LIGHT_CANVAS_BG } from '@/lib/slices/themeSlice'
 import { useCanvasStore } from '@/lib/store'
 import { createEmptyTokensData, TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
 
@@ -44,6 +45,7 @@ describe('TokensPanel', () => {
     useCanvasStore.setState({
       fabricCanvas: canvas,
       theme: 'light',
+      canvasBackground: LIGHT_CANVAS_BG,
       tokensData: createEmptyTokensData(),
       selectedObjectProps: null,
       showTokenManager: false,

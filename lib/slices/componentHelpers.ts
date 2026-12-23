@@ -10,6 +10,7 @@ import { renameLayersInPage, type ComponentRename } from '../components/instance
 import { getSameInstances } from '../components/selectedInstances'
 import { isConnector, relinkConnectors } from '../connectors/connectors'
 import { adjustDefaultTextColors } from '../editor/autoTextColor'
+import { getBoardColor, toneOf } from '../editor/boardTone'
 import { createLayersFor } from '../editor/layerFactory'
 import { refitSelection, selectObjects } from '../editor/objectGraph'
 import { applyThemeColors } from '../editor/themeColors'
@@ -20,7 +21,10 @@ import { saveLibraryRecord, savePagesToDB } from '../storage'
 import { getDescendantIds } from '../storeHelpers'
 import { getActiveTarget, getEditingOwner } from '../text/editingOwner'
 import { resolveTokensOnCanvas } from '../tokens/tokenResolver'
-import { getDefaultBackground } from './themeSlice'
+
+const markRedraw = (obj: fabric.Object): void => {
+  obj.dirty = true
+}
 
 export type GetStore = () => CanvasStore
 export type SetStore = StoreApi<CanvasStore>['setState']
@@ -50,15 +54,25 @@ export const renameOnOtherPages = (
   })
 }
 
-// 作り直した要素の見た目を、現在のテーマとトークンに合わせる。
+// 要素の色を、いまのボードの明るさと、後ろにあるものの色に合わせる。変わったものがあれば true。
 // 文字の白・黒は後ろの色で決まるため、ほかの色が決まってから合わせる
+export const settleColors = (get: GetStore, canvas: fabric.Canvas): boolean => {
+  const { autoInvertText } = get()
+  const background = getBoardColor(get())
+  const isPainted = applyThemeColors(canvas, background, autoInvertText)
+  const isAdjusted = autoInvertText && adjustDefaultTextColors(canvas, background)
+  return isPainted || isAdjusted
+}
+
+// 作り直した要素の見た目を、いまのボードの明るさとトークンに合わせる。
+// 色の変換は後ろの図形の塗りによっても変わるため、先にトークンの値を入れておく
 export const applyCurrentStyles = (get: GetStore, canvas: fabric.Canvas): void => {
-  const { tokensData, theme, autoInvertText, canvasBackground, fabricCanvas } = get()
-  applyThemeColors(canvas, theme)
-  resolveTokensOnCanvas(canvas, tokensData, theme, theme)
-  if (autoInvertText) {
-    adjustDefaultTextColors(canvas, canvasBackground || getDefaultBackground(theme))
-  }
+  const { tokensData, fabricCanvas } = get()
+  const tone = toneOf(getBoardColor(get()))
+  resolveTokensOnCanvas(canvas, tokensData, tone, tone)
+  settleColors(get, canvas)
+  // 自動で決まる図形の中の文字の色は、要素を変えずに変わる
+  canvas.getObjects().forEach((obj) => walkObjects(obj, markRedraw))
   // 部品の一覧の絵を描いているとき
   if (canvas !== fabricCanvas) return
   // 文字の大きさなどが変わると、選択の枠と、自動で並べるフレームの中の間隔がずれる

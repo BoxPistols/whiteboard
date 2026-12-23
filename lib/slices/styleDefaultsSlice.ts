@@ -1,8 +1,14 @@
 import type { StateCreator } from 'zustand'
 import { readJson, writeJson } from '../dom/safeStorage'
+import { getBoardTone } from '../editor/boardTone'
+import type { Theme } from '../editor/palette'
 import type { CanvasStore } from '../store'
 
 const STORAGE_KEY = 'twb-style-defaults'
+
+// ボードの明るさに合わせて変える色。付箋の色は、どちらの明るさでも同じ
+const TONED_KEYS = ['fill', 'stroke', 'textFill', 'lineStroke', 'penStroke'] as const
+type TonedKey = (typeof TONED_KEYS)[number]
 
 // 新規オブジェクト作成時に引き継ぐスタイル既定値。
 // 種類ごとに分けて覚える（付箋の色を変えたあとに描いた図形まで、同じ色にならないように）。
@@ -23,6 +29,8 @@ export interface StyleDefaults {
   // 文字
   fontSize?: number
   bold?: boolean
+  // それぞれの色を選んだときの、ボードの明るさ
+  tones?: Partial<Record<TonedKey, Theme>>
 }
 
 // スタイル既定値のスライス。store.ts(モノリス)からの段階的分割。
@@ -74,10 +82,23 @@ const sanitize = (raw: unknown): Partial<StyleDefaults> => {
     const value = source[key]
     if (typeof value === 'boolean') result[key] = value
   })
+  const tones = source.tones as Record<string, unknown> | null | undefined
+  result.tones = Object.fromEntries(
+    TONED_KEYS.flatMap((key) => {
+      const tone = tones?.[key]
+      return tone === 'light' || tone === 'dark' ? [[key, tone]] : []
+    })
+  )
   if (!isLegacy) return result
   const { fill: _fill, stroke: _stroke, strokeWidth: _width, ...rest } = result
   return rest
 }
+
+// 色を選んだときの明るさを添える。前の保存など、残っていないものは、いまの明るさで選んだものとする
+const withTones = (defaults: Partial<StyleDefaults>, tone: Theme): StyleDefaults['tones'] =>
+  Object.fromEntries(
+    TONED_KEYS.filter((key) => defaults[key]).map((key) => [key, defaults.tones?.[key] ?? tone])
+  )
 
 export const createStyleDefaultsSlice: StateCreator<CanvasStore, [], [], StyleDefaultsSlice> = (
   set,
@@ -85,12 +106,18 @@ export const createStyleDefaultsSlice: StateCreator<CanvasStore, [], [], StyleDe
 ) => ({
   styleDefaults: INITIAL,
   setStyleDefaults: (defaults) => {
-    const merged = { ...get().styleDefaults, ...defaults }
+    const { styleDefaults } = get()
+    const tones = { ...styleDefaults.tones, ...withTones(defaults, getBoardTone(get())) }
+    const merged = { ...styleDefaults, ...defaults, tones }
     writeJson(STORAGE_KEY, merged)
     set({ styleDefaults: merged })
   },
   loadSavedStyleDefaults: () => {
-    const saved = readJson(STORAGE_KEY)
-    if (saved) set({ styleDefaults: { ...get().styleDefaults, ...sanitize(saved) } })
+    const raw = readJson(STORAGE_KEY)
+    if (!raw) return
+    const saved = sanitize(raw)
+    const { styleDefaults } = get()
+    const tones = { ...styleDefaults.tones, ...withTones(saved, getBoardTone(get())) }
+    set({ styleDefaults: { ...styleDefaults, ...saved, tones } })
   },
 })

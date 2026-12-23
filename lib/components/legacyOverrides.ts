@@ -16,10 +16,10 @@ export const foldLegacyKeys = (
       result[key] = { ...result[key], ...override }
       return
     }
-    const { text, fill } = override
+    const { text, fill, fillTone } = override
     result[current] = {
       ...(text !== undefined && { text }),
-      ...(fill !== undefined && { textFill: fill }),
+      ...(fill !== undefined && { textFill: fill, textFillTone: fillTone }),
       ...overrides[current],
     }
   })

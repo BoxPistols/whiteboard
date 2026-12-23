@@ -3,6 +3,7 @@
 import { TokenIcon } from '@/components/icons'
 import type { MenuItem } from '@/components/ui/Menu'
 import MenuButton from '@/components/ui/MenuButton'
+import { getBoardTone } from '@/lib/editor/boardTone'
 import { useCanvasStore } from '@/lib/store'
 import { PROP_ALLOWED_TYPES, TOKEN_LABELS, type BindableProp } from '@/lib/tokens/tokenConstants'
 import { resolveToken } from '@/lib/tokens/tokenResolver'
@@ -25,14 +26,16 @@ export default function TokenButton({ prop }: TokenButtonProps) {
   const isMissing = !!tokenId && !token
 
   const getGroups = (): MenuItem[][] => {
-    const { tokensData, theme } = useCanvasStore.getState()
+    const state = useCanvasStore.getState()
+    const { tokensData } = state
+    const tone = getBoardTone(state)
     const candidates = tokensData.tokens
       .filter((t) => PROP_ALLOWED_TYPES[prop].includes(t.type))
       .map((t) => ({
         id: t.id,
         label: t.name,
         isChecked: t.id === tokenId,
-        color: t.type === 'color' ? String(resolveToken(tokensData, t.id, theme)) : undefined,
+        color: t.type === 'color' ? String(resolveToken(tokensData, t.id, tone)) : undefined,
       }))
     const action = tokenId
       ? { id: UNBIND_ID, label: TOKEN_LABELS.unbind }

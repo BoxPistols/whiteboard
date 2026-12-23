@@ -20,7 +20,7 @@ import { getSelectedRoots, selectObjects } from '../editor/objectGraph'
 import { pickRestoredSelection } from '../editor/restoredSelection'
 import { getSceneBox } from '../geometry/absolute'
 import { stopTextEditing } from '../text/writing'
-import { getDefaultBackground } from './themeSlice'
+import { getBoardColor } from '../editor/boardTone'
 
 const MAX_HISTORY_LENGTH = 100
 // 履歴全体のメモリ上限。これを超えたら古いスナップショットを破棄する（OOM 対策）
@@ -143,8 +143,8 @@ const applyHistorySnapshot = async (
     const json = readBoard(snapshot.board)
     await new Promise<void>((resolve) => canvas.loadFromJSON(json, () => resolve()))
     // loadFromJSON が保存時点の背景を復元するため、現在のユーザー設定を再適用
-    const { canvasBackground, theme, components, tokensData } = get()
-    canvas.backgroundColor = canvasBackground || getDefaultBackground(theme)
+    const { components, tokensData } = get()
+    canvas.backgroundColor = getBoardColor(get())
     set({ layers: [...snapshot.layers], openGroupIds: [], selectedLayerIds: [] })
     // 読み込みを待つ間に、別のタブの変更が記録に入っていることがある（rebaseHistory）
     const library = get().history[get().historyIndex] ?? snapshot
@@ -171,6 +171,8 @@ export const createHistorySlice: StateCreator<CanvasStore, [], [], HistorySlice>
   const takeSnapshot = (previous?: HistorySnapshot): HistorySnapshot | null => {
     const { fabricCanvas, layers, components, tokensData, componentEdit } = get()
     if (!fabricCanvas) return null
+    // 重なり方が変わって決め直した文字の色も、同じ1回の取り消しで戻るようにする
+    get().settleColors()
     try {
       const board = recordBoard(fabricCanvas, previous?.board)
       const selectedIds = readSelectedIds(fabricCanvas)

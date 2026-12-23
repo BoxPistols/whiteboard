@@ -1,4 +1,6 @@
 import { fabric } from 'fabric'
+import { chosenColorData } from '../editor/chosenColor'
+import type { Theme } from '../editor/palette'
 import type { Point2D } from '../geometry/linear'
 import { LABEL_FONT_FAMILY, LABEL_LINE_HEIGHT } from '../label/shapeLabel'
 import { measureAutoWidth, measureUnwrappedWidth } from '../label/smartWrap'
@@ -16,7 +18,8 @@ interface TextStyle {
   fill: string
   fontSize: number
   bold?: boolean
-  theme: 'light' | 'dark'
+  // 色を選んだときの、ボードの明るさ
+  theme: Theme
 }
 
 interface TextObjectOptions {
@@ -85,8 +88,7 @@ export const createTextObject = (
     data: {
       id: crypto.randomUUID(),
       isAutoWidth: width === undefined,
-      baseFill: style.fill,
-      baseTheme: style.theme,
+      ...chosenColorData('fill', style.fill, style.theme),
     },
   } as fabric.ITextboxOptions)
   fitTypedText(textbox, canvas)

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { childrenOf, setupComponentBoard } from '@/tests/componentBoard'
+import { DARK_CANVAS_BG } from '../slices/themeSlice'
 import { useCanvasStore } from '../store'
 
 vi.mock('../storage', () => ({
@@ -62,7 +63,7 @@ describe('置いた先だけ変えた、トークンの色', () => {
       store().updateToken(token, { values: { light: '#ff00ff', dark: '#ff00ff' } })
       await store().syncCanvasInstances()
       expect(colors()).toContainEqual(['path', GREEN, GREEN])
-      useCanvasStore.setState({ theme: 'dark' })
+      useCanvasStore.setState({ theme: 'dark', canvasBackground: DARK_CANVAS_BG })
       await store().syncCanvasInstances()
       expect(colors()).toContainEqual(['path', GREEN, GREEN])
     }

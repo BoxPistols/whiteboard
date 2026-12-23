@@ -4,14 +4,14 @@ import { getPaintedColorKeys, kindOfObject } from '../editor/objectProps'
 import { hasLabelText, resolveLabelFill } from '../label/shapeLabel'
 import { isTextNode, isTextObject } from '../text/textTypes'
 import { COMPONENT_LABELS } from './componentConstants'
-import type { NodeOverride } from './componentTypes'
+import type { OverrideColorKey } from './componentTypes'
 import { labelNodes } from './nodeLabels'
 import { findNode, listEditableNodes } from './nodePaths'
 
 // 置いた先で変えられる色
 export interface OverrideColor {
   // 上書きに使う名前
-  key: Exclude<keyof NodeOverride, 'text'>
+  key: OverrideColorKey
   face: 'fill' | 'stroke' | 'text'
   label: string
   value: string

@@ -101,13 +101,16 @@ describe('置いた先で変えた、線と文字の色', () => {
     const [node] = definition.node.objects!
     await rebuildInstance(placed, {
       ...definition,
-      node: { ...definition.node, objects: [{ ...node, fill: '#eeeeee' }] },
+      node: {
+        ...definition.node,
+        objects: [{ ...node, fill: '#eeeeee', data: { ...node.data, baseFill: '#eeeeee' } }],
+      },
     })
     const [rebuilt] = childrenOf(placed)
     expect([rebuilt.fill, rebuilt.stroke, rebuilt.height]).toEqual(['#eeeeee', RED, height])
     expect(rebuilt.data?.label).toMatchObject({ text: '送信', fill: BLUE })
-    // 明暗の切り替えでもトークンの反映でも、選んだ色から変えない
-    expect(rebuilt.data?.label?.baseTheme).toBeUndefined()
+    // トークンの反映では変えず、明暗では、選んだときの明るさをもとに変える
+    expect([rebuilt.data?.strokeTone, rebuilt.data?.label?.baseTheme]).toEqual(['light', 'light'])
     expect(rebuilt.data?.tokenRefs).toEqual({ fontSize: 'size' })
   })
 
