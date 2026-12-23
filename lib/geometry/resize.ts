@@ -9,7 +9,7 @@ import {
   type Point2D,
 } from './linear'
 import { setPolygonSize } from './polygon'
-import { fitLabel, setLabel } from '../label/shapeLabel'
+import { fitLabel, keepHeight, setLabel } from '../label/shapeLabel'
 import { fitTextWidth } from '../text/textObject'
 import { dashFor } from '../editor/dash'
 
@@ -213,12 +213,11 @@ const applyLabel = (snap: GeometrySnapshot, ay: number, styleScale: number): voi
   const { obj } = snap
   const { data } = obj
   if (!data || (!data.label && data.minHeight === undefined)) return
-  const isHeightKept = ay === 1 && styleScale === 1
-  obj.data = {
-    ...data,
-    minHeight: isHeightKept ? data.minHeight : (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1),
-    ...(data.label && { label: { ...data.label, fontSize: snap.labelFontSize * styleScale } }),
+  if (data.label) {
+    obj.data = { ...data, label: { ...data.label, fontSize: snap.labelFontSize * styleScale } }
   }
+  const isHeightKept = ay === 1 && styleScale === 1
+  if (!isHeightKept) keepHeight(obj, (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1))
   fitLabel(obj)
 }
 

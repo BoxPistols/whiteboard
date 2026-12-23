@@ -14,6 +14,7 @@ declare module 'fabric' {
         type?: 'arrow' | 'sticky' | 'instance' | 'frame' | 'diamond' | 'triangle'
         label?: ShapeLabel // 図形の中の文字
         minHeight?: number // 文字に合わせて伸びた図形が、文字が減ったときに戻る高さ
+        isTight?: boolean // 文字の上下の余白を詰めて、手で低くした図形
         connect?: ConnectorEnds // 線・矢印の両端がつながっている相手
         name?: string // フレームの見出し
         layout?: FrameLayout // フレーム内の自動配置
