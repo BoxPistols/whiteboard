@@ -110,3 +110,23 @@ describe('メニューの項目を続けて押したとき', () => {
     expect(handleCard).toHaveBeenCalledOnce()
   })
 })
+
+describe('ダブルクリックの1回目が、ボードの外だったとき', () => {
+  const doubleClick = (first: Element) => {
+    const handler = vi.fn()
+    board.addEventListener('dblclick', handler)
+    press(first, { time: 0 })
+    press(board, { time: 150 })
+    board.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }))
+    return handler
+  }
+
+  it('道具が残っていても、ボードのダブルクリックにしない', () => {
+    placeButton(80)
+    expect(doubleClick(button)).not.toHaveBeenCalled()
+  })
+
+  it('どちらもボードの上なら、そのまま届く', () => {
+    expect(doubleClick(board)).toHaveBeenCalledOnce()
+  })
+})

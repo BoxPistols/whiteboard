@@ -144,6 +144,10 @@ export const ResetIcon = createPath(
 )
 export const MenuIcon = createPath('MenuIcon', 'M4 6h16M4 12h16M4 18h16')
 export const MoreIcon = createPath('MoreIcon', 'M5 12h.01M12 12h.01M19 12h.01')
+export const GripIcon = createPath(
+  'GripIcon',
+  'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01'
+)
 export const PlusIcon = createPath('PlusIcon', 'M12 5v14M5 12h14')
 export const MinusIcon = createPath('MinusIcon', 'M5 12h14')
 export const XIcon = createPath('XIcon', 'M18 6L6 18M6 6l12 12')
