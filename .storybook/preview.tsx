@@ -1,4 +1,6 @@
+import { createRoot } from 'react-dom/client'
 import type { Preview } from '@storybook/nextjs'
+import Tooltip from '@/components/ui/Tooltip'
 import { useCanvasStore } from '@/lib/store'
 import { withTheme } from './decorators'
 import '../app/globals.css'
@@ -37,6 +39,12 @@ const preview: Preview = {
   },
   initialGlobals: { darkMode: 'light' },
   decorators: [withTheme],
+  // ボタンの説明は、製品と同じように画面に1つだけ置く（1ページに story がいくつ並んでも、重ねて出さない）
+  beforeAll: () => {
+    const root = createRoot(document.body.appendChild(document.createElement('div')))
+    root.render(<Tooltip />)
+    return () => root.unmount()
+  },
   // トークンの色なども、選んだ明るさに合わせる
   beforeEach: ({ globals }) => {
     useCanvasStore.setState({ theme: globals.darkMode === 'dark' ? 'dark' : 'light' })

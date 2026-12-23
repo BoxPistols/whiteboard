@@ -46,7 +46,7 @@ beforeEach(() => {
   canvas.requestRenderAll = () => canvas
   useCanvasStore.setState({ fabricCanvas: canvas, layers: [], componentEdit: null })
 })
-afterEach(() => useCanvasStore.setState({ fabricCanvas: null }))
+afterEach(() => act(() => useCanvasStore.setState({ fabricCanvas: null })))
 
 describe('SelectionBar（選んだ要素の操作バー）のキー操作', () => {
   it('Alt+F10 で最初のボタンへ移り、←→ で隣のボタンへ移る。端では反対の端へ回る', async () => {

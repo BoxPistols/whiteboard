@@ -23,7 +23,7 @@ export default function MobileSheet({ side }: MobileSheetProps) {
     >
       {side === 'left' ? <LeftPanel /> : <PropertiesPanel />}
       <div className="absolute right-1 top-1 z-10">
-        <IconButton label={PANEL_LABELS.close} hasTip={false} onClick={() => togglePanel(side)}>
+        <IconButton label={PANEL_LABELS.close} onClick={() => togglePanel(side)}>
           <XIcon />
         </IconButton>
       </div>

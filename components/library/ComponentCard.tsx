@@ -115,7 +115,7 @@ export default function ComponentCard({ component }: ComponentCardProps) {
           >
             {name}
           </span>
-          {/* ボタンの説明に部品の名前まで入れると、左の列では説明の頭がパネルの外へ切れる */}
+          {/* ボタンの説明が長くならないよう、どの部品かは、まとまりの名前で伝える */}
           <span
             role="group"
             aria-label={name}
