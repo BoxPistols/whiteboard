@@ -57,7 +57,8 @@ describe('右クリックのキーで開くメニュー', () => {
     expect(canvas.getActiveObject()).toBe(obj)
     expect(labelsOf(result)).toContain('複製')
     expect(result.current.menu?.rect).toEqual({ left: 340, top: 200, right: 500, bottom: 300 })
-    expect(result.current.menu?.at).toEqual({ x: 180, y: 250 })
+    // 貼り付け先は、要素の中心（180, 250）から少しずらす
+    expect(result.current.menu?.at).toEqual({ x: 200, y: 270 })
   })
 
   it('何も選んでいなければ、ボードの中央に、ボードのメニューを開く', () => {

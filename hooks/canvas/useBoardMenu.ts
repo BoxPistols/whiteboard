@@ -13,6 +13,9 @@ import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
 import { stopTextEditing } from '@/lib/text/writing'
 
+// 選んだ要素にちょうど重ねて貼ると、貼れたことが分からないため、ずらす幅
+const PASTE_OFFSET = 20
+
 interface BoardMenuState {
   x: number
   y: number
@@ -76,11 +79,13 @@ export const useBoardMenu = (canvas: fabric.Canvas | null) => {
     const board = canvas.getElement().getBoundingClientRect()
     const { left, right, top, bottom } = rect ?? board
     const [x, y] = [(left + right) / 2, (top + bottom) / 2]
+    const center = toScene(canvas, { x: x - board.left, y: y - board.top })
+    const offset = rect ? PASTE_OFFSET : 0
     setMenu({
       x,
       y,
       rect,
-      at: toScene(canvas, { x: x - board.left, y: y - board.top }),
+      at: { x: center.x + offset, y: center.y + offset },
       groups: getBoardMenu(false),
     })
   })
