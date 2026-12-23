@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
 import { useCanvasStore } from '../store'
 import { createLayersFor } from '../editor/layerFactory'
-import { selectObjects } from '../editor/objectGraph'
+import { getSelectedRoots, selectObjects } from '../editor/objectGraph'
+import { getSceneCenter } from '../geometry/absolute'
 import { applyResize, captureGeometry, getObjectSize } from '../geometry/resize'
 import { recordInstanceResize } from '../slices/componentsSlice'
 import { createEmptyTokensData } from '../tokens/tokenConstants'
@@ -141,6 +142,22 @@ describe('コンポーネント', () => {
     expect(childrenOf(instance)[0].fill).toBe('#00ff00')
     expect(getObjectSize(instance)).toEqual({ width: 440, height: 100 })
     expect(getObjectSize(updated)).toEqual(resized)
+  })
+
+  it('まとめて選んでいる部品を新しい内容に作り直しても、動かず、選んだままになる', async () => {
+    await registerButton()
+    await store().insertInstance(store().components[0].id, { x: 600, y: 400 })
+    const placesOf = () => canvas.getObjects().map((o) => [o.data?.id, getSceneCenter(o)])
+    const before = placesOf()
+    selectObjects(canvas, canvas.getObjects())
+    useCanvasStore.setState((s) => ({
+      components: s.components.map((c) => ({ ...c, version: 2 })),
+    }))
+    await store().syncCanvasInstances()
+    const versions = canvas.getObjects().map((o) => o.data?.componentVersion)
+    expect(versions).toEqual([2, 2])
+    expect(placesOf()).toEqual(before)
+    expect(getSelectedRoots(canvas)).toEqual(canvas.getObjects())
   })
 
   it('切り離したインスタンスは、通常のグループとして中身ごとレイヤーに並ぶ', async () => {

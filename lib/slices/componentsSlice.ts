@@ -219,8 +219,19 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
   syncCanvasInstances: async () => {
     const canvas = get().fabricCanvas
     if (!canvas) return
+    // まとめて選んでいる要素の位置は、選択の枠からの相対になっている。
+    // そのまま作り直すと離れた所へ動くため、枠を外してから作り直し、後で選び直す
+    const isMultiple = canvas.getActiveObject()?.type === 'activeSelection'
+    const selected = isMultiple ? takeSelectedRoots(canvas) : []
+    const selectedIds = new Set(selected.flatMap((o) => o.data?.id ?? []))
     await syncInstances(canvas, get().components)
     applyCurrentStyles(get, canvas)
+    // 待っている間に別の要素が選ばれていたら、そちらを残す
+    if (selectedIds.size === 0 || canvas.getActiveObject()) return
+    selectObjects(
+      canvas,
+      canvas.getObjects().filter((o) => selectedIds.has(o.data?.id ?? ''))
+    )
   },
 })
 
