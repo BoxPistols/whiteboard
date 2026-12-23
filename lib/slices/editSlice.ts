@@ -18,22 +18,23 @@ import { createLayersFor } from '../editor/layerFactory'
 import { childrenOf, getLayerTree } from '../editor/layerTree'
 import { autoLayerName, nextTypeName, typeNameOf } from '../editor/layerNames'
 import { EDITOR_LABELS } from '../editor/labels'
+import { findOpenShift } from '../editor/openSpot'
 import { restack, type StackMode } from '../editor/stackOrder'
 import { getParentPlaneBox } from '../geometry/resize'
-import { boxContainsPoint } from '../geometry/absolute'
+import { boxContainsPoint, moveInScene } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { getViewCenter, getVisibleBox } from '../canvas/viewport'
 import { getFrameMembers, isFrame, moveWithMembers, withFrameMembers } from '../frames/frames'
 import { isConnector } from '../connectors/connectors'
 import { isInOpenGroup } from '../groups/groupEditing'
+import { refreshInstances } from '../components/instance'
 import { componentNameOf, isNamedAfter } from '../components/instanceNames'
 import { isInstance } from '../components/nodePaths'
+import { applyCurrentStyles } from './componentHelpers'
 import { detachInstance } from './detachInstance'
 import { parentIdFor } from './groupEditSlice'
 
 const COPY_OFFSET = 20
-// 同じ場所への連続した貼り付けとみなす距離（画面上の px）
-const SAME_SPOT_PX = 4
 
 export type AlignMode =
   | 'left'
@@ -67,6 +68,10 @@ interface CopyOptions {
   // 何番目かの複製を差し込む重なり順。省くといちばん手前に置く
   getIndex?: (order: number) => number
   record?: boolean
+  // コピーした後に変わった部品・トークン・明暗を当ててから置く
+  isPasted?: boolean
+  // 全体が見えて、ほかのものにぴったり重ならない所へずらす
+  shouldFindSpot?: boolean
   // 複製ができるのを待つ間に、要らなくなったか
   isCancelled?: () => boolean
 }
@@ -108,7 +113,9 @@ export interface EditSlice {
 }
 
 const idsOf = (objects: fabric.Object[]): string[] => objects.flatMap((o) => o.data?.id ?? [])
-const distance = (a: Point2D, b: Point2D): number => Math.hypot(a.x - b.x, a.y - b.y)
+
+const moveAll = (objects: fabric.Object[], { x, y }: Point2D): void =>
+  objects.forEach((obj) => moveInScene(obj, x, y))
 
 // 複製した側と元の側で、要素ID・名前・線のつながりを入れ替える。
 // Alt+ドラッグでは元の要素が動いて離れるため、つながった線は残った側に付ける
@@ -124,7 +131,6 @@ const swapIdentity = (a: fabric.Object, b: fabric.Object): void => {
 }
 
 export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (set, get) => {
-  let lastPaste: { id: string; at: Point2D; count: number } | null = null
   let lastDuplicate: Duplicate | null = null
   let copyDrag: CopyDrag | null = null
 
@@ -175,27 +181,26 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     const pageId = get().currentPageId
     const { objects, idMap } = remapIds(data.objects)
     const copies = await enliven(objects)
+    if (options.isPasted) await refreshInstances(copies, get().components)
     // 復元を待つ間にページが切り替わっていたら、別ページへ混入させない
     const isSamePage = get().fabricCanvas === canvas && get().currentPageId === pageId
     if (!canvas || !isSamePage || options.isCancelled?.()) return { copies: [], idMap }
     if (options.record !== false) get().commitEdits()
+    const cloned = cloneLayers(data.layers, idMap)
+    const rootIds = new Set(cloned.filter((l) => isTopCopy(l, cloned)).map((l) => l.objectId))
+    const roots = copies.filter((o) => !o.data?.id || rootIds.has(o.data.id))
+    moveAll(copies, offset)
+    if (options.shouldFindSpot) moveAll(copies, findOpenShift(canvas, roots))
     copies.forEach((obj, i) => {
-      obj.set({ left: (obj.left ?? 0) + offset.x, top: (obj.top ?? 0) + offset.y })
-      obj.setCoords()
       if (options.getIndex) canvas.insertAt(obj, options.getIndex(i), false)
       else canvas.add(obj)
     })
-    const copied = settleCopiedLayers(cloneLayers(data.layers, idMap), copies, !!options.keepParent)
+    const copied = settleCopiedLayers(cloned, copies, !!options.keepParent)
     set((s) => ({ layers: [...copied, ...s.layers] }))
     get().syncLayerOrder()
     get().settleFrames()
-    if (options.select !== false) {
-      const roots = new Set(copied.filter((l) => isTopCopy(l, copied)).map((l) => l.objectId))
-      selectObjects(
-        canvas,
-        copies.filter((o) => !o.data?.id || roots.has(o.data.id))
-      )
-    }
+    if (options.isPasted) applyCurrentStyles(get, canvas)
+    if (options.select !== false) selectObjects(canvas, roots)
     canvas.requestRenderAll()
     if (options.record !== false) get().saveHistory()
     return { copies, idMap }
@@ -273,18 +278,10 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       const { center } = clipboard
       const isVisible = boxContainsPoint(getVisibleBox(canvas), center)
       const target = inPlace ? center : (at ?? (isVisible ? center : getViewCenter(canvas)))
-      // 同じ場所へ続けて貼るときや、元の要素にちょうど重なるときは、少しずつずらす
-      const isRepeat =
-        lastPaste?.id === clipboard.id &&
-        distance(lastPaste.at, target) * canvas.getZoom() < SAME_SPOT_PX
-      const isOnSource = !inPlace && distance(center, target) < COPY_OFFSET / 2
-      const count = isRepeat && lastPaste ? lastPaste.count + 1 : isOnSource ? 1 : 0
-      lastPaste = { id: clipboard.id, at: target, count }
-      const shift = inPlace ? 0 : count * COPY_OFFSET
       await insertCopies(
         clipboard,
-        { x: target.x - center.x + shift, y: target.y - center.y + shift },
-        {}
+        { x: target.x - center.x, y: target.y - center.y },
+        { isPasted: true, shouldFindSpot: !inPlace }
       )
     },
     duplicateSelection: async () => {
