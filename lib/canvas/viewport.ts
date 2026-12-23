@@ -31,6 +31,13 @@ export const toScene = (canvas: fabric.StaticCanvas, p: Point2D): Point2D => {
   return { x: (p.x - v[4]) / v[0], y: (p.y - v[5]) / v[3] }
 }
 
+// 画面の位置が、見えているボードの上なら、ボードの座標で返す
+export const scenePointAt = (canvas: fabric.Canvas, { x, y }: Point2D): Point2D | null => {
+  const { left, right, top, bottom } = canvas.getSelectionElement().getBoundingClientRect()
+  const isInside = x >= left && x < right && y >= top && y < bottom
+  return isInside ? toScene(canvas, { x: x - left, y: y - top }) : null
+}
+
 export const boxToScreen = (canvas: fabric.StaticCanvas, box: SceneBox): SceneBox => {
   const { x, y } = toScreen(canvas, { x: box.left, y: box.top })
   const zoom = canvas.getZoom()

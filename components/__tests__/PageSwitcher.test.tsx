@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DRAG_GRIP_ATTRIBUTE } from '@/lib/dom/dragGesture'
 import { PAGE_LABELS } from '@/lib/editor/labels'
 import { useCanvasStore } from '@/lib/store'
+import { createDrag } from '@/tests/drag'
 import { mockFocusVisible } from '@/tests/focusVisible'
 import PageSwitcher from '../board/PageSwitcher'
 
@@ -160,17 +162,11 @@ describe('ページの並べ替え', () => {
   const ROW_HEIGHT = 32
   const page = (name: string) => within(row(name)).getAllByRole('button')[0]
   const middleOf = (index: number) => index * ROW_HEIGHT + ROW_HEIGHT / 2
-  const move = (y: number) =>
-    act(() => void fireEvent.pointerMove(window, { clientX: 0, clientY: y }))
-  const start = (name: string, init: PointerEventInit = {}, target: Element = page(name)) =>
-    fireEvent.pointerDown(target, {
-      pointerType: 'mouse',
-      isPrimary: true,
-      clientX: 0,
-      clientY: middleOf(names().indexOf(name)),
-      ...init,
-    })
-  const drop = () => act(() => void fireEvent.pointerUp(window))
+  const mouse = createDrag()
+  const start = (name: string) =>
+    mouse.press(page(name), { x: 0, y: middleOf(names().indexOf(name)) })
+  const move = (y: number) => mouse.move({ x: 0, y })
+  const drop = mouse.release
   const marks = () => document.querySelectorAll('li > .bg-accent')
 
   beforeEach(() => {
@@ -184,9 +180,9 @@ describe('ページの並べ替え', () => {
     Element.prototype.scrollIntoView = vi.fn()
   })
 
-  it('行を引いて離すと、線を出した所へ入り、ページは替わらない', () => {
+  it('行を引いて離すと、線を出した所へ入り、ページは替わらない', async () => {
     start('A')
-    move(middleOf(2) - 4)
+    await move(middleOf(2) - 4)
     expect(marks()).toHaveLength(1)
     drop()
     expect(names()).toEqual(['B', 'A', 'C'])
@@ -195,43 +191,45 @@ describe('ページの並べ替え', () => {
     expect(useCanvasStore.getState().currentPageId).toBe('A')
   })
 
-  it('いちばん上と下へも運べる', () => {
+  it('いちばん上と下へも運べる', async () => {
     start('C')
-    move(2)
+    await move(2)
     drop()
     expect(names()).toEqual(['C', 'A', 'B'])
     start('C')
-    move(3 * ROW_HEIGHT)
+    await move(3 * ROW_HEIGHT)
     drop()
     expect(names()).toEqual(['A', 'B', 'C'])
   })
 
-  it('元の場所のすぐ隣では、線を出さず、並びも変えない', () => {
+  it('元の場所のすぐ隣では、線を出さず、並びも変えない', async () => {
     start('B')
-    move(middleOf(1) + 10)
+    await move(middleOf(1) + 10)
     expect(marks()).toHaveLength(0)
     drop()
     expect(names()).toEqual(['A', 'B', 'C'])
   })
 
-  it('Esc を押すと、一覧を開いたまま、動かすのをやめる', () => {
+  it('Esc を押すと、一覧を開いたまま、動かすのをやめる', async () => {
     start('A')
-    move(middleOf(2) + 4)
+    await move(middleOf(2) + 4)
     fireEvent.keyDown(document.body, { key: 'Escape' })
     drop()
     expect(names()).toEqual(['A', 'B', 'C'])
     expect(screen.getByRole('list')).toBeInTheDocument()
   })
 
-  it('指では、右端の印をつかんだときだけ動かす', () => {
-    start('A', { pointerType: 'touch' })
-    move(middleOf(2) + 4)
-    drop()
-    expect(names()).toEqual(['A', 'B', 'C'])
-    start('A', { pointerType: 'touch' }, row('A').querySelector('[data-page-grip]')!)
-    move(middleOf(2) + 4)
-    drop()
+  it('指では、右端のつまみをすぐにつかめる', async () => {
+    const grip = row('A').querySelector(`[${DRAG_GRIP_ATTRIBUTE}]`)!
+    await createDrag('touch').drag(grip, { x: 190, y: middleOf(0) }, { x: 190, y: middleOf(2) + 4 })
     expect(names()).toEqual(['B', 'C', 'A'])
+  })
+
+  it('名前を変えている欄では、つかまない', async () => {
+    fireEvent.click(renameButton('A'))
+    const input = screen.getByRole('textbox', { name: PAGE_LABELS.rename })
+    await mouse.drag(input, { x: 20, y: middleOf(0) }, { x: 20, y: middleOf(2) + 4 })
+    expect(names()).toEqual(['A', 'B', 'C'])
   })
 
   it('Alt+↑↓ で動かし、続けて動かせるよう、同じ行に留まる', async () => {

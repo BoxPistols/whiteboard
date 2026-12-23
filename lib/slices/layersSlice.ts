@@ -37,8 +37,8 @@ export interface LayersSlice {
   setSelectedLayerIds: (ids: string[]) => void
   // 複数レイヤーを一括削除（子孫含む）
   removeLayers: (ids: string[]) => void
-  // 選択中レイヤーを新規フォルダにまとめる
-  groupLayersIntoFolder: (layerIds: string[], name?: string) => void
+  // レイヤーを新しいフォルダにまとめる。フォルダは anchorId（無ければ、いちばん手前）のあった場所に置く
+  groupLayersIntoFolder: (layerIds: string[], name?: string, anchorId?: string) => void
   // フォルダをなくし、中身を同じ並びのまま外へ出す
   dissolveFolder: (id: string) => void
   toggleLayerVisibility: (id: string) => void
@@ -287,19 +287,19 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
       const { layers } = get()
       commit([createFolderLayer(layers, name), ...layers], 'folder creation')
     },
-    groupLayersIntoFolder: (layerIds, name) => {
+    groupLayersIntoFolder: (layerIds, name, anchorId) => {
       get().exitAllGroups()
       const { layers } = get()
       const tree = getLayerTree(layers)
       const targets = pickOutermost(tree, layerIds)
-      if (targets.length === 0) return
-      // フォルダは、いちばん手前の選択レイヤーと同じ階層に置く
-      const parent = parentOf(tree, targets[0])
+      const anchor = targets.find((l) => l.id === anchorId) ?? targets[0]
+      if (!anchor) return
+      const parent = parentOf(tree, anchor)
       const isAllowed = !parent || targets.every((l) => canContain(tree, parent, l))
       const folder = createFolderLayer(layers, name, isAllowed ? parent?.id : null)
       const moved = new Set(targets)
       const next = layers.map((l) => (moved.has(l) ? withParent(l, folder.id) : l))
-      next.splice(layers.indexOf(targets[0]), 0, folder)
+      next.splice(layers.indexOf(anchor), 0, folder)
       rearrange(next, 'group into folder')
       set({ selectedLayerIds: [folder.id], selectedObjectId: folder.id })
     },

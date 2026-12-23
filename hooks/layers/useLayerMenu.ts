@@ -1,11 +1,19 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { MenuItem } from '@/components/ui/Menu'
 import { labelOf } from '@/lib/commands/boardMenu'
 import { canRunCommand, runCommand } from '@/lib/commands/commands'
 import { isTypingTarget } from '@/lib/dom/focus'
 import { isKeyboardFocus } from '@/lib/dom/focusReturn'
-import { LAYER_MENU_LABELS } from '@/lib/editor/labels'
-import { findStepPlace, getLayerTree, pickOutermost, type LayerPlace } from '@/lib/editor/layerTree'
+import { isTouchPointer } from '@/lib/dom/pointer'
+import { EDITOR_LABELS, LAYER_MENU_LABELS } from '@/lib/editor/labels'
+import { selectLayers } from '@/lib/editor/layerSelection'
+import {
+  findStepPlace,
+  getLayerTree,
+  pickOutermost,
+  toggleSelected,
+  type LayerPlace,
+} from '@/lib/editor/layerTree'
 import { getShortcutLabel } from '@/lib/shortcuts'
 import { useCanvasStore } from '@/lib/store'
 import { findRowElement, layerIdAt, releaseFocus } from './layerElements'
@@ -14,8 +22,10 @@ import { selectFromList } from './useRevealSelection'
 
 // ボードと同じ操作は、ボードと同じ呼び方・同じ処理にする
 const UNGROUP = 'ungroup'
+const TOGGLE_SELECTED = 'toggleSelected'
 
-type LayerAction = keyof typeof LAYER_MENU_LABELS | typeof UNGROUP
+type LayerAction = keyof typeof LAYER_MENU_LABELS | typeof UNGROUP | typeof TOGGLE_SELECTED
+type LayerMenuItem = Exclude<LayerAction, typeof TOGGLE_SELECTED>
 
 interface OpenMenu {
   at: { x: number; y: number } | HTMLElement
@@ -38,7 +48,7 @@ const readSelection = () => {
 const getLayerMenu = (): MenuItem[][] => {
   const { fabricCanvas: canvas, shortcuts, componentEdit } = useCanvasStore.getState()
   const { picked, only, forward, backward } = readSelection()
-  const item = (id: LayerAction, rest: Partial<MenuItem> = {}): MenuItem => ({
+  const item = (id: LayerMenuItem, rest: Partial<MenuItem> = {}): MenuItem => ({
     id,
     label: id === UNGROUP ? labelOf(id) : LAYER_MENU_LABELS[id],
     ...rest,
@@ -71,9 +81,20 @@ const getLayerMenu = (): MenuItem[][] => {
   ].filter((items) => items.length > 0)
 }
 
-// 行の右クリック（指では「…」）と、余白の右クリックで開くメニュー
+// 指では ⌘ や Shift を押せないため、長押しのメニューから、選択に足したり外したりできるようにする。
+// selected は、押す前の選択
+const getToggleMenu = (id: string, selected: string[]): MenuItem[][] => {
+  const isSelected = selected.includes(id)
+  if (!isTouchPointer() || selected.length < (isSelected ? 2 : 1)) return []
+  const label = isSelected ? EDITOR_LABELS.removeFromSelection : EDITOR_LABELS.addToSelection
+  return [[{ id: TOGGLE_SELECTED, label }]]
+}
+
+// 行の右クリック（指では長押しか「…」）と、余白の右クリックで開くメニュー
 export const useLayerMenu = (onRename: (id: string, isFromKey: boolean) => void) => {
   const [menu, setMenu] = useState<OpenMenu | null>(null)
+  // メニューを開いた行と、その前の選択
+  const pressed = useRef<{ id: string; selected: string[] } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
 
   const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
@@ -84,12 +105,14 @@ export const useLayerMenu = (onRename: (id: string, isFromKey: boolean) => void)
     // キーで開いたときは行のそばに出し、閉じた後も行にフォーカスを残す
     const isFromKey = isKeyboardFocus()
     if (!isFromKey) releaseFocus()
-    if (id && !useCanvasStore.getState().selectedLayerIds.includes(id)) selectFromList([id])
+    const { selectedLayerIds: selected } = useCanvasStore.getState()
+    pressed.current = id ? { id, selected } : null
+    if (id && !selected.includes(id)) selectFromList([id])
     const row = isFromKey && id ? findRowElement(e.currentTarget, id) : undefined
     setMenu({
       at: row ?? { x: e.clientX, y: e.clientY },
       groups: id
-        ? getLayerMenu()
+        ? [...getToggleMenu(id, selected), ...getLayerMenu()]
         : [[{ id: 'createFolder', label: LAYER_MENU_LABELS.createFolder }]],
       isFromKey,
     })
@@ -107,14 +130,19 @@ export const useLayerMenu = (onRename: (id: string, isFromKey: boolean) => void)
         selectFromList(ids)
       }
       const actions: Record<LayerAction, () => void> = {
+        toggleSelected: () => {
+          if (!pressed.current) return
+          const { id, selected } = pressed.current
+          selectFromList(toggleSelected(getLayerTree(state.layers), selected, id))
+        },
         rename: () => only && onRename(only.id, isFromKey),
         group: () => {
           state.groupLayersIntoFolder(ids)
-          selectFromList(useCanvasStore.getState().selectedLayerIds)
+          selectLayers(useCanvasStore.getState().selectedLayerIds)
         },
         dissolve: () => {
           state.dissolveFolder(ids[0])
-          selectFromList(useCanvasStore.getState().selectedLayerIds)
+          selectLayers(useCanvasStore.getState().selectedLayerIds)
         },
         ungroup: () => void runCommand(UNGROUP),
         forward: () => moveTo(forward),
@@ -128,8 +156,9 @@ export const useLayerMenu = (onRename: (id: string, isFromKey: boolean) => void)
         createFolder: () => {
           state.createFolder()
           const { id } = useCanvasStore.getState().layers[0]
-          selectFromList([id])
-          onRename(id, isFromKey)
+          selectLayers([id])
+          // 指の端末では、開いたキーボードで一覧が隠れるため、続けて名前を付けることはしない
+          if (!isTouchPointer()) onRename(id, isFromKey)
         },
       }
       actions[action as LayerAction]()

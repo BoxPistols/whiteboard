@@ -1,29 +1,26 @@
 import { useEffect, useState } from 'react'
 import type { fabric } from 'fabric'
-import { COMPONENT_DRAG_TYPE } from '@/lib/components/componentConstants'
+import { scenePointAt } from '@/lib/canvas/viewport'
 import { isInFloating } from '@/lib/dom/floating'
+import { clientPointOf } from '@/lib/dom/pointer'
 import { isModalOpen } from '@/lib/editor/modals'
 import { openFiles } from '@/lib/editor/openFiles'
-import { useCanvasStore } from '@/lib/store'
+import type { Point2D } from '@/lib/geometry/linear'
 
 const FILE_TYPE = 'Files'
 
-const isFileDrag = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes(FILE_TYPE)
-// レイヤーの並べ替えや、選んだ文字のドラッグには関わらない。先に受け取ったものがあれば任せる。
+// 選んだ文字のドラッグには関わらない。先に受け取ったものがあれば任せる。
 // ただし fabric は、ボードに来たドラッグをどれも受け取ったことにするため、数に入れない
 const isForBoard = (canvas: fabric.Canvas, e: DragEvent): boolean => {
   const isTaken = e.defaultPrevented && e.target !== canvas.getSelectionElement()
-  return !isTaken && (isFileDrag(e) || !!e.dataTransfer?.types.includes(COMPONENT_DRAG_TYPE))
+  return !isTaken && !!e.dataTransfer?.types.includes(FILE_TYPE)
 }
 
-// ボードが見えている所か。案内やツールバーのように、ボードに浮かせた道具の上も含む
-const isOverBoard = (canvas: fabric.Canvas, e: DragEvent): boolean => {
-  if (isInFloating(e.target)) return false
-  const { left, right, top, bottom } = canvas.getSelectionElement().getBoundingClientRect()
-  return e.clientX >= left && e.clientX < right && e.clientY >= top && e.clientY < bottom
-}
+// ボードの上なら、その位置。案内やツールバーのように、ボードに浮かせた道具の上も含む
+const boardPointOf = (canvas: fabric.Canvas, e: DragEvent): Point2D | null =>
+  isInFloating(e.target) ? null : scenePointAt(canvas, clientPointOf(e))
 
-// 部品とファイルのドラッグ&ドロップ。画面のどこに落としても受け取り、ブラウザがファイルを開いて
+// ファイルのドラッグ&ドロップ。画面のどこに落としても受け取り、ブラウザがファイルを開いて
 // ボードから離れるのを防ぐ。ボードの上なら落とした場所に、パネルなどの上なら中央に置く。
 // ファイルがボードの上にある間は true を返す
 export const useBoardDrop = (canvas: fabric.Canvas | null): boolean => {
@@ -36,7 +33,7 @@ export const useBoardDrop = (canvas: fabric.Canvas | null): boolean => {
       e.preventDefault()
       const canDrop = !isModalOpen()
       e.dataTransfer.dropEffect = canDrop ? 'copy' : 'none'
-      setIsFileOver(canDrop && isFileDrag(e) && isOverBoard(canvas, e))
+      setIsFileOver(canDrop && !!boardPointOf(canvas, e))
     }
     // 画面の外へ出たときだけ、relatedTarget が無い
     const handleDragLeave = (e: DragEvent) => {
@@ -47,10 +44,7 @@ export const useBoardDrop = (canvas: fabric.Canvas | null): boolean => {
       if (!e.dataTransfer || !isForBoard(canvas, e)) return
       e.preventDefault()
       if (isModalOpen()) return
-      const at = isOverBoard(canvas, e) ? canvas.getPointer(e) : undefined
-      const componentId = e.dataTransfer.getData(COMPONENT_DRAG_TYPE)
-      if (componentId) void useCanvasStore.getState().insertInstance(componentId, at)
-      else void openFiles([...e.dataTransfer.files], at)
+      void openFiles([...e.dataTransfer.files], boardPointOf(canvas, e) ?? undefined)
     }
     window.addEventListener('dragover', handleDragOver)
     window.addEventListener('dragleave', handleDragLeave)

@@ -1,128 +1,61 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useState, type RefObject } from 'react'
+import { usePointerDrag, type PointerDrag } from '@/hooks/usePointerDrag'
+import { scrollNearEdge } from '@/lib/dom/dragGesture'
+import { tipTargetOf } from '@/lib/dom/tipTarget'
 import { useCanvasStore } from '@/lib/store'
 
-// 行と、指でつかむ印。マウスは行のどこからでも、指は縦のスクロールと区別するため印からだけ動かす
 export const PAGE_ROW_ATTRIBUTE = 'data-page-row'
-export const PAGE_GRIP_ATTRIBUTE = 'data-page-grip'
-
-// これより小さな動きは、クリックの揺れとみなす
-const DRAG_THRESHOLD = 4
-// 一覧の端にこれだけ近づいたら、隠れている行を送る
-const EDGE = 28
-const SCROLL_STEP = 6
-
-interface PageDrag {
-  id: string
-  // 入る場所。動かしても並びが変わらない所では null
-  index: number | null
-}
 
 const rowsOf = (list: HTMLElement): HTMLElement[] => [
   ...list.querySelectorAll<HTMLElement>(`[${PAGE_ROW_ATTRIBUTE}]`),
 ]
 
-const findDropIndex = (list: HTMLElement, from: number, y: number): number | null => {
-  const index = rowsOf(list).filter((row) => {
+// 高さ y で離したときに入る場所。いまの場所と変わらない所では null
+const findDropIndex = (list: HTMLElement, id: string, y: number): number | null => {
+  const rows = rowsOf(list)
+  const from = rows.findIndex((row) => row.getAttribute(PAGE_ROW_ATTRIBUTE) === id)
+  const index = rows.filter((row) => {
     const { top, height } = row.getBoundingClientRect()
     return y > top + height / 2
   }).length
   return index === from || index === from + 1 ? null : index
 }
 
-const scrollNearEdge = (list: HTMLElement, y: number): void => {
-  const { top, bottom } = list.getBoundingClientRect()
-  if (y < top + EDGE) list.scrollTop -= SCROLL_STEP
-  else if (y > bottom - EDGE) list.scrollTop += SCROLL_STEP
+interface PageDrag {
+  // つかんでいるもの（item はページの id）
+  drag: PointerDrag<string> | null
+  // いま離すと入る場所
+  dropIndex: number | null
 }
 
-// 動かし終えて離したときの click で、ページが替わらないようにする
-const swallowClick = (): void => {
-  const block = (e: MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-  }
-  window.addEventListener('click', block, { capture: true, once: true })
-  setTimeout(() => window.removeEventListener('click', block, true))
-}
+// 行をつかんで、ページの順番を変える
+export const usePageDrag = (listRef: RefObject<HTMLElement | null>): PageDrag => {
+  const [dropIndex, setDropIndex] = useState<number | null>(null)
 
-// 行のドラッグで、ページの順番を変える
-export const usePageDrag = (listRef: RefObject<HTMLElement | null>) => {
-  const [drag, setDrag] = useState<PageDrag | null>(null)
-  const stopRef = useRef<(() => void) | null>(null)
-  const isDraggingRef = useRef(false)
-  // 動かしている間の Esc は、一覧を閉じずに、動かすのをやめる。
-  // 閉じるキーを待つ小窓より先に受け取れるよう、開いたときから待っておく
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !isDraggingRef.current) return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      stopRef.current?.()
-      window.addEventListener('pointerup', swallowClick, { once: true })
-    }
-    window.addEventListener('keydown', handleKeyDown, true)
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown, true)
-      stopRef.current?.()
-    }
-  }, [])
-
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      const list = listRef.current
-      const target = e.target as Element
-      const row = target.closest<HTMLElement>(`[${PAGE_ROW_ATTRIBUTE}]`)
-      const id = row?.getAttribute(PAGE_ROW_ATTRIBUTE)
-      const isHandle =
-        e.pointerType === 'mouse'
-          ? !target.closest('input')
-          : !!target.closest(`[${PAGE_GRIP_ATTRIBUTE}]`)
-      if (!list || !row || !id || !isHandle || !e.isPrimary || e.button !== 0) return
-      const from = rowsOf(list).indexOf(row)
-      const start = { x: e.clientX, y: e.clientY }
-      let y = start.y
-      let index: number | null = null
-      let frame = 0
-
-      const update = () => {
-        scrollNearEdge(list, y)
-        const next = findDropIndex(list, from, y)
-        if (!frame || next !== index) setDrag({ id, index: next })
-        index = next
-        frame = requestAnimationFrame(update)
-      }
-      const handleMove = (move: PointerEvent) => {
-        y = move.clientY
-        const distance = Math.hypot(move.clientX - start.x, y - start.y)
-        if (frame || distance < DRAG_THRESHOLD) return
-        isDraggingRef.current = true
-        update()
-      }
-      const stop = () => {
-        cancelAnimationFrame(frame)
-        window.removeEventListener('pointermove', handleMove)
-        window.removeEventListener('pointerup', handleUp)
-        window.removeEventListener('pointercancel', stop)
-        stopRef.current = null
-        isDraggingRef.current = false
-        if (frame) setDrag(null)
-      }
-      const handleUp = () => {
-        if (frame) {
-          swallowClick()
-          const to = findDropIndex(list, from, y)
-          // 自分が抜けた分、後ろの場所は1つ前になる
-          if (to !== null) useCanvasStore.getState().movePage(id, to > from ? to - 1 : to)
-        }
-        stop()
-      }
-      stopRef.current?.()
-      stopRef.current = stop
-      window.addEventListener('pointermove', handleMove)
-      window.addEventListener('pointerup', handleUp)
-      window.addEventListener('pointercancel', stop)
+  const drag = usePointerDrag<string>(listRef, {
+    pick: (target) => {
+      // 1枚だけなら、並べ替えるものが無い
+      const { pages } = useCanvasStore.getState()
+      if (pages.length < 2 || target.closest('input') || tipTargetOf(target)) return null
+      const row = target.closest(`[${PAGE_ROW_ATTRIBUTE}]`)
+      return row?.getAttribute(PAGE_ROW_ATTRIBUTE) ?? null
     },
-    [listRef]
-  )
-  return { drag, handlePointerDown }
+    onDrag: (id, { y }) => {
+      const list = listRef.current
+      if (!list) return
+      scrollNearEdge(list, y)
+      setDropIndex(findDropIndex(list, id, y))
+    },
+    onDrop: (id, { y }) => {
+      const { pages, movePage } = useCanvasStore.getState()
+      const to = listRef.current && findDropIndex(listRef.current, id, y)
+      if (to === null) return
+      // 自分が抜けた分、後ろの場所は1つ前になる
+      const from = pages.findIndex((p) => p.id === id)
+      movePage(id, to > from ? to - 1 : to)
+    },
+    onEnd: () => setDropIndex(null),
+  })
+
+  return { drag, dropIndex }
 }

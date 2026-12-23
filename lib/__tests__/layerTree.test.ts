@@ -160,19 +160,20 @@ describe('レイヤーを落とす場所', () => {
     expect(canContain(of, other, of.byId.get('line')!)).toBe(true)
   })
 
-  it('図形の行は上下に、入れ物の行は上・中・下に分ける', () => {
-    expect([0.1, 0.49, 0.5, 0.9].map((r) => zoneAt(get('line'), r))).toEqual([
-      'above',
-      'above',
-      'below',
-      'below',
-    ])
-    expect([0.1, 0.3, 0.7, 0.9].map((r) => zoneAt(get('group'), r))).toEqual([
-      'above',
-      'inside',
-      'inside',
-      'below',
-    ])
+  it('行を上・中・下に分け、中央は、入れ物なら中に入れ、ほかの行ならフォルダにまとめる', () => {
+    const zones = (id: string, canMerge = true) =>
+      [0.1, 0.35, 0.65, 0.9].map((ratio) => zoneAt(get(id), ratio, canMerge))
+    expect(zones('line')).toEqual(['above', 'merge', 'merge', 'below'])
+    expect(zones('group')).toEqual(['above', 'inside', 'inside', 'below'])
+    // フォルダを作れないときは、前後だけ
+    expect(zones('line', false)).toEqual(['above', 'above', 'below', 'below'])
+    expect(zones('group', false)).toEqual(['above', 'inside', 'inside', 'below'])
+  })
+
+  it('まとめたフォルダは、落とした行のあった場所に置く。入れられない組み合わせではまとめない', () => {
+    expect(drop(['line'], 'rect2', 'merge')).toMatchObject({ parentId: 'group', index: 1 })
+    expect(drop(['frame'], 'rect1', 'merge')).toBeNull()
+    expect(drop(['line'], 'line', 'merge')).toBeNull()
   })
 
   it('位置は、動かすものを除いた兄弟の中で数える', () => {
@@ -335,6 +336,16 @@ describe('ボードと合わせたレイヤーの操作', () => {
     expect(listed()).toEqual(['d', 'c', 'b', 'a', 'frame'])
     expect(store().selectedLayerIds).toEqual(['c', 'b'])
     expect(stacked()).toEqual(['frame', 'a', 'b', 'c', 'd'])
+  })
+
+  it('重ねてまとめたフォルダは、落とした行のあった場所に置く。取り消しの記録は1回分', () => {
+    store().groupLayersIntoFolder(['d', 'b'], undefined, 'b')
+    settle()
+    const folder = store().layers.find((l) => l.type === 'FRAME')!
+    expect(listed()).toEqual(['c', folder.id, `${folder.id}/d`, `${folder.id}/b`, 'a', 'frame'])
+    expect(stacked()).toEqual(['frame', 'a', 'b', 'd', 'c'])
+    expect(store().selectedLayerIds).toEqual([folder.id])
+    expect(store().history).toHaveLength(2)
   })
 
   it('入れ子のフォルダは、外側のフォルダの中にほどく', () => {

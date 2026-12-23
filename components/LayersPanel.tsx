@@ -13,6 +13,8 @@ import { useRevealSelection } from '@/hooks/layers/useRevealSelection'
 import { LAYER_LABELS, PANEL_LABELS } from '@/lib/editor/labels'
 import { getLayerTree, getVisibleRows } from '@/lib/editor/layerTree'
 import { useCanvasStore } from '@/lib/store'
+import LayerDragGhost from './layers/LayerDragGhost'
+import LayerFolderButton from './layers/LayerFolderButton'
 import LayerRow from './layers/LayerRow'
 
 // ボードにあるものの一覧。上にあるものほど、ボードでは手前に見える
@@ -26,7 +28,7 @@ export default function LayersPanel() {
   const { renamingId, startRenaming, endRenaming, rename } = useLayerRename(listRef)
   const { pick, handleClick } = useLayerSelection(rows)
   const { handleMouseOver, handleMouseLeave } = useLayerHover()
-  const { draggedIds, place, dragHandlers } = useLayerDrag(rows)
+  const { drag, place } = useLayerDrag(listRef, rows)
   const { menu, closeMenu, runAction, getLayerMenu, handleContextMenu } =
     useLayerMenu(startRenaming)
   const { tabStopId, handleKeyDown, handleFocus, handleBlur } = useLayerKeys({
@@ -38,7 +40,7 @@ export default function LayersPanel() {
   useRevealSelection(listRef)
 
   return (
-    <>
+    <div className="flex h-full flex-col">
       <div
         ref={listRef}
         // 行の操作は、書きかけの文字を確定した要素に対して行う
@@ -50,8 +52,7 @@ export default function LayersPanel() {
         onKeyDown={handleKeyDown}
         onFocus={handleFocus}
         onBlur={handleBlur}
-        {...dragHandlers}
-        className="h-full scroll-py-7 overflow-y-auto overscroll-contain pb-10 pt-1"
+        className="min-h-0 flex-1 touch-pan-y scroll-py-7 overflow-y-auto overscroll-contain pb-10 pt-1"
       >
         <div role="tree" aria-label={PANEL_LABELS.layers} aria-multiselectable="true">
           {rows.map(({ layer, depth, hasChildren }) => (
@@ -63,8 +64,9 @@ export default function LayersPanel() {
               hasChildren={hasChildren}
               isTabStop={layer.id === tabStopId}
               isRenaming={layer.id === renamingId}
-              isDragged={draggedIds.includes(layer.id)}
+              isDragged={!!drag?.item.includes(layer.id)}
               drop={place?.rowId === layer.id ? place : null}
+              isDropParent={place?.parentId === layer.id && place.rowId !== layer.id}
               getMenu={getLayerMenu}
               onMenuSelect={runAction}
               onRenameStart={startRenaming}
@@ -80,6 +82,8 @@ export default function LayersPanel() {
           </div>
         )}
       </div>
+      <LayerFolderButton onAction={runAction} />
+      {drag && <LayerDragGhost drag={drag} place={place} iconTypes={iconTypes} />}
       {menu && (
         <Menu
           label={LAYER_LABELS.menu}
@@ -89,6 +93,6 @@ export default function LayersPanel() {
           onClose={closeMenu}
         />
       )}
-    </>
+    </div>
   )
 }

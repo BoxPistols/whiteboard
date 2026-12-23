@@ -2,8 +2,10 @@ import type { Layer } from '@/types'
 
 // 中に別のレイヤーを入れられる種類
 const CONTAINER_TYPES = new Set<Layer['type']>(['FRAME', 'GROUP', 'SECTION'])
-// 入れ物の行の上下の端。ここに落とすと、中ではなく前後に入る
-const EDGE_RATIO = 0.25
+// 行の上下の端。ここに落とすと前後に入る。中央に落とすと、入れ物の行ではその中に入り、
+// ほかの行では、2つをまとめた新しいフォルダになる
+const CONTAINER_EDGE_RATIO = 0.25
+const MERGE_EDGE_RATIO = 0.3
 
 // レイヤーの親子関係の索引
 export interface LayerTree {
@@ -19,7 +21,7 @@ export interface LayerRowData {
   hasChildren: boolean
 }
 
-export type DropZone = 'above' | 'below' | 'inside'
+export type DropZone = 'above' | 'below' | 'inside' | 'merge'
 
 // レイヤーを置く場所。index は、動かすレイヤーを除いた兄弟の中での位置
 export interface LayerPlace {
@@ -167,11 +169,14 @@ export const findStepPlace = (
   return { parentId, index: rest.indexOf(next) + (step > 0 ? 1 : 0) }
 }
 
-// 行の中のどこを指しているか。ratio は、行の上端からの割合
-export const zoneAt = (layer: Layer, ratio: number): DropZone => {
-  if (!CONTAINER_TYPES.has(layer.type)) return ratio < 0.5 ? 'above' : 'below'
-  if (ratio < EDGE_RATIO) return 'above'
-  return ratio > 1 - EDGE_RATIO ? 'below' : 'inside'
+// 行の中のどこを指しているか。ratio は、行の上端からの割合。canMerge は、フォルダを作れるか
+export const zoneAt = (layer: Layer, ratio: number, canMerge: boolean): DropZone => {
+  const isContainer = CONTAINER_TYPES.has(layer.type)
+  if (!isContainer && !canMerge) return ratio < 0.5 ? 'above' : 'below'
+  const edge = isContainer ? CONTAINER_EDGE_RATIO : MERGE_EDGE_RATIO
+  if (ratio < edge) return 'above'
+  if (ratio > 1 - edge) return 'below'
+  return isContainer ? 'inside' : 'merge'
 }
 
 // 一覧の下の余白に落としたときに入る場所。いちばん外側の最後になる
@@ -193,7 +198,7 @@ export const findLastPlace = (
   }
 }
 
-// ids をその行に落としたときに入る場所。入れられないときは null
+// ids をその行に落としたときに入る場所（merge では、新しいフォルダを置く場所）。入れられないときは null
 export const findDropPlace = (
   tree: LayerTree,
   ids: string[],

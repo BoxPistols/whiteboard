@@ -11,12 +11,12 @@ import {
 import userEvent from '@testing-library/user-event'
 import { fabric } from 'fabric'
 import AssetsPanel from '../AssetsPanel'
-import { COMPONENT_DRAG_TYPE } from '@/lib/components/componentConstants'
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
 import { createLayersFor } from '@/lib/editor/layerFactory'
 import { readSelectionProps } from '@/lib/editor/objectProps'
 import { selectObjects } from '@/lib/editor/objectGraph'
 import { useCanvasStore, type CanvasStore } from '@/lib/store'
+import { createDrag } from '@/tests/drag'
 import { mockFocusVisible } from '@/tests/focusVisible'
 
 vi.mock('@/lib/storage', () => ({
@@ -156,13 +156,25 @@ describe('AssetsPanel', () => {
     expect(card('ボタン')).not.toHaveFocus()
   })
 
-  it('ドラッグすると、部品の id をボードに渡す', () => {
-    setState({ components: [define('ボタン')] })
-    render(<AssetsPanel />)
-    const setData = vi.fn()
-    fireEvent.dragStart(card('ボタン'), { dataTransfer: { setData } })
-    expect(setData).toHaveBeenCalledWith(COMPONENT_DRAG_TYPE, 'id-ボタン')
-  })
+  it.each(['mouse', 'touch'] as const)(
+    'カードを引いて（%s）ボードの上で離すと、離した所に置く。パネルの上なら置かない',
+    async (pointerType) => {
+      // 左に 200px のパネルがあり、ボードは半分の大きさで見えているとき
+      const board = store().fabricCanvas!
+      board.setViewportTransform([0.5, 0, 0, 0.5, 0, 0])
+      vi.spyOn(board.getSelectionElement(), 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(200, 0, 800, 600)
+      )
+      setState({ components: [define('ボタン')] })
+      render(<AssetsPanel />)
+      const { drag } = createDrag(pointerType)
+      await drag(card('ボタン'), { x: 50, y: 100 }, { x: 150, y: 110 })
+      await drag(card('ボタン'), { x: 50, y: 100 }, { x: 400, y: 110 })
+      await waitFor(() => expect(instances()).toHaveLength(1))
+      // 離した所が、80×40 の部品の真ん中になる
+      expect(instances()[0]).toMatchObject({ left: 400 - 40, top: 220 - 20 })
+    }
+  )
 
   it('「…」と右クリックで、同じメニューを出す', async () => {
     const user = userEvent.setup()

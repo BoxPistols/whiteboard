@@ -1,10 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fabric } from 'fabric'
 import LayersPanel from '../LayersPanel'
-import { LAYER_LABELS, LAYER_MENU_LABELS } from '@/lib/editor/labels'
+import { DRAG_GRIP_ATTRIBUTE } from '@/lib/dom/dragGesture'
+import { trackPointer } from '@/lib/dom/pointer'
+import { EDITOR_LABELS, LAYER_LABELS, LAYER_MENU_LABELS } from '@/lib/editor/labels'
 import { useCanvasStore } from '@/lib/store'
+import { createDrag } from '@/tests/drag'
 import type { Layer } from '@/types'
 
 describe('LayersPanel', () => {
@@ -308,6 +311,141 @@ describe('レイヤーの一覧', () => {
     })
   })
 
+  describe('ドラッグ', () => {
+    const ROW_HEIGHT = 28
+    const LIST = new DOMRect(0, 100, 240, 400)
+    const mouse = createDrag()
+    // 行の、上端からの割合
+    const at = (name: string, ratio = 0.5) => ({
+      x: 80,
+      y: LIST.top + (names().indexOf(name) + ratio) * ROW_HEIGHT,
+    })
+    const drag = (name: string, to: string, ratio?: number) =>
+      mouse.drag(row(name), at(name), at(to, ratio))
+    // 深さを字下げで表した一覧
+    const tree = () =>
+      screen
+        .getAllByRole('treeitem')
+        .map(
+          (e) => '-'.repeat(Number(e.ariaLevel ?? e.getAttribute('aria-level')) - 1) + e.ariaLabel
+        )
+    const ghost = () => document.querySelector('.cursor-grabbing')?.textContent
+
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        const rows = [...document.querySelectorAll<HTMLElement>('[role=treeitem]')]
+        const index = rows.indexOf(this)
+        return index < 0 ? LIST : new DOMRect(0, LIST.top + index * ROW_HEIGHT, 240, ROW_HEIGHT)
+      })
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it('ほかの行に重ねると、2つをまとめた新しいフォルダになり、選ばれる', async () => {
+      render(<LayersPanel />)
+      await drag('文字', '円')
+      expect(tree().slice(0, 4)).toEqual(['フォルダ 1', '-円', '-文字', 'グループ'])
+      expect(row('フォルダ 1')).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('行の間に落とすと、その場所へ動く', async () => {
+      render(<LayersPanel />)
+      await drag('文字', '円', 0.1)
+      expect(tree().slice(0, 3)).toEqual(['文字', '円', 'グループ'])
+    })
+
+    it('フォルダの行に重ねると中に入り、下の余白へ落とすと外に出る', async () => {
+      render(<LayersPanel />)
+      await drag('円', 'フォルダ')
+      expect(tree()).toEqual(['グループ', '-四角A', '-四角B', 'フォルダ', '-円', '-線', '文字'])
+      await mouse.drag(row('線'), at('線'), { x: 80, y: LIST.bottom - 10 })
+      expect(tree().slice(-3)).toEqual(['-円', '文字', '線'])
+    })
+
+    it('選んでいる行をつかむと、選んだものをまとめて動かす', async () => {
+      render(<LayersPanel />)
+      act(() => store().setSelectedLayerIds(['円', '文字']))
+      await drag('文字', 'フォルダ')
+      expect(tree().slice(-4)).toEqual(['フォルダ', '-円', '-文字', '-線'])
+      expect(store().selectedLayerIds).toEqual(['円', '文字'])
+    })
+
+    it('つかんでいる間は、名前か個数と、離すとどうなるかを見せる', async () => {
+      render(<LayersPanel />)
+      mouse.press(row('文字'), at('文字'))
+      await mouse.move(at('円'))
+      expect(ghost()).toBe(`文字${LAYER_LABELS.mergeHint}`)
+      await mouse.move(at('フォルダ'))
+      expect(ghost()).toBe(`文字「フォルダ」${LAYER_LABELS.enterHint}`)
+      mouse.release()
+      expect(ghost()).toBeUndefined()
+
+      act(() => store().setSelectedLayerIds(['円', '線']))
+      const before = tree()
+      mouse.press(row('線'), at('線'))
+      await mouse.move(at('グループ', 0.05))
+      expect(ghost()).toContain(`2${LAYER_LABELS.items}`)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(ghost()).toBeUndefined()
+      mouse.release()
+      expect(tree()).toEqual(before)
+    })
+
+    it('一覧から離れた所で離すと、何も変えない', async () => {
+      render(<LayersPanel />)
+      await mouse.drag(row('文字'), at('文字'), { x: 600, y: 120 })
+      expect(store().layers).toBe(LAYERS)
+    })
+
+    it('閉じたフォルダの上で待つと開く', async () => {
+      render(<LayersPanel />)
+      act(() => store().setLayersExpanded(['フォルダ'], false))
+      expect(names()).not.toContain('線')
+      mouse.press(row('円'), at('円'))
+      await mouse.move(at('フォルダ'))
+      await waitFor(() => expect(names()).toContain('線'))
+      mouse.release()
+      expect(tree()).toEqual(['グループ', '-四角A', '-四角B', 'フォルダ', '-円', '-線', '文字'])
+    })
+
+    it('部品の編集中は、フォルダを作らない', async () => {
+      useCanvasStore.setState({
+        componentEdit: { componentId: 'c', baselineIds: [] as string[] } as ReturnType<
+          typeof store
+        >['componentEdit'],
+      })
+      render(<LayersPanel />)
+      await drag('文字', '円', 0.4)
+      expect(tree().slice(0, 2)).toEqual(['文字', '円'])
+      expect(screen.queryByRole('button', { name: LAYER_MENU_LABELS.createFolder })).toBeNull()
+    })
+
+    it('指では、右端のつまみをすぐにつかめる', async () => {
+      render(<LayersPanel />)
+      const grip = row('文字').querySelector(`[${DRAG_GRIP_ATTRIBUTE}]`)!
+      await createDrag('touch').drag(grip, at('文字'), at('円'))
+      expect(tree().slice(0, 3)).toEqual(['フォルダ 1', '-円', '-文字'])
+    })
+  })
+
+  describe('フォルダを作るボタン', () => {
+    const button = (name: string) => screen.queryByRole('button', { name })
+
+    it('何も選んでいなければ空のフォルダを作り、選んでいるものがあればまとめる', async () => {
+      const user = setup()
+      await user.click(button(LAYER_MENU_LABELS.createFolder)!)
+      await user.keyboard('下書き{Enter}')
+      expect(names()[0]).toBe('下書き')
+      // 作った空のフォルダを選んだままなら、もう1つ作る
+      expect(button(LAYER_MENU_LABELS.createFolder)).toBeInTheDocument()
+
+      act(() => store().setSelectedLayerIds(['円', '文字']))
+      await user.click(button(LAYER_MENU_LABELS.group)!)
+      expect(names().slice(0, 4)).toEqual(['下書き', 'フォルダ 1', '円', '文字'])
+    })
+  })
+
   describe('メニュー', () => {
     // 項目の文字には、名前の後ろにキーが付く。「ロック」と「ロックを解除」を取り違えないよう、長い名前から比べる
     const menuLabels = Object.values(LAYER_MENU_LABELS).sort((a, b) => b.length - a.length)
@@ -366,6 +504,34 @@ describe('レイヤーの一覧', () => {
       const folder = store().layers.find((l) => l.name === 'フォルダ 1')
       expect(store().selectedLayerIds).toEqual([folder?.id])
       expect(names().slice(0, 3)).toEqual(['フォルダ 1', '円', '文字'])
+    })
+
+    it('指では、長押しのメニューの先頭から、選択に足したり外したりできる', async () => {
+      const untrack = trackPointer()
+      const user = setup()
+      const touch = () =>
+        fireEvent.pointerDown(document.body, { pointerType: 'touch', isPrimary: true })
+      const openByTouch = (name: string) => {
+        touch()
+        fireEvent.contextMenu(row(name))
+      }
+      const first = () => screen.getAllByRole('menuitem')[0]
+
+      openByTouch('円')
+      expect(first()).toHaveTextContent(LAYER_MENU_LABELS.rename)
+      await user.keyboard('{Escape}')
+      openByTouch('文字')
+      expect(first()).toHaveTextContent(EDITOR_LABELS.addToSelection)
+      fireEvent.click(first())
+      expect(store().selectedLayerIds).toEqual(['円', '文字'])
+
+      openByTouch('円')
+      expect(first()).toHaveTextContent(EDITOR_LABELS.removeFromSelection)
+      fireEvent.click(first())
+      expect(store().selectedLayerIds).toEqual(['文字'])
+      // 直前に触れたのが指かどうかを、次のテストに残さない
+      fireEvent.pointerDown(document.body, { pointerType: 'mouse', isPrimary: true })
+      untrack()
     })
 
     it('フォルダでは、ほどく項目が出て、複製は出ない', async () => {

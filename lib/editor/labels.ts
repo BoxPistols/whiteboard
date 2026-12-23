@@ -98,6 +98,11 @@ export const LAYER_LABELS = {
   lock: 'ロック',
   unlock: 'ロックを解除',
   menu: 'レイヤーの操作',
+  // 動かしている間の案内
+  items: '個のレイヤー',
+  mergeHint: '新しいフォルダにまとめる',
+  enterHint: 'に入れる',
+  leaveHint: '外に出す',
 } as const
 
 // レイヤーの右クリックメニュー

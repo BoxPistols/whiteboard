@@ -1,10 +1,11 @@
 'use client'
 
 import { memo } from 'react'
-import { ChevronDownIcon, ChevronRightIcon } from '@/components/icons'
+import { ChevronDownIcon, ChevronRightIcon, GripIcon } from '@/components/icons'
 import type { MenuItem } from '@/components/ui/Menu'
 import TextInput from '@/components/ui/TextInput'
 import type { LayerIconType } from '@/hooks/layers/useLayerIconTypes'
+import { DRAG_GRIP_ATTRIBUTE } from '@/lib/dom/dragGesture'
 import { keepBoardFocus } from '@/lib/dom/focus'
 import { LAYER_LABELS } from '@/lib/editor/labels'
 import { ancestorsOf, getLayerTree, isExpanded, type DropPlace } from '@/lib/editor/layerTree'
@@ -27,6 +28,8 @@ interface LayerRowProps {
   isDragged: boolean
   // ドラッグ中のものがこの行のどこに入るか
   drop: DropPlace | null
+  // ドラッグ中のものが、この入れ物の中の、ほかの行の前後に入るか
+  isDropParent: boolean
   getMenu: () => MenuItem[][]
   onMenuSelect: (id: string) => void
   onRenameStart: (id: string) => void
@@ -44,8 +47,8 @@ const showFullName = ({ currentTarget: el }: React.MouseEvent<HTMLElement>) => {
 
 // 落とす場所の目印。行が動かないよう、上に重ねて描く
 const DropMark = ({ zone, depth }: DropPlace) =>
-  zone === 'inside' ? (
-    <span className="pointer-events-none absolute inset-0 z-10 rounded border-2 border-accent" />
+  zone === 'inside' || zone === 'merge' ? (
+    <span className="pointer-events-none absolute inset-0 z-10 rounded border-2 border-accent bg-accent/10" />
   ) : (
     <span
       className={`pointer-events-none absolute right-0 z-10 h-0.5 bg-accent ${
@@ -65,6 +68,7 @@ const LayerRow = memo(function LayerRow({
   isRenaming,
   isDragged,
   drop,
+  isDropParent,
   getMenu,
   onMenuSelect,
   onRenameStart,
@@ -100,9 +104,11 @@ const LayerRow = memo(function LayerRow({
       aria-expanded={hasChildren ? isOpen : undefined}
       data-layer-id={layer.id}
       tabIndex={isTabStop ? 0 : -1}
-      draggable={!isRenaming}
       style={{ paddingLeft: indentOf(depth) }}
-      className={`group/row relative flex h-7 items-center gap-1 pr-1 focus-visible:-outline-offset-2 touch:h-11 ${background}`}
+      className={`group/row relative flex h-7 items-center gap-1 pr-1 focus-visible:-outline-offset-2 touch:h-11 touch:pr-0 ${
+        // 名前の入力中は、文字を選べるようにする
+        isRenaming ? '' : 'select-none [-webkit-touch-callout:none]'
+      } ${background}`}
     >
       {hasChildren ? (
         <button
@@ -134,7 +140,7 @@ const LayerRow = memo(function LayerRow({
           <span
             onMouseOver={showFullName}
             onDoubleClick={() => onRenameStart(layer.id)}
-            className={`min-w-0 flex-1 select-none truncate pl-0.5 text-sm ${
+            className={`min-w-0 flex-1 truncate pl-0.5 text-sm ${
               isSelected ? 'font-medium text-accent-ink' : 'text-ink'
             } ${fade}`}
           >
@@ -151,7 +157,19 @@ const LayerRow = memo(function LayerRow({
           )}
         </span>
       )}
+      {!isRenaming && (
+        <span
+          aria-hidden="true"
+          {...{ [DRAG_GRIP_ATTRIBUTE]: '' }}
+          className="hidden h-11 w-9 flex-shrink-0 touch-none items-center justify-center text-sub touch:flex"
+        >
+          <GripIcon size={16} />
+        </span>
+      )}
       {drop && <DropMark {...drop} />}
+      {isDropParent && (
+        <span className="pointer-events-none absolute inset-0 z-10 rounded border border-accent/60" />
+      )}
     </div>
   )
 })

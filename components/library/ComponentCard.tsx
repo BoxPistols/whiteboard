@@ -6,20 +6,15 @@ import Menu from '@/components/ui/Menu'
 import MenuButton from '@/components/ui/MenuButton'
 import TextInput from '@/components/ui/TextInput'
 import { useRenaming } from '@/hooks/useRenaming'
-import { COMPONENT_DRAG_TYPE, COMPONENT_LABELS } from '@/lib/components/componentConstants'
+import { COMPONENT_LABELS } from '@/lib/components/componentConstants'
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
-import { focusBoard } from '@/lib/dom/focus'
+import { keepBoardFocus } from '@/lib/dom/focus'
 import { focusMenuButton, focusNeighbor, isKeyboardFocus, MENU_BUTTON } from '@/lib/dom/focusReturn'
 import { getBoardColor } from '@/lib/editor/boardTone'
 import { useCanvasStore } from '@/lib/store'
 import { canPlace, getComponentMenu, runComponentAction } from './componentMenu'
+import { COMPONENT_CARD_ATTRIBUTE } from './useComponentDrag'
 import { useThumbnail } from './useThumbnail'
-
-// マウスで押した後もカードにフォーカスが残ると、続けて押した Space でもう1つ置いてしまう。
-// ドラッグを始められなくなるため、押した瞬間ではなく、終わってから外す
-const releaseMouseFocus = () => {
-  if (!isKeyboardFocus()) focusBoard()
-}
 
 interface ComponentCardProps {
   component: ComponentDefinition
@@ -66,7 +61,6 @@ export default function ComponentCard({ component }: ComponentCardProps) {
         // 開いたメニューの上での右クリックも、React ではカードまで届く
         if (isRenaming || !e.currentTarget.contains(e.target as Node)) return
         e.preventDefault()
-        releaseMouseFocus()
         setMenuPoint({ x: e.clientX, y: e.clientY })
       }}
     >
@@ -75,23 +69,24 @@ export default function ComponentCard({ component }: ComponentCardProps) {
         aria-label={`${name}${COMPONENT_LABELS.place}`}
         aria-disabled={!isPlaceable}
         title={isPlaceable ? COMPONENT_LABELS.insertHint : undefined}
-        draggable={isPlaceable}
-        onDragStart={(e) => {
-          e.dataTransfer.setData(COMPONENT_DRAG_TYPE, id)
-          e.dataTransfer.effectAllowed = 'copy'
-        }}
-        onDragEnd={releaseMouseFocus}
+        {...{ [COMPONENT_CARD_ATTRIBUTE]: id }}
+        // マウスで押した後もフォーカスが残ると、続けて押した Space でもう1つ置いてしまう
+        onMouseDown={keepBoardFocus}
         // 置いたときと同じ見え方になるよう、いまのボードの色の上に載せる
         style={{ backgroundColor: board }}
         onClick={() => {
-          releaseMouseFocus()
           if (isPlaceable) void useCanvasStore.getState().insertInstance(id)
         }}
-        className="relative flex h-20 w-full items-center justify-center rounded-lg border border-line p-2 hover:border-sub aria-disabled:opacity-45 aria-disabled:hover:border-line"
+        className="relative flex h-20 w-full select-none items-center justify-center rounded-lg border border-line p-2 [-webkit-touch-callout:none] hover:border-sub aria-disabled:opacity-45 aria-disabled:hover:border-line"
       >
         {/* 手元で作る小さな data URL のため、next/image の最適化は要らない */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={picture} alt="" draggable={false} className="max-h-full max-w-full" />
+        <img
+          src={picture}
+          alt=""
+          draggable={false}
+          className="pointer-events-none max-h-full max-w-full"
+        />
         {variants.length > 0 && (
           <span
             title={COMPONENT_LABELS.variant}

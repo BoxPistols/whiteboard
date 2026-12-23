@@ -5,8 +5,9 @@ import { flushSync } from 'react-dom'
 import { CheckIcon, EditIcon, GripIcon, TrashIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import TextInput from '@/components/ui/TextInput'
-import { PAGE_GRIP_ATTRIBUTE, PAGE_ROW_ATTRIBUTE } from '@/hooks/pages/usePageDrag'
+import { PAGE_ROW_ATTRIBUTE } from '@/hooks/pages/usePageDrag'
 import { useRenaming } from '@/hooks/useRenaming'
+import { DRAG_GRIP_ATTRIBUTE } from '@/lib/dom/dragGesture'
 import { isTypingTarget, keepBoardFocus } from '@/lib/dom/focus'
 import { RENAME_KEY } from '@/lib/dom/keys'
 import { focusNeighbor } from '@/lib/dom/focusReturn'
@@ -143,7 +144,7 @@ export default function PageRow({
           {!isOnly && (
             <span
               aria-hidden="true"
-              {...{ [PAGE_GRIP_ATTRIBUTE]: '' }}
+              {...{ [DRAG_GRIP_ATTRIBUTE]: '' }}
               className="hidden h-11 w-11 flex-shrink-0 touch-none items-center justify-center text-sub touch:flex"
             >
               <GripIcon size={16} />

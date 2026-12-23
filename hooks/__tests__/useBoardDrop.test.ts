@@ -2,7 +2,6 @@ import { act, renderHook } from '@testing-library/react'
 import { fabric } from 'fabric'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useBoardDrop } from '@/hooks/canvas/useBoardDrop'
-import { COMPONENT_DRAG_TYPE } from '@/lib/components/componentConstants'
 import { FLOATING_ATTRIBUTE } from '@/lib/dom/floating'
 import { openFiles } from '@/lib/editor/openFiles'
 import { useCanvasStore } from '@/lib/store'
@@ -10,8 +9,6 @@ import { useCanvasStore } from '@/lib/store'
 vi.mock('@/lib/editor/openFiles', () => ({ openFiles: vi.fn() }))
 
 const FILE = new File(['x'], 'a.png', { type: 'image/png' })
-const insertInstance = vi.fn()
-const original = useCanvasStore.getState().insertInstance
 
 let isFileOver: () => boolean
 let board: Element
@@ -22,12 +19,8 @@ const send = (
   { types = ['Files'], x = 400, y = 300, target = document.body as Element } = {}
 ) => {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y })
-  const dataTransfer = {
-    types,
-    files: types.includes('Files') ? [FILE] : [],
-    getData: (kind: string) => (types.includes(kind) ? 'component-1' : ''),
-    dropEffect: '',
-  }
+  const files = types.includes('Files') ? [FILE] : []
+  const dataTransfer = { types, files, dropEffect: '' }
   Object.assign(event, { dataTransfer })
   act(() => void target.dispatchEvent(event))
   return { isPrevented: event.defaultPrevented, effect: dataTransfer.dropEffect }
@@ -35,17 +28,12 @@ const send = (
 
 beforeEach(() => {
   vi.mocked(openFiles).mockClear()
-  insertInstance.mockClear()
-  useCanvasStore.setState({ insertInstance, showShortcutsModal: false, showTokenManager: false })
+  useCanvasStore.setState({ showShortcutsModal: false, showTokenManager: false })
   const canvas = new fabric.Canvas(null, { width: 800, height: 600 })
   // 左に 200px のパネルがあるとき
   vi.spyOn(canvas.getSelectionElement(), 'getBoundingClientRect').mockReturnValue(
     new DOMRect(200, 0, 800, 600)
   )
-  vi.spyOn(canvas, 'getPointer').mockImplementation((e) => {
-    const { clientX, clientY } = e as MouseEvent
-    return { x: clientX - 200, y: clientY }
-  })
   board = canvas.getSelectionElement()
   document.body.append(board)
   const { result } = renderHook(() => useBoardDrop(canvas))
@@ -53,21 +41,15 @@ beforeEach(() => {
 })
 afterEach(() => {
   document.body.replaceChildren()
-  useCanvasStore.setState({
-    insertInstance: original,
-    showShortcutsModal: false,
-    showTokenManager: false,
-  })
+  useCanvasStore.setState({ showShortcutsModal: false, showTokenManager: false })
 })
 
-describe('ファイルと部品を落とす', () => {
+describe('ファイルを落とす', () => {
   it('ボードの上なら、浮かせた道具の上でも、その場所に置く', () => {
     const guide = document.body.appendChild(document.createElement('button'))
     expect(send('dragover', { target: guide })).toEqual({ isPrevented: true, effect: 'copy' })
     expect(send('drop', { target: guide }).isPrevented).toBe(true)
     expect(openFiles).toHaveBeenCalledWith([FILE], { x: 200, y: 300 })
-    send('drop', { types: [COMPONENT_DRAG_TYPE] })
-    expect(insertInstance).toHaveBeenCalledWith('component-1', { x: 200, y: 300 })
   })
 
   it('パネルや開いているメニューの上なら、場所を決めずに置く', () => {
@@ -86,8 +68,7 @@ describe('ファイルと部品を落とす', () => {
     expect(isFileOver()).toBe(false)
   })
 
-  it('レイヤーや文字のドラッグと、ほかが受け取ったものには関わらない', () => {
-    expect(send('drop', { types: ['application/x-twb-layer'] }).isPrevented).toBe(false)
+  it('文字のドラッグと、ほかが受け取ったものには関わらない', () => {
     expect(send('drop', { types: ['text/plain'] }).isPrevented).toBe(false)
     const own = document.body.appendChild(document.createElement('div'))
     own.addEventListener('drop', (e) => e.preventDefault())
@@ -103,7 +84,7 @@ describe('ファイルと部品を落とす', () => {
     send('dragover')
     send('dragleave')
     expect(isFileOver()).toBe(false)
-    send('dragover', { types: [COMPONENT_DRAG_TYPE] })
+    send('dragover', { types: ['text/plain'] })
     expect(isFileOver()).toBe(false)
     send('dragover')
     send('drop')

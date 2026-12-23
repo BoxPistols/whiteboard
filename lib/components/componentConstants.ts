@@ -1,6 +1,5 @@
 export const COMPONENTS_STORAGE_KEY = 'components'
 export const COMPONENT_EDIT_STORAGE_KEY = 'twb-component-edit'
-export const COMPONENT_DRAG_TYPE = 'application/x-twb-component'
 
 export const COMPONENT_LABELS = {
   title: '部品',

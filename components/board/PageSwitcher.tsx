@@ -3,7 +3,9 @@
 import { useRef } from 'react'
 import { ChevronDownIcon, PlusIcon } from '@/components/icons'
 import Button from '@/components/ui/Button'
+import DragGhost from '@/components/ui/DragGhost'
 import PopoverButton from '@/components/ui/PopoverButton'
+import { FLOATING_CLASS } from '@/components/ui/styles'
 import { usePageDrag } from '@/hooks/pages/usePageDrag'
 import { usePageSelect } from '@/hooks/pages/usePageSelect'
 import { PAGE_LABELS } from '@/lib/editor/labels'
@@ -19,7 +21,7 @@ function PageList({ onClose }: PageListProps) {
   const pages = useCanvasStore((s) => s.pages)
   const currentPageId = useCanvasStore((s) => s.currentPageId)
   const { select, holdOpen } = usePageSelect(onClose)
-  const { drag, handlePointerDown } = usePageDrag(listRef)
+  const { drag, dropIndex } = usePageDrag(listRef)
 
   const add = () => {
     const { addPage, setCurrentPage } = useCanvasStore.getState()
@@ -27,9 +29,8 @@ function PageList({ onClose }: PageListProps) {
     onClose()
   }
   const dropMarkAt = (index: number): DropSide | null => {
-    if (!drag || drag.index === null) return null
-    if (drag.index === index) return 'above'
-    return drag.index === pages.length && index === pages.length - 1 ? 'below' : null
+    if (dropIndex === index) return 'above'
+    return dropIndex === pages.length && index === pages.length - 1 ? 'below' : null
   }
 
   return (
@@ -37,11 +38,7 @@ function PageList({ onClose }: PageListProps) {
       <ul
         ref={listRef}
         onPointerDownCapture={holdOpen}
-        onPointerDown={handlePointerDown}
-        // 運んでいる間は、通り過ぎる行の見た目を変えない
-        className={`max-h-[50dvh] touch-pan-y overflow-y-auto ${
-          drag ? 'cursor-grabbing [&>li]:pointer-events-none' : ''
-        }`}
+        className="max-h-[50dvh] touch-pan-y overflow-y-auto"
       >
         {pages.map(({ id, name }, index) => (
           <PageRow
@@ -51,7 +48,7 @@ function PageList({ onClose }: PageListProps) {
             isCurrent={id === currentPageId}
             index={index}
             isOnly={pages.length === 1}
-            isDragged={drag?.id === id}
+            isDragged={drag?.item === id}
             drop={dropMarkAt(index)}
             onSelect={select}
           />
@@ -63,6 +60,15 @@ function PageList({ onClose }: PageListProps) {
           {PAGE_LABELS.add}
         </Button>
       </div>
+      {drag && (
+        <DragGhost drag={drag}>
+          <span
+            className={`block max-w-60 truncate rounded-md px-2 py-1 text-sm ${FLOATING_CLASS}`}
+          >
+            {pages.find((p) => p.id === drag.item)?.name}
+          </span>
+        </DragGhost>
+      )}
     </>
   )
 }

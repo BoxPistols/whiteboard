@@ -1,7 +1,7 @@
 import type { Point2D } from '../geometry/linear'
 
 // 押した位置からこれだけ離れるまでは、手の揺れとみなす（px）
-const MOUSE_DRAG_SLOP = 3
+export const MOUSE_DRAG_SLOP = 3
 export const TOUCH_DRAG_SLOP = 10
 
 type ModifierKeys = Pick<MouseEvent, 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>

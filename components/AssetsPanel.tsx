@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { COMPONENT_LABELS } from '@/lib/components/componentConstants'
 import { useCanvasStore } from '@/lib/store'
 import { ComponentIcon } from './icons'
-import ComponentCard from './library/ComponentCard'
+import ComponentGrid from './library/ComponentGrid'
 import CreateComponentButton from './library/CreateComponentButton'
 import { matchesName } from './library/matchesName'
 import SearchField from './library/SearchField'
@@ -39,11 +39,7 @@ export default function AssetsPanel() {
       ) : visible.length === 0 ? (
         <p className="px-3 py-6 text-center text-sm text-sub">{COMPONENT_LABELS.noMatch}</p>
       ) : (
-        <ul className="grid min-h-0 flex-1 touch-pan-y auto-rows-min grid-cols-[repeat(auto-fill,minmax(min(calc(50%-6px),112px),1fr))] gap-x-3 gap-y-2 overflow-y-auto px-3 pb-3 pt-1">
-          {visible.map((c) => (
-            <ComponentCard key={c.id} component={c} />
-          ))}
-        </ul>
+        <ComponentGrid components={visible} />
       )}
     </div>
   )
