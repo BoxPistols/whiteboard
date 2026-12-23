@@ -459,3 +459,46 @@ describe('置いた先で文字を変えたとき', () => {
     }
   })
 })
+
+describe('並べ方のある部品の大きさを変える', () => {
+  const sizesOf = (items: fabric.Object[]) => items.map(getObjectSize)
+  const createRow = async () => {
+    addRow()
+    await board.create('frame', 't', 's')
+    const instance = board.instances()[0]
+    const [, ...items] = childrenOf(instance)
+    return { instance, items, sizes: sizesOf(items) }
+  }
+
+  it('幅を広げても、中身は伸びず、間隔を保ったまま真ん中に残る', async () => {
+    const { instance, items, sizes } = await createRow()
+    resizeObjectTo(instance, { width: 400 })
+    const [frame] = childrenOf(instance)
+    const { before, gaps, after } = spacingOf(frame, items)
+    expect(getObjectSize(instance).width).toBeCloseTo(400)
+    expect(sizesOf(items)).toEqual(sizes)
+    expect(gaps[0]).toBeCloseTo(ROW.gap)
+    expect(before).toBeCloseTo(after)
+  })
+
+  it('中身がはみ出すところまでは縮まない', async () => {
+    const { instance, items, sizes } = await createRow()
+    resizeObjectTo(instance, { width: 10 })
+    const [frame] = childrenOf(instance)
+    const { before, gaps, after } = spacingOf(frame, items)
+    expect(sizesOf(items)).toEqual(sizes)
+    expect(gaps[0]).toBeCloseTo(ROW.gap)
+    expect(before).toBeCloseTo(0)
+    expect(after).toBeCloseTo(0)
+  })
+
+  it('並べる向きと交わる向きでは、揃え方のとおりに置く', async () => {
+    const { instance } = await createRow()
+    resizeObjectTo(instance, { height: 300 })
+    const [frame, ...items] = childrenOf(instance)
+    const middle = ({ top, height }: { top: number; height: number }) => top + height / 2
+    items.forEach((item) =>
+      expect(middle(getSceneBox(item))).toBeCloseTo(middle(getSceneBox(frame)))
+    )
+  })
+})

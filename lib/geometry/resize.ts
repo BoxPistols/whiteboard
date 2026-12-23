@@ -8,6 +8,7 @@ import {
   setLinearLength,
   type Point2D,
 } from './linear'
+import { fitFrameBox, shiftInFrame, type Box } from './frameFit'
 import { setPolygonSize } from './polygon'
 import { fitLabel, setLabel } from '../label/shapeLabel'
 import { fitTextWidth } from '../text/textObject'
@@ -23,13 +24,6 @@ type NodeKind = 'rect' | 'ellipse' | 'polygon' | 'linear' | 'text' | 'textbox' |
 interface Size {
   width: number
   height: number
-}
-
-interface Box {
-  left: number
-  top: number
-  right: number
-  bottom: number
 }
 
 // 変形開始時の形状。ドラッグ中は毎フレームここから計算し直すため、誤差が蓄積しない
@@ -50,7 +44,10 @@ export interface GeometrySnapshot {
   labelFontSize: number
   endpoints?: [Point2D, Point2D]
   children: GeometrySnapshot[]
+  // 文字を囲む図形
   containerIndex: number
+  // 中身を自動で並べているフレーム（部品の中だけにある）。フレーム自身は自分を指す
+  frameIndex: number
 }
 
 const MIN_SIZE = 1
@@ -128,6 +125,13 @@ export const captureGeometry = (obj: fabric.Object): GeometrySnapshot => {
     })
     child.containerIndex = best
   })
+  children.forEach(({ obj: { data } }, i) => {
+    if (!data?.frame?.layout) return
+    const members = new Set(data.frame.members)
+    const items = children.filter((c) => members.has(c.obj.data?.nodeId ?? ''))
+    if (items.length === 0) return
+    ;[children[i], ...items].forEach((c) => (c.frameIndex = i))
+  })
   const center = obj.getCenterPoint()
   return {
     obj,
@@ -147,6 +151,7 @@ export const captureGeometry = (obj: fabric.Object): GeometrySnapshot => {
     endpoints: kind === 'linear' ? getLinearEndpoints(obj) : undefined,
     children,
     containerIndex: -1,
+    frameIndex: -1,
   }
 }
 
@@ -317,6 +322,35 @@ const setLineWidth = (obj: fabric.Object, strokeWidth: number): void => {
   })
 }
 
+// 中身を自動で並べているフレームと、その中身。大きさを保って並べたままにする
+const applyInFrame = (
+  child: GeometrySnapshot,
+  frame: GeometrySnapshot,
+  parent: GeometrySnapshot,
+  sx: number,
+  sy: number
+): void => {
+  const layout = frame.obj.data?.frame?.layout
+  if (!layout) return
+  const boxes = parent.children
+    .filter((c) => c !== frame && parent.children[c.frameIndex] === frame)
+    .map((c) => c.box)
+  const next = fitFrameBox(frame.box, boxes, sx, sy)
+  if (child === frame) {
+    const [ax, ay] = [
+      (next.right - next.left) / frame.outer.width,
+      (next.bottom - next.top) / frame.outer.height,
+    ]
+    applyOwnAxes(child, ax, ay, 1)
+    setCenter(child.obj, { x: (next.left + next.right) / 2, y: (next.top + next.bottom) / 2 })
+  } else {
+    const { x, y } = shiftInFrame(layout, frame.box, next)
+    applyOwnAxes(child, 1, 1, 1)
+    setCenter(child.obj, { x: child.center.x + x, y: child.center.y + y })
+  }
+  child.obj.setCoords()
+}
+
 const applyInGroup = (
   child: GeometrySnapshot,
   parent: GeometrySnapshot,
@@ -325,6 +359,11 @@ const applyInGroup = (
   styleScale: number
 ): void => {
   const { obj } = child
+  const frame = parent.children[child.frameIndex]
+  if (frame && styleScale === 1) {
+    applyInFrame(child, frame, parent, sx, sy)
+    return
+  }
   if (child.kind === 'linear' && child.endpoints) {
     scaleLineStyle(child, styleScale)
     const [a, b] = child.endpoints
