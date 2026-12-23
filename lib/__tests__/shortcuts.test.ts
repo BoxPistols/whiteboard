@@ -226,6 +226,72 @@ describe('変えたキーの当てはめ', () => {
   })
 })
 
+describe('英字の並びが違うキーボード', () => {
+  const QWERTY = 'qwertyuiopasdfghjklzxcvbnm'
+  const LAYOUTS = {
+    Dvorak: `',.pyfgcrlaoeuidhtn;qjkxbm`,
+    Colemak: 'qwfpgjluy;arstdhneizxcvbkm',
+    AZERTY: 'azertyuiopqsdfghjkwxcvbn,;',
+  }
+  const press = (key: string, code: string, ctrlKey: boolean) =>
+    findShortcutAction(ev({ key, code, ctrlKey }), DEFAULT_SHORTCUTS)
+
+  it.each(Object.entries(LAYOUTS))('%s: 押した文字の操作になる', (_, layout) => {
+    ;[...layout].forEach((key, i) => {
+      const position = `Key${QWERTY[i].toUpperCase()}`
+      // 記号は、その記号に決まった操作が無ければ、何もしない
+      const own = /[a-z]/.test(key) ? `Key${key.toUpperCase()}` : ''
+      for (const isCtrl of [false, true]) {
+        expect([key, press(key, position, isCtrl)]).toEqual([key, press(key, own, isCtrl)])
+      }
+    })
+  })
+
+  it('英字が届かないとき（かな入力など）は、キーの位置で見る', () => {
+    expect(press('す', 'KeyR', false)).toBe('setTool:rectangle')
+    expect(press('к', 'KeyR', false)).toBe('setTool:rectangle')
+    // Mac の ⌥⌘K
+    const press2 = ev({ key: '˚', code: 'KeyK', altKey: true, metaKey: true })
+    expect(findShortcutAction(press2, DEFAULT_SHORTCUTS)).toBe('createComponent')
+  })
+})
+
+describe('ほかのツールと同じ、重なり順のキー', () => {
+  const find = (press: Partial<KeyboardEvent>) => findShortcutAction(ev(press), DEFAULT_SHORTCUTS)
+
+  it.each<[string, Partial<KeyboardEvent>, string]>([
+    ['⌘]', { key: ']', metaKey: true }, 'bringForward'],
+    ['⌘[', { key: '[', metaKey: true }, 'sendBackward'],
+    ['Ctrl+]', { key: ']', ctrlKey: true }, 'bringForward'],
+    ['Ctrl+Alt+]', { key: ']', ctrlKey: true, altKey: true }, 'bringToFront'],
+    ['Ctrl+Alt+[', { key: '[', ctrlKey: true, altKey: true }, 'sendToBack'],
+    // Mac では、Option を押しながらだと引用符になる
+    ['⌥⌘]', { key: '‘', metaKey: true, altKey: true }, 'bringToFront'],
+    ['⌥⌘[', { key: '“', metaKey: true, altKey: true }, 'sendToBack'],
+    ['} として届く ⌥⌘]', { key: '}', metaKey: true, altKey: true }, 'bringToFront'],
+    ['{ として届く ⌥⌘[', { key: '{', metaKey: true, altKey: true }, 'sendToBack'],
+    ['⇧]', { key: '}', shiftKey: true }, 'bringToFront'],
+    ['⇧[', { key: '{', shiftKey: true }, 'sendToBack'],
+    // Shift を押しても文字が変わらないまま届く環境
+    ['] として届く ⇧]', { key: ']', shiftKey: true }, 'bringToFront'],
+    [']', { key: ']' }, 'bringForward'],
+    ['[', { key: '[' }, 'sendBackward'],
+  ])('%s', (_, press, action) => expect(find(press)).toBe(action))
+
+  it('一覧には出さない', () => {
+    const forward = DEFAULT_SHORTCUTS.filter((s) => s.action === 'bringForward')
+    expect(forward.map((s) => getShortcutKeys(s))).toEqual([[']']])
+  })
+
+  it('⌥⌘] に変えたキーも、そのまま効いて、刻印どおりに見せる', () => {
+    pretendMac()
+    const press = ev({ key: '‘', code: 'BracketRight', altKey: true, metaKey: true })
+    const { shortcuts, changed } = recordOn(press)
+    expect(findShortcutAction(press, shortcuts)).toBe('setTool:rectangle')
+    expect(getShortcutKeys(changed)).toEqual(['⌥', '⌘', ']'])
+  })
+})
+
 describe('キーの重なりと表示', () => {
   it('はじめのキーは、どれも重ならない', () => {
     const texts = DEFAULT_SHORTCUTS.map((s) => getShortcutKeys(s).join('+'))
