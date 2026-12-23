@@ -183,6 +183,7 @@ export const COLOR_LABELS = {
   custom: '好きな色を作る',
   eyedropper: '画面から色を取る',
   recent: '最近使った色',
+  registered: '登録した色',
   tokens: 'トークン',
 } as const
 

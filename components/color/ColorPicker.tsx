@@ -21,6 +21,7 @@ import HexInput from './HexInput'
 import { MIXED_STYLE } from './mixedStyle'
 import OpacityInput, { isEmptyColor, type MixedColorProps } from './OpacityInput'
 import Swatch from './Swatch'
+import SwatchSection, { SWATCH_GRID_CLASS } from './SwatchSection'
 
 interface EyeDropperApi {
   open: () => Promise<{ sRGBHex: string }>
@@ -38,8 +39,8 @@ export interface ColorPickerProps extends MixedColorProps {
   boundTokenId?: string
 }
 
-// 7つで1行。見本のまわりの余白の分だけ左右へ広げて、見本の端を、下の入力欄の端とそろえる
-const GRID_CLASS = '-mx-1 grid grid-cols-7'
+// 数が多いときは、下の入力欄が遠くならないよう、中で送る（続きがあると分かるよう、行の途中で切る）
+const LONG_LIST_CLASS = 'max-h-[9.5rem] overflow-y-auto'
 const STICKY_SWATCHES: readonly SwatchItem[] = STICKY_COLORS
 
 const withAlpha = (hex: string, alpha: number): string =>
@@ -61,7 +62,7 @@ export default function ColorPicker({
   sharedAlpha,
   onAdjust,
 }: ColorPickerProps) {
-  const [saved] = useState(loadSavedColors)
+  const [{ recent, registered }] = useState(loadSavedColors)
   const tokensData = useCanvasStore((s) => s.tokensData)
   const tone = useCanvasStore(getBoardTone)
   const isTouch = useMediaQuery(TOUCH_QUERY)
@@ -97,6 +98,16 @@ export default function ColorPicker({
       onSelect={() => (color === TRANSPARENT ? pick(color) : pickHex(color))}
     />
   )
+  // 透け具合も含めて、そのまま使う
+  const renderSaved = (color: string) => (
+    <Swatch
+      key={color}
+      name={color}
+      color={color}
+      isSelected={value?.toLowerCase() === color.toLowerCase()}
+      onSelect={() => pick(color)}
+    />
+  )
   const colorTokens = onTokenSelect
     ? withoutRemoved(tokensData).tokens.filter((t) => t.type === 'color')
     : []
@@ -117,42 +128,31 @@ export default function ColorPicker({
 
   return (
     <div className="w-[15rem] max-w-full space-y-3 touch:w-[18.75rem]">
-      <div className={GRID_CLASS}>
+      <div className={SWATCH_GRID_CLASS}>
         {/* 「透明」を出さないときも場所を空けて、縦に並ぶ色をそろえる */}
         {!isSticky && !hasTransparent && <span />}
         {swatches.map(renderSwatch)}
       </div>
-      {saved.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-xs text-sub">{COLOR_LABELS.recent}</p>
-          <div className={GRID_CLASS}>
-            {saved.map((color) => (
-              <Swatch
-                key={color}
-                name={color}
-                color={color}
-                isSelected={value?.toLowerCase() === color.toLowerCase()}
-                onSelect={() => pick(color)}
-              />
-            ))}
-          </div>
-        </div>
+      {recent.length > 0 && (
+        <SwatchSection title={COLOR_LABELS.recent}>{recent.map(renderSaved)}</SwatchSection>
+      )}
+      {registered.length > 0 && (
+        <SwatchSection title={COLOR_LABELS.registered} className={LONG_LIST_CLASS}>
+          {registered.map(renderSaved)}
+        </SwatchSection>
       )}
       {colorTokens.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-xs text-sub">{COLOR_LABELS.tokens}</p>
-          <div className={GRID_CLASS}>
-            {colorTokens.map((token) => (
-              <Swatch
-                key={token.id}
-                name={nameOf(token)}
-                color={String(resolveToken(tokensData, token.id, tone) ?? '')}
-                isSelected={token.id === boundTokenId}
-                onSelect={() => onTokenSelect?.(token.id)}
-              />
-            ))}
-          </div>
-        </div>
+        <SwatchSection title={COLOR_LABELS.tokens}>
+          {colorTokens.map((token) => (
+            <Swatch
+              key={token.id}
+              name={nameOf(token)}
+              color={String(resolveToken(tokensData, token.id, tone) ?? '')}
+              isSelected={token.id === boundTokenId}
+              onSelect={() => onTokenSelect?.(token.id)}
+            />
+          ))}
+        </SwatchSection>
       )}
       <div className="flex items-center gap-1.5">
         <span

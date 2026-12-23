@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import ColorPicker from '../ColorPicker'
+import { COLOR_LABELS } from '@/lib/editor/labels'
 
 const swatches = () => screen.getAllByRole('button').slice(0, 28)
 const place = (name: string) => {
@@ -32,5 +34,21 @@ describe('ColorPicker（色を選ぶ小窓）', () => {
     render(<ColorPicker value="#FFFFFF" onChange={vi.fn()} hasTransparent={false} />)
     expect(screen.queryByRole('button', { name: '透明' })).not.toBeInTheDocument()
     expect(['白', '赤', '濃い桃'].map(place)).toEqual(before)
+  })
+
+  it('以前の版で登録した色は、最近使った色とは別に、すべて選べる', async () => {
+    const colors = Array.from({ length: 20 }, (_, i) => `#0000${(16 + i).toString(16)}`)
+    localStorage.setItem('custom-colors', JSON.stringify(colors))
+    localStorage.setItem('twb-recent-colors', JSON.stringify(['#abcdef']))
+    const onChange = vi.fn()
+    render(<ColorPicker value="#E5484D" onChange={onChange} />)
+    const listed = (title: string) =>
+      within(screen.getByText(title).parentElement!)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label'))
+    expect(listed(COLOR_LABELS.recent)).toEqual(['#abcdef'])
+    expect(listed(COLOR_LABELS.registered)).toEqual(colors)
+    await userEvent.click(screen.getByRole('button', { name: colors[19] }))
+    expect(onChange).toHaveBeenCalledWith(colors[19])
   })
 })
