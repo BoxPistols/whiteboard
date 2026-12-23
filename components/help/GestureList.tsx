@@ -46,12 +46,14 @@ const ICONS: Record<Gesture['id'], ComponentType<IconProps>> = {
 }
 
 const Way = ({ steps }: { steps: GestureStep[] }) => (
-  <span className="flex items-center gap-1">
+  <span className="flex flex-wrap items-center justify-end gap-1">
     {steps.map((step) =>
       'key' in step ? (
         <Keys key={step.key} names={[getGestureKey(step.key)]} />
       ) : (
-        <span key={step.move}>{step.move}</span>
+        <span key={step.move} className="whitespace-nowrap">
+          {step.move}
+        </span>
       )
     )}
   </span>
@@ -67,14 +69,20 @@ export default function GestureList() {
       <h3 className="flex h-7 items-center text-sm font-semibold">
         {isTouch ? HELP_LABELS.touch : HELP_LABELS.mouse}
       </h3>
-      <ul className="columns-1 gap-x-6 text-sm md:columns-2 lg:columns-3">
+      {/* 段の数は文字の大きさから決める。画面の幅で決めると、文字を大きくしたとき名前が切れる */}
+      <ul className="columns-[18.5rem] gap-x-6 text-sm">
         {gestures.map(({ id, label, ways }) => {
           const Icon = ICONS[id]
           return (
-            <li key={id} className="flex h-7 break-inside-avoid items-center gap-2 touch:h-11">
-              <Icon size={18} className="flex-shrink-0 text-sub" />
-              <span className="min-w-0 flex-1 truncate">{label}</span>
-              <span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-sub">
+            <li
+              key={id}
+              className="flex min-h-7 break-inside-avoid flex-wrap items-center gap-x-2 touch:min-h-11"
+            >
+              <span className="flex min-w-0 flex-auto items-center gap-2">
+                <Icon size={18} className="flex-shrink-0 text-sub" />
+                <span className="min-w-0">{label}</span>
+              </span>
+              <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5 text-xs text-sub">
                 {ways.map((steps, i) => (
                   <Fragment key={i}>
                     {i > 0 && <span>/</span>}
