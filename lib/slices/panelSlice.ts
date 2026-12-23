@@ -15,12 +15,13 @@ export interface PanelSlice {
   setRightPanelWidth: (width: number) => void
 }
 
-// パネル幅のクランプ範囲
-// 「レイヤー・部品・トークン」のタブが1行に収まる幅
-const LEFT_PANEL_MIN = 232
-const LEFT_PANEL_MAX = 400
-const RIGHT_PANEL_MIN = 250
-const RIGHT_PANEL_MAX = 500
+// パネルの幅の範囲。左は、「レイヤー・部品・トークン」のタブが1行に収まる幅から
+export const PANEL_WIDTHS = {
+  left: { min: 232, max: 400 },
+  right: { min: 250, max: 500 },
+}
+const limitWidth = (width: number, { min, max }: { min: number; max: number }): number =>
+  Math.max(min, Math.min(width, max))
 
 export const createPanelSlice: StateCreator<CanvasStore, [], [], PanelSlice> = (set) => ({
   // はじめはボードだけを広く見せる
@@ -30,8 +31,6 @@ export const createPanelSlice: StateCreator<CanvasStore, [], [], PanelSlice> = (
   leftTab: 'layers',
   setLeftTab: (tab) => set({ leftTab: tab }),
   rightPanelWidth: 288, // 72 * 4 = w-72
-  setLeftPanelWidth: (width) =>
-    set({ leftPanelWidth: Math.max(LEFT_PANEL_MIN, Math.min(width, LEFT_PANEL_MAX)) }),
-  setRightPanelWidth: (width) =>
-    set({ rightPanelWidth: Math.max(RIGHT_PANEL_MIN, Math.min(width, RIGHT_PANEL_MAX)) }),
+  setLeftPanelWidth: (width) => set({ leftPanelWidth: limitWidth(width, PANEL_WIDTHS.left) }),
+  setRightPanelWidth: (width) => set({ rightPanelWidth: limitWidth(width, PANEL_WIDTHS.right) }),
 })

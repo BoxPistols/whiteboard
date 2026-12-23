@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isKeyboardFocus } from '@/lib/dom/focusReturn'
 import { tipTargetOf } from '@/lib/dom/tipTarget'
 
 // キー操作でフォーカスが当たった部品。次のキーを押すか、フォーカスが外れたら消す
@@ -8,7 +9,7 @@ export const useFocusedTip = (): HTMLElement | null => {
   useEffect(() => {
     const handleFocus = ({ target: focused }: FocusEvent) => {
       const next = tipTargetOf(focused)
-      setTarget(next === focused && next?.matches(':focus-visible') ? next : null)
+      setTarget(next === focused && isKeyboardFocus() ? next : null)
     }
     const hide = () => setTarget(null)
 

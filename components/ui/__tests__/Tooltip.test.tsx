@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mockFocusVisible } from '@/tests/focusVisible'
 import IconButton from '../IconButton'
 import Tooltip from '../Tooltip'
 
@@ -80,14 +81,6 @@ describe('マウスで重ねたときの説明', () => {
 })
 
 describe('キーで移ったときの説明', () => {
-  // jsdom は、キー操作によるフォーカスかを見分けない
-  const mockFocusVisible = (isByKey: boolean) => {
-    const { matches } = Element.prototype
-    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
-      return selector === ':focus-visible' ? isByKey : matches.call(this, selector)
-    })
-  }
-
   it('フォーカスが当たったら待たずに出し、外れたら消す', () => {
     mockFocusVisible(true)
     act(() => button('元に戻す').focus())

@@ -1,7 +1,9 @@
 'use client'
 
+import { useRef } from 'react'
 import { XIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
+import { usePanelFocus } from '@/hooks/usePanelFocus'
 import { useRevealOnOpen } from '@/hooks/useRevealOnOpen'
 import { PANEL_LABELS } from '@/lib/editor/labels'
 import { togglePanel, type PanelSide } from '@/lib/editor/panels'
@@ -14,10 +16,13 @@ interface MobileSheetProps {
 
 // 狭い画面で、パネルを下から出す。上半分にボードを残し、変化を見ながら操作できるようにする
 export default function MobileSheet({ side }: MobileSheetProps) {
+  const ref = useRef<HTMLElement>(null)
   useRevealOnOpen(side)
+  usePanelFocus(ref, side)
 
   return (
     <section
+      ref={ref}
       aria-label={side === 'left' ? PANEL_LABELS.leftPanel : PANEL_LABELS.properties}
       className="relative h-[45dvh] flex-shrink-0 touch-pan-y border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
     >

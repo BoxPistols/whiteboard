@@ -2,15 +2,16 @@
 
 import { useRef } from 'react'
 import { ChevronDownIcon } from '@/components/icons'
-import { useRenamingId } from '@/components/library/useRenamingId'
 import type { MenuItem } from '@/components/ui/Menu'
 import MenuButton from '@/components/ui/MenuButton'
 import TextInput from '@/components/ui/TextInput'
+import { useRenaming } from '@/hooks/useRenaming'
 import {
   COMPONENT_LABELS,
   confirmRemoveVariant,
   shortenName,
 } from '@/lib/components/componentConstants'
+import { focusMenuButton } from '@/lib/dom/focusReturn'
 import { useCanvasStore } from '@/lib/store'
 
 const BASE_ID = 'base'
@@ -28,7 +29,7 @@ export default function VariantControl({ componentId, variantId }: VariantContro
   const definition = useCanvasStore((s) => s.components.find((c) => c.id === componentId))
   const isEditing = useCanvasStore((s) => !!s.componentEdit)
   const ref = useRef<HTMLDivElement>(null)
-  const { renamingId, startRenaming, endRenaming } = useRenamingId(ref)
+  const { renamingId, startRenaming, endRenaming } = useRenaming(() => focusMenuButton(ref.current))
   if (!definition) return null
   const variants = definition.variants ?? []
   const current = variants.find((v) => v.id === variantId)

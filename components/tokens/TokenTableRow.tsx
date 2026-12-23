@@ -4,6 +4,7 @@ import { memo } from 'react'
 import { TrashIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import { INPUT_CLASS } from '@/components/ui/styles'
+import { focusNeighbor } from '@/lib/dom/focusReturn'
 import { useCanvasStore } from '@/lib/store'
 import {
   TOKEN_LABELS,
@@ -12,7 +13,6 @@ import {
 } from '@/lib/tokens/tokenConstants'
 import { getModeLabel, usageOf } from '@/lib/tokens/tokenNames'
 import type { DesignToken, TokenMode, TokenType } from '@/lib/tokens/tokenTypes'
-import { focusNeighbor } from './focusNeighbor'
 import ModeLabel from './ModeLabel'
 import NameInput from './NameInput'
 import TokenValueInput from './TokenValueInput'

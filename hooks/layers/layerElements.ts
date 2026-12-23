@@ -1,3 +1,5 @@
+import { focusBoard } from '@/lib/dom/focus'
+
 // 一覧の行の要素とレイヤーを、行に付けた data-layer-id で対応付ける
 const ROW_SELECTOR = '[data-layer-id]'
 
@@ -20,5 +22,5 @@ export const ratioInRow = (e: React.MouseEvent): number => {
 
 // マウスで操作した後は、行にフォーカスを残さない（続けて押す Delete や矢印を、ボードの操作にするため）
 export const releaseFocus = (): void => {
-  if (layerIdAt(document.activeElement)) (document.activeElement as HTMLElement).blur()
+  if (layerIdAt(document.activeElement)) focusBoard()
 }
