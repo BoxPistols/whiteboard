@@ -67,6 +67,13 @@ interface CopyOptions {
   record?: boolean
 }
 
+// 最後に複製したもの。続けて複製したときに、同じ間隔で並べるために控える
+interface Duplicate {
+  ids: string[]
+  // 複製した元の中心
+  from: Point2D
+}
+
 // 選択オブジェクトの追加・複製・削除・グループ化・整列・重なり順を扱うスライス。
 // 単体/複数/グループ/付箋/インスタンス/フレームを同じ経路で処理し、ID とレイヤーの整合を保つ。
 export interface EditSlice {
@@ -89,12 +96,12 @@ export interface EditSlice {
 const idsOf = (objects: fabric.Object[]): string[] => objects.flatMap((o) => o.data?.id ?? [])
 const distance = (a: Point2D, b: Point2D): number => Math.hypot(a.x - b.x, a.y - b.y)
 
-// 複製した側と元の側で、要素IDと線のつながりを入れ替える。
+// 複製した側と元の側で、要素ID・名前・線のつながりを入れ替える。
 // Alt+ドラッグでは元の要素が動いて離れるため、つながった線は残った側に付ける
 const swapIdentity = (a: fabric.Object, b: fabric.Object): void => {
-  const { id, connect } = a.data ?? {}
-  a.data = { ...a.data, id: b.data?.id, connect: b.data?.connect }
-  b.data = { ...b.data, id, connect }
+  const { id, connect, name } = a.data ?? {}
+  a.data = { ...a.data, id: b.data?.id, connect: b.data?.connect, name: b.data?.name }
+  b.data = { ...b.data, id, connect, name }
   if (a.type !== 'group' || isInstance(a)) return
   const others = (b as fabric.Group).getObjects()
   ;(a as fabric.Group).getObjects().forEach((child, i) => {
@@ -104,7 +111,7 @@ const swapIdentity = (a: fabric.Object, b: fabric.Object): void => {
 
 export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (set, get) => {
   let lastPaste: { id: string; at: Point2D; count: number } | null = null
-  let lastDuplicate: { ids: string[]; from: Point2D } | null = null
+  let lastDuplicate: Duplicate | null = null
 
   const copyRoots = (canvas: fabric.Canvas, roots: fabric.Object[]): ClipboardData => {
     const objects = withFrameMembers(canvas, get().layers, roots)
@@ -298,8 +305,9 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       // 残した側の重なりが変わらないよう、それぞれの元のすぐ奥に置く。
       // フレームの中身は、動かした側と交互に重ならないよう、フレームごと奥へ置く
       const anchors = originals.map((o) => frameOf.get(o) ?? o)
+      const data = copyRoots(canvas, roots)
       const { copies } = await insertCopies(
-        copyRoots(canvas, roots),
+        data,
         { x: -moved.x, y: -moved.y },
         {
           keepParent: true,
@@ -308,8 +316,13 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
           getIndex: (order) => canvas.getObjects().indexOf(anchors[order]),
         }
       )
+      if (copies.length === 0) return
       copies.forEach((copy, i) => originals[i] && swapIdentity(originals[i], copy))
       get().syncLayerOrder()
+      lastDuplicate = {
+        ids: idsOf(roots),
+        from: { x: data.center.x - moved.x, y: data.center.y - moved.y },
+      }
     },
     deleteSelection: () => {
       get().commitEdits()
