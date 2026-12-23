@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { MenuItem } from '@/components/ui/Menu'
+import { labelOf } from '@/lib/commands/boardMenu'
+import { canRunCommand, runCommand } from '@/lib/commands/commands'
 import { isTypingTarget } from '@/lib/dom/focus'
 import { isKeyboardFocus } from '@/lib/dom/focusReturn'
 import { LAYER_MENU_LABELS } from '@/lib/editor/labels'
@@ -10,7 +12,10 @@ import { findRowElement, layerIdAt, releaseFocus } from './layerElements'
 import { RENAME_KEY } from './useLayerKeys'
 import { selectFromList } from './useRevealSelection'
 
-type LayerAction = keyof typeof LAYER_MENU_LABELS
+// ボードと同じ操作は、ボードと同じ呼び方・同じ処理にする
+const UNGROUP = 'ungroup'
+
+type LayerAction = keyof typeof LAYER_MENU_LABELS | typeof UNGROUP
 
 interface OpenMenu {
   at: { x: number; y: number } | HTMLElement
@@ -35,18 +40,19 @@ const getLayerMenu = (): MenuItem[][] => {
   const { picked, only, forward, backward } = readSelection()
   const item = (id: LayerAction, rest: Partial<MenuItem> = {}): MenuItem => ({
     id,
-    label: LAYER_MENU_LABELS[id],
+    label: id === UNGROUP ? labelOf(id) : LAYER_MENU_LABELS[id],
     ...rest,
   })
   const keyOf = (action: string) => ({ shortcut: getShortcutLabel(action, shortcuts) })
-  // 複製はボードの選択に対して行うため、フォルダなど、ボードで選べていないものがあれば出さない
+  // 複製とグループの解除はボードの選択に対して行うため、フォルダなど、ボードで選べていないものがあれば出さない
   const onBoard = new Set(canvas?.getActiveObjects().map((o) => o.data?.id))
-  const canDuplicate = picked.every((l) => onBoard.has(l.objectId))
+  const isOnBoard = picked.every((l) => onBoard.has(l.objectId))
   return [
     only ? [item('rename', { shortcut: RENAME_KEY })] : [],
     [
       // 部品の中身にはフォルダを残せないため、部品の編集中はまとめない
       ...(componentEdit ? [] : [item(only?.type === 'FRAME' ? 'dissolve' : 'group')]),
+      ...(isOnBoard && canRunCommand(UNGROUP) ? [item(UNGROUP, keyOf(UNGROUP))] : []),
       ...(only
         ? [
             item('forward', { isDisabled: !forward, ...keyOf('bringForward') }),
@@ -59,7 +65,7 @@ const getLayerMenu = (): MenuItem[][] => {
       picked.every((l) => l.locked) ? item('unlock') : item('lock', keyOf('lock')),
     ],
     [
-      ...(canDuplicate ? [item('duplicate', keyOf('duplicate'))] : []),
+      ...(isOnBoard ? [item('duplicate', keyOf('duplicate'))] : []),
       item('remove', { isDanger: true, ...keyOf('delete') }),
     ],
   ].filter((items) => items.length > 0)
@@ -110,6 +116,7 @@ export const useLayerMenu = (onRename: (id: string, isFromKey: boolean) => void)
           state.dissolveFolder(ids[0])
           selectFromList(useCanvasStore.getState().selectedLayerIds)
         },
+        ungroup: () => void runCommand(UNGROUP),
         forward: () => moveTo(forward),
         backward: () => moveTo(backward),
         show: () => state.setLayersVisible(ids, true),

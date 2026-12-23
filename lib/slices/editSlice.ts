@@ -32,6 +32,7 @@ import { componentNameOf, isNamedAfter } from '../components/instanceNames'
 import { isInstance } from '../components/nodePaths'
 import { detachInstance } from './detachInstance'
 import { parentIdFor } from './groupEditSlice'
+import { dissolveContainers, isUngroupable } from './ungroup'
 
 const COPY_OFFSET = 20
 // 同じ場所への連続した貼り付けとみなす距離（画面上の px）
@@ -106,6 +107,7 @@ export interface EditSlice {
   takeBackCopies: () => void
   deleteSelection: () => void
   groupSelection: () => void
+  // グループやフレームの入れ物だけをなくし、中身を残す
   ungroupSelection: () => void
   alignSelection: (mode: AlignMode) => void
   restackSelection: (mode: StackMode) => void
@@ -449,45 +451,26 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     ungroupSelection: () => {
       const canvas = get().fabricCanvas
       if (!canvas) return
-      if (!getSelectedRoots(canvas).some((o) => o.type === 'group')) return
-      // 部品は、先に元の部品から切り離す
-      const roots = takeSelectedRoots(canvas).flatMap((root) =>
-        isInstance(root) ? detachInstance(get, set, canvas, root) : [root]
+      const selected = getSelectedRoots(canvas)
+      if (!selected.some((o) => isUngroupable(o) || isInstance(o))) return
+      const roots = takeSelectedRoots(canvas)
+      const containers = roots.filter(isUngroupable)
+      // グループと一緒に選んだ部品は、元の部品から切り離してほどく。フレームを外すだけなら、部品には触れない
+      const isFramesOnly = containers.length > 0 && containers.every(isFrame)
+      const targets = roots.flatMap((root) =>
+        isInstance(root) && !isFramesOnly ? detachInstance(get, set, canvas, root) : [root]
       )
-      const released = roots.flatMap((root) => {
-        if (root.type !== 'group') return [root]
-        const group = root as fabric.Group
-        const index = canvas.getObjects().indexOf(group)
-        const items = [...group.getObjects()]
-        // destroy が子の座標・回転・拡大率を絶対値へ戻す（独自計算は二重適用でズレるため使わない）
-        group.destroy()
-        canvas.remove(group)
-
-        const { layers, components } = get()
-        const groupLayer = layers.find((l) => l.objectId === group.data?.id)
-        const parentId = groupLayer?.parentId
-        const known = new Map(layers.map((l) => [l.objectId, l]))
-        const created = items.reduce<Layer[]>((made, item) => {
-          const isFree = !known.get(item.data?.id ?? '')?.locked
-          item.set({ selectable: isFree, evented: isFree })
-          if (known.has(item.data?.id ?? '')) return made
-          const existing = [...made, ...layers]
-          return [...createLayersFor(item, { parentId, existing, components }), ...made]
-        }, [])
-        items.forEach((item, i) => canvas.insertAt(item, index + i, false))
-        set({
-          layers: [
-            ...created,
-            ...layers
-              .filter((l) => l !== groupLayer)
-              .map((l) => (groupLayer && l.parentId === groupLayer.id ? { ...l, parentId } : l)),
-          ],
-        })
-        return items
-      })
-      get().syncLayerOrder()
-      get().settleFrames()
-      selectObjects(canvas, released)
+      // 切り離して出てきたフレームは、部品の中身なので残す
+      const released = dissolveContainers(
+        get,
+        set,
+        canvas,
+        targets,
+        (o) => isUngroupable(o) && (!isFrame(o) || roots.includes(o))
+      )
+      // フレームと中身を一緒に選んでいることがある
+      selectObjects(canvas, [...new Set(released)])
+      canvas.requestRenderAll()
       get().saveHistory()
     },
     alignSelection: (mode) => {

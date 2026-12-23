@@ -1,7 +1,9 @@
 import { COMPONENT_LABELS } from '../components/componentConstants'
 import { EDITOR_LABELS } from '../editor/labels'
+import { getSelectedRoots } from '../editor/objectGraph'
 import { isFrame } from '../frames/frames'
 import { getShortcutLabel } from '../shortcuts'
+import { isUngroupable } from '../slices/ungroup'
 import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
 import type { MenuOrigin } from './commandTypes'
@@ -43,11 +45,16 @@ const EMPTY_GROUPS = [
 // 書いている文字の上で開いたとき。名前とキーは、要素に使うときと同じにする
 const WRITING_ACTIONS = ['cut', 'copy', 'paste', 'selectAll']
 
-const labelOf = (id: string): string => {
+// 操作の名前。選んでいるものによって変わることがある
+export const labelOf = (id: string): string => {
   const { fabricCanvas, shortcuts } = useCanvasStore.getState()
   const active = getActiveTarget(fabricCanvas)
   if (id === 'autoLayout' && isFrame(active) && active.data?.layout) {
     return EDITOR_LABELS.stopAutoLayout
+  }
+  if (id === 'ungroup') {
+    const roots = fabricCanvas ? getSelectedRoots(fabricCanvas).filter(isUngroupable) : []
+    if (roots.length > 0 && roots.every(isFrame)) return EDITOR_LABELS.dissolveFrame
   }
   return LABELS[id] ?? shortcuts.find((s) => s.action === id)?.label ?? id
 }

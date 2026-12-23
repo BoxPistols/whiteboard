@@ -377,6 +377,31 @@ describe('レイヤーの一覧', () => {
       expect(row('線')).toHaveAttribute('aria-level', '1')
     })
 
+    it('グループには、ボードと同じ「グループを解除」が出て、中身を選んだまま残す', async () => {
+      const user = setup()
+      await openMenu(user, row('円'))
+      expect(screen.queryByRole('menuitem', { name: /^グループを解除/ })).toBeNull()
+      await user.keyboard('{Escape}')
+      await openMenu(user, row('グループ'))
+      await user.click(item('グループを解除'))
+      expect(names()).toEqual(expect.arrayContaining(['四角A', '四角B']))
+      expect(names()).not.toContain('グループ')
+      expect(row('四角A')).toHaveAttribute('aria-level', '1')
+    })
+
+    it('フレームには「フレームを外す」が出る', async () => {
+      const frame = new fabric.Rect({ width: 100, height: 100 })
+      frame.data = { id: 'obj-枠', type: 'frame' }
+      store().fabricCanvas?.insertAt(frame, 0, false)
+      const inside: Layer = { ...createLayer('円', 'ELLIPSE'), parentId: '枠' }
+      useCanvasStore.setState({ layers: [createLayer('枠', 'SECTION'), inside] })
+      const user = setup()
+      await openMenu(user, row('枠'))
+      await user.click(item('フレームを外す'))
+      expect(names()).toEqual(['円'])
+      expect(store().fabricCanvas?.getActiveObject()?.data?.id).toBe('obj-円')
+    })
+
     it('隠しているもの・ロック中のものには、元に戻す項目を出す', async () => {
       const user = setup()
       act(() => store().setLayersVisible(['文字'], false))
