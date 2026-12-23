@@ -14,7 +14,22 @@ export const focusEditor = (editor: fabric.IText): void =>
 
 // 入力を終えて、内容を確定する
 export const stopTextEditing = (canvas: fabric.Canvas): void => {
-  getActiveEditor(canvas)?.exitEditing()
+  const editor = getActiveEditor(canvas)
+  if (!editor) return
+  editor.exitEditing()
+  // 選択の枠とつまみを、すぐに出す
+  canvas.requestRenderAll()
+}
+
+// カーソルの位置と選択範囲を控えて、元に戻すための関数を返す
+export const holdCaret = (canvas: fabric.Canvas): (() => void) => {
+  const editor = getActiveEditor(canvas)
+  const { selectionStart = 0, selectionEnd = 0 } = editor ?? {}
+  return () => {
+    if (!editor?.isEditing) return
+    editor.setSelectionStart(selectionStart)
+    editor.setSelectionEnd(selectionEnd)
+  }
 }
 
 // 文字を書き始めたときと、書き終えたときに知らせる。
