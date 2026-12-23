@@ -70,6 +70,53 @@ describe('Mac のブラウザで「戻る・進む」になるキー', () => {
   })
 })
 
+describe('画面を覆う表示が出ている間のキー', () => {
+  afterEach(() => {
+    useCanvasStore.setState({ showShortcutsModal: false })
+  })
+
+  it('⌘← では前のページへ戻らず、欄に打っている間はカーソルを動かせる', () => {
+    useCanvasStore.setState({ showShortcutsModal: true })
+    expect(press('ArrowLeft')).toBe(true)
+    const field = document.body.appendChild(document.createElement('input'))
+    expect(press('ArrowLeft', field)).toBe(false)
+  })
+})
+
+describe('パネルの中にフォーカスがあるときのキー', () => {
+  const addRow = (role?: string) => {
+    const panel = document.body.appendChild(document.createElement('aside'))
+    const row = panel.appendChild(document.createElement('button'))
+    if (role) row.setAttribute('role', role)
+    row.focus()
+    return row
+  }
+
+  it('Delete や矢印キーで、ボードで選んでいる要素を消したり動かしたりしない', () => {
+    mockFocusVisible(true)
+    const obj = addShape(100)
+    const row = addRow()
+    fireEvent.keyDown(row, { key: 'Delete' })
+    fireEvent.keyDown(row, { key: 'ArrowRight' })
+    expect(canvas.getObjects()).toEqual([obj])
+    expect(obj.left).toBe(100)
+  })
+
+  it('レイヤーの行の上では、Delete で消せる', () => {
+    mockFocusVisible(true)
+    addShape(100)
+    fireEvent.keyDown(addRow('treeitem'), { key: 'Delete' })
+    expect(canvas.getObjects()).toEqual([])
+  })
+
+  it('マウスで触っただけなら、Delete はボードに効く', () => {
+    mockFocusVisible(false)
+    addShape(100)
+    fireEvent.keyDown(addRow(), { key: 'Delete' })
+    expect(canvas.getObjects()).toEqual([])
+  })
+})
+
 describe('ボタンにフォーカスがあるときのキー', () => {
   const focusButton = (isByKey: boolean) => {
     mockFocusVisible(isByKey)

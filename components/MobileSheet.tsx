@@ -21,7 +21,7 @@ export default function MobileSheet({ side }: MobileSheetProps) {
   usePanelFocus(ref, side)
 
   return (
-    <section
+    <aside
       ref={ref}
       aria-label={side === 'left' ? PANEL_LABELS.leftPanel : PANEL_LABELS.properties}
       className="relative h-[45dvh] flex-shrink-0 touch-pan-y border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
@@ -32,6 +32,6 @@ export default function MobileSheet({ side }: MobileSheetProps) {
           <XIcon />
         </IconButton>
       </div>
-    </section>
+    </aside>
   )
 }

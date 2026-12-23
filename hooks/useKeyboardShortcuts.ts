@@ -3,6 +3,7 @@ import type { fabric } from 'fabric'
 import { isPointerHeld } from '@/lib/canvas/pointerAction'
 import { runCommand } from '@/lib/commands/commands'
 import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
+import { isInPanelByKey } from '@/lib/dom/focusReturn'
 import { isImeKey } from '@/lib/dom/ime'
 import { isModalOpen } from '@/lib/editor/modals'
 import { findShortcutAction } from '@/lib/shortcuts'
@@ -21,6 +22,14 @@ const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'])
 const FUNCTION_KEY = /^F\d+$/
 // 押し続けたときに、繰り返してよい操作
 const REPEATABLE = /^(nudge:|undo$|redo$|zoomIn$|zoomOut$|selectNext$|selectPrevious$)/
+
+// 見ていないボードの要素が変わらないように、パネルの中をキーで操作している間は使わない操作
+const BOARD_ONLY = /^(delete$|nudge:)/
+// ブラウザの「戻る」「進む」になるキー（⌘ か Alt と一緒に押したとき）
+const HISTORY_KEYS = new Set(['ArrowLeft', 'ArrowRight', '[', ']'])
+
+const isHistoryKey = (e: KeyboardEvent): boolean =>
+  (e.metaKey || e.altKey) && HISTORY_KEYS.has(e.key)
 
 const isControlKey = (e: KeyboardEvent): boolean =>
   CONTROL_KEYS.has(e.key) && isActivatableTarget(e.target)
@@ -45,7 +54,12 @@ const passToEditor = (editor: fabric.IText, e: KeyboardEvent): void => {
 export const useKeyboardShortcuts = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || isModalOpen()) return
+      if (e.defaultPrevented) return
+      if (isModalOpen()) {
+        // 画面を覆う表示を閉じるつもりのキーで、ボードごと前のページへ戻らないようにする
+        if (isHistoryKey(e) && !isTypingTarget(e.target)) e.preventDefault()
+        return
+      }
       const { fabricCanvas: canvas, shortcuts } = useCanvasStore.getState()
       const editor = canvas && getActiveEditor(canvas)
       const isPressing = !!canvas && isPointerHeld(canvas)
@@ -60,6 +74,7 @@ export const useKeyboardShortcuts = () => {
       // 引いている途中は、Shift や Alt を押さえたままの Esc でもやめられるようにする
       const action = isPressing && e.key === 'Escape' ? 'deselect' : typed
       if (!action || (!isPressing && CLIPBOARD_ACTIONS.has(action)) || isControlKey(e)) return
+      if (BOARD_ONLY.test(action) && isInPanelByKey(e.target)) return
       if (e.repeat && !REPEATABLE.test(action)) {
         e.preventDefault()
         return

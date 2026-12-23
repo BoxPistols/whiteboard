@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { isInNestedFloating } from '@/lib/dom/floating'
+import { isPointerHeld } from '@/lib/canvas/pointerAction'
 import { isTypingTarget } from '@/lib/dom/focus'
 import { isExpanded, type LayerRowData } from '@/lib/editor/layerTree'
 import { isModalOpen } from '@/lib/editor/modals'
@@ -48,6 +49,8 @@ export const useLayerKeys = ({ listRef, rows, onPick, onRename }: LayerKeysOptio
       const id = focused ?? (selectedLayerIds.length === 1 ? selectedLayerIds[0] : null)
       if (!id || !rows.some((r) => r.layer.id === id)) return
       e.preventDefault()
+      const { fabricCanvas } = useCanvasStore.getState()
+      if (fabricCanvas && isPointerHeld(fabricCanvas)) return
       onRename(id, !!focused)
     }
     window.addEventListener('keydown', handleRenameKey)

@@ -6,6 +6,13 @@ import { getFocusables } from './focus'
 // キーで操作しているか。マウスや指で押しただけのフォーカスは含めない
 export const isKeyboardFocus = (): boolean => !!document.activeElement?.matches(':focus-visible')
 
+// パネルの中をキーで操作しているか。レイヤーの行は、ボードの要素そのものを指すため含めない
+export const isInPanelByKey = (target: EventTarget | null): boolean =>
+  isKeyboardFocus() &&
+  target instanceof Element &&
+  !!target.closest('aside') &&
+  !target.closest('[role="treeitem"]')
+
 // メニューを開くボタン。操作がメニューにまとまっている行の戻り先
 export const MENU_BUTTON = '[aria-haspopup="menu"]'
 
