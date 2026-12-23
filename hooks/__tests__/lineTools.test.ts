@@ -29,6 +29,8 @@ beforeEach(() => {
   installTransformStep()
   applySelectionStyle()
   canvas = new fabric.Canvas(document.createElement('canvas'), { width: 1200, height: 900 })
+  // 描画の予約が、テストの終了後に実行されないようにする
+  canvas.requestRenderAll = () => canvas
   canvas.on('object:added', ({ target }) => target && applyObjectBehavior(target))
   pointer = createPointer(canvas)
   useCanvasStore.setState({ fabricCanvas: canvas, layers: [], openGroupIds: [] })

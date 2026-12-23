@@ -30,9 +30,6 @@ export const toDrawPoint = ({ x, y }: Point2D): Point2D => {
   return { x: Math.round(x / gridSize) * gridSize, y: Math.round(y / gridSize) * gridSize }
 }
 
-export const getDrawPoint = (canvas: fabric.Canvas, e: Event): Point2D =>
-  toDrawPoint(canvas.getPointer(e))
-
 // 1つ描いたら選択ツールに戻る（ツールを固定しているときは、そのまま続けて描ける）
 export const finishTool = (): void => {
   const { isToolLocked, setSelectedTool } = useCanvasStore.getState()

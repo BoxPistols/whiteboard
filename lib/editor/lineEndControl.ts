@@ -8,21 +8,18 @@ import {
   type Connection,
 } from '../connectors/connecting'
 import { setConnectorEnd } from '../connectors/connectors'
-import {
-  getLinearEndpoints,
-  setLinearEndpoints,
-  snapToAngle,
-  type Point2D,
-} from '../geometry/linear'
+import { boxOfPoints } from '../geometry/absolute'
+import { getLinearEndpoints, setLinearEndpoints, type Point2D } from '../geometry/linear'
 import { placeLineHandle } from './handles'
-
-const LINE_ANGLE_STEP = 45
+import { createPointSnapper, getLineEnd, snapLineEnd, type PointSnapper } from './pointSnap'
+import { showSnapGuides } from './snapGuides'
 
 // 端を動かし始めたときの、反対側の端の位置とつながり。
 // 動かしている間に外れても、離れれば元の相手につなぎ直せるように控える
 interface FixedEnd {
   point: Point2D
   connection: Connection | null
+  snap: PointSnapper
 }
 
 const fixedEnds = new WeakMap<fabric.Transform, FixedEnd>()
@@ -30,6 +27,7 @@ const fixedEnds = new WeakMap<fabric.Transform, FixedEnd>()
 const readFixedEnd = (canvas: fabric.Canvas, obj: fabric.Object, index: 0 | 1): FixedEnd => ({
   point: getLinearEndpoints(obj)[index],
   connection: readConnection(canvas, obj.data?.connect?.[index === 0 ? 'start' : 'end']),
+  snap: createPointSnapper(canvas, [obj]),
 })
 
 // 線/矢印の端点ハンドル。動かした端だけが追従し、線幅と矢じりは変わらない。
@@ -49,9 +47,9 @@ export const createLineEndControl = (index: 0 | 1): fabric.Control =>
       const canvas = obj.canvas as fabric.Canvas
       const fixed = fixedEnds.get(transform) ?? readFixedEnd(canvas, obj, index === 0 ? 1 : 0)
       fixedEnds.set(transform, fixed)
-      const point = e.shiftKey ? snapToAngle(fixed.point, { x, y }, LINE_ANGLE_STEP) : { x, y }
+      const end = getLineEnd(e, fixed.point, { x, y })
       const { start: moved, end: other } = settleConnections({
-        start: findConnection(canvas, point, obj),
+        start: findConnection(canvas, end, obj),
         end: fixed.connection,
       })
       const connection = e.metaKey || e.ctrlKey ? null : moved
@@ -60,6 +58,9 @@ export const createLineEndControl = (index: 0 | 1): fabric.Control =>
       setConnectorEnd(obj, which, connection?.end)
       if (fixed.connection) setConnectorEnd(obj, opposite, other?.end)
       showConnection(canvas, connection)
+      const free = connection ? null : snapLineEnd(canvas, fixed.snap, e, fixed.point, end)
+      const point = free?.point ?? end
+      showSnapGuides(canvas, free && { lines: free.guidesFor(boxOfPoints([fixed.point, point])) })
       setLinearEndpoints(obj, index === 0 ? point : fixed.point, index === 0 ? fixed.point : point)
       canvas.fire(ENDPOINT_MOVE_EVENT, { target: obj })
       return true

@@ -40,12 +40,25 @@ const strokeSegment = (ctx: CanvasRenderingContext2D, { isVertical, pos, start, 
   ctx.stroke()
 }
 
-// 吸着の案内を描く。lines は位置がそろう線、gaps は等しくなった間隔（距離の数値つき）
-export const drawSnapGuides = (
-  canvas: fabric.Canvas,
-  lines: SnapGuide[],
-  gaps: SpacingGuide[]
-): void => {
+// lines は位置がそろう線、gaps は等しくなった間隔や大きさ（数値つき）
+export interface SnapGuides {
+  lines: SnapGuide[]
+  gaps?: SpacingGuide[]
+}
+
+const shown = new WeakMap<fabric.Canvas, SnapGuides>()
+
+// 吸着の案内を出す（null で消す）
+export const showSnapGuides = (canvas: fabric.Canvas, guides: SnapGuides | null): void => {
+  if (guides) shown.set(canvas, guides)
+  else if (!shown.delete(canvas)) return
+  canvas.requestRenderAll()
+}
+
+export const drawSnapGuides = (canvas: fabric.Canvas): void => {
+  const guides = shown.get(canvas)
+  if (!guides) return
+  const { lines, gaps = [] } = guides
   const ctx = canvas.getContext()
   ctx.save()
   ctx.strokeStyle = GUIDE_COLOR

@@ -22,7 +22,7 @@ export type ResizeMode = 'resize' | 'scale'
 
 type NodeKind = 'rect' | 'ellipse' | 'polygon' | 'linear' | 'text' | 'textbox' | 'group' | 'generic'
 
-interface Size {
+export interface Size {
   width: number
   height: number
 }

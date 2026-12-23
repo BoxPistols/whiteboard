@@ -12,23 +12,31 @@ import {
 import { addDraft, releaseDraft } from '@/lib/editor/drafts'
 import {
   finishTool,
-  getDrawPoint,
   getDrawStyle,
   isClickDistance,
   isPrimaryDown,
+  toDrawPoint,
 } from '@/lib/editor/drawing'
+import {
+  createPointSnapper,
+  getLineEnd,
+  snapLineEnd,
+  type PointSnapper,
+} from '@/lib/editor/pointSnap'
 import { createLinear, isLineTool } from '@/lib/editor/shapeFactory'
-import { setLinearEndpoints, snapToAngle, type Point2D } from '@/lib/geometry/linear'
+import { showSnapGuides } from '@/lib/editor/snapGuides'
+import { boxOfPoints } from '@/lib/geometry/absolute'
+import { setLinearEndpoints, type Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
-
-const ANGLE_STEP = 45
 
 interface Draft {
   line: fabric.Path
+  pressed: Point2D
   start: Point2D
+  snap: PointSnapper
   // 描き始めた所にあった、つながる相手
   from: Connection | null
-  end: Point2D
+  released: Point2D
   // クリックで始点を置き、終点のクリックを待っているか
   isWaitingEnd: boolean
 }
@@ -50,20 +58,24 @@ export const useLineTools = (canvas: fabric.Canvas | null) => {
       draft = null
       setCustomAction(canvas, false)
       showConnection(canvas, null)
+      showSnapGuides(canvas, null)
       if (line) canvas.remove(line)
     }
 
     const update = (e: Event) => {
       if (!draft) return
-      const { line, start, from } = draft
-      const point = getDrawPoint(canvas, e)
-      const end = (e as MouseEvent).shiftKey ? snapToAngle(start, point, ANGLE_STEP) : point
+      const { line, start, from, snap } = draft
+      const pointer = canvas.getPointer(e)
+      const end = getLineEnd(e as MouseEvent, start, pointer)
       const found = findConnection(canvas, end, line)
       const settled = settleConnections({ start: from, end: found })
       const to = canConnect(e as MouseEvent) ? settled.end : null
       applyConnections(line, { start: settled.start, end: to })
-      setLinearEndpoints(line, start, end)
-      draft.end = end
+      const free = to ? null : snapLineEnd(canvas, snap, e as MouseEvent, start, end)
+      const point = free?.point ?? end
+      setLinearEndpoints(line, start, point)
+      showSnapGuides(canvas, free && { lines: free.guidesFor(boxOfPoints([start, point])) })
+      draft.released = pointer
       showConnection(canvas, to)
       canvas.requestRenderAll()
     }
@@ -76,10 +88,12 @@ export const useLineTools = (canvas: fabric.Canvas | null) => {
       }
       const { selectedTool: tool } = useCanvasStore.getState()
       if (!isLineTool(tool)) return
-      const start = getDrawPoint(canvas, event.e)
-      const from = connectionAt(event.e, start)
+      const pressed = canvas.getPointer(event.e)
+      const from = connectionAt(event.e, toDrawPoint(pressed))
+      const snap = createPointSnapper(canvas)
+      const start = from ? toDrawPoint(pressed) : snap(event.e, pressed).point
       const line = createLinear(tool, start, start, getDrawStyle())
-      draft = { line, start, from, end: start, isWaitingEnd: false }
+      draft = { line, pressed, start, snap, from, released: pressed, isWaitingEnd: false }
       setCustomAction(canvas, true)
       addDraft(canvas, line)
       showConnection(canvas, from)
@@ -88,15 +102,15 @@ export const useLineTools = (canvas: fabric.Canvas | null) => {
     const handleMove = (event: CanvasEvent) => {
       if (draft) update(event.e)
       else if (isActive()) {
-        const point = getDrawPoint(canvas, event.e)
+        const point = toDrawPoint(canvas.getPointer(event.e))
         showConnection(canvas, connectionAt(event.e, point))
       }
     }
 
     const handleUp = () => {
       if (!draft || isActionCancelled(canvas)) return
-      const { line, start, end } = draft
-      if (isClickDistance(canvas, start, end)) {
+      const { line, pressed, released } = draft
+      if (isClickDistance(canvas, pressed, released)) {
         // 同じ場所を2回クリックしたら、描くのをやめる
         if (draft.isWaitingEnd) discard()
         else draft.isWaitingEnd = true

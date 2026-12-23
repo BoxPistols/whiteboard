@@ -33,64 +33,102 @@ function yEdges(b: SnapBox): number[] {
   return [b.top, b.top + b.height / 2, b.top + b.height]
 }
 
+interface Match {
+  delta: number
+  pos: number
+  other: SnapBox
+}
+
+// values のどれかがそろう、いちばん近い位置を探す
+const findMatch = (
+  values: number[],
+  others: SnapBox[],
+  edgesOf: (box: SnapBox) => number[],
+  threshold: number
+): Match | null => {
+  let best: Match | null = null
+  for (const other of others) {
+    for (const pos of edgesOf(other)) {
+      for (const value of values) {
+        const delta = pos - value
+        const distance = Math.abs(delta)
+        if (distance <= threshold && (!best || distance < Math.abs(best.delta))) {
+          best = { delta, pos, other }
+        }
+      }
+    }
+  }
+  return best
+}
+
+export interface EdgeSnap {
+  dx: number
+  dy: number
+  hasX: boolean
+  hasY: boolean
+  // そろった後の範囲 box から、相手まで伸ばした案内の線
+  guidesFor: (box: SnapBox) => SnapGuide[]
+}
+
 /**
- * active を others に整列スナップするための (dx, dy) とガイド線を計算する。
+ * 縦の辺の位置 xs と横の辺の位置 ys を、others の左・中央・右、上・中央・下にそろえる。
  * X 軸 / Y 軸は独立に、最も近い整列（しきい値以内）を1つずつ採用する。
  * @param threshold シーン座標でのしきい値（= 画面 px / zoom）
  */
-export function computeSnap(active: SnapBox, others: SnapBox[], threshold: number): SnapResult {
-  const axs = xEdges(active)
-  const ays = yEdges(active)
-
-  let bestX: { delta: number; pos: number; other: SnapBox } | null = null
-  let bestY: { delta: number; pos: number; other: SnapBox } | null = null
-
-  for (const o of others) {
-    for (const ox of xEdges(o)) {
-      for (const ax of axs) {
-        const delta = ox - ax
-        const ad = Math.abs(delta)
-        if (ad <= threshold && (!bestX || ad < Math.abs(bestX.delta))) {
-          bestX = { delta, pos: ox, other: o }
-        }
-      }
-    }
-    for (const oy of yEdges(o)) {
-      for (const ay of ays) {
-        const delta = oy - ay
-        const ad = Math.abs(delta)
-        if (ad <= threshold && (!bestY || ad < Math.abs(bestY.delta))) {
-          bestY = { delta, pos: oy, other: o }
-        }
-      }
-    }
+export const snapEdges = (
+  xs: number[],
+  ys: number[],
+  others: SnapBox[],
+  threshold: number
+): EdgeSnap => {
+  const x = findMatch(xs, others, xEdges, threshold)
+  const y = findMatch(ys, others, yEdges, threshold)
+  return {
+    dx: x?.delta ?? 0,
+    dy: y?.delta ?? 0,
+    hasX: !!x,
+    hasY: !!y,
+    guidesFor: (box) => [
+      ...(x
+        ? [
+            {
+              orientation: 'v' as const,
+              pos: x.pos,
+              start: Math.min(box.top, x.other.top),
+              end: Math.max(box.top + box.height, x.other.top + x.other.height),
+            },
+          ]
+        : []),
+      ...(y
+        ? [
+            {
+              orientation: 'h' as const,
+              pos: y.pos,
+              start: Math.min(box.left, y.other.left),
+              end: Math.max(box.left + box.width, y.other.left + y.other.width),
+            },
+          ]
+        : []),
+    ],
   }
-
-  const dx = bestX ? bestX.delta : 0
-  const dy = bestY ? bestY.delta : 0
-
-  const guides: SnapGuide[] = []
-  if (bestX) {
-    // 縦ガイド: 移動後の active と相手の y 範囲を内包する線にする
-    const aTop = active.top + dy
-    const aBottom = active.top + active.height + dy
-    guides.push({
-      orientation: 'v',
-      pos: bestX.pos,
-      start: Math.min(aTop, bestX.other.top),
-      end: Math.max(aBottom, bestX.other.top + bestX.other.height),
-    })
-  }
-  if (bestY) {
-    const aLeft = active.left + dx
-    const aRight = active.left + active.width + dx
-    guides.push({
-      orientation: 'h',
-      pos: bestY.pos,
-      start: Math.min(aLeft, bestY.other.left),
-      end: Math.max(aRight, bestY.other.left + bestY.other.width),
-    })
-  }
-
-  return { dx, dy, guides }
 }
+
+// active を others に整列させるための (dx, dy) とガイド線を計算する
+export function computeSnap(active: SnapBox, others: SnapBox[], threshold: number): SnapResult {
+  const { dx, dy, guidesFor } = snapEdges(xEdges(active), yEdges(active), others, threshold)
+  return {
+    dx,
+    dy,
+    guides: guidesFor({ ...active, left: active.left + dx, top: active.top + dy }),
+  }
+}
+
+const ALIGNED_TOLERANCE = 0.5
+
+// 比を保つなどで一方の向きしかそろえられなかったとき、実際にそろっている線だけを残す
+export const keepAligned = (guides: SnapGuide[], box: SnapBox): SnapGuide[] =>
+  guides.filter(({ orientation, pos }) =>
+    (orientation === 'v' ? xEdges(box) : yEdges(box)).some(
+      (edge) => Math.abs(edge - pos) <= ALIGNED_TOLERANCE
+    )
+  )
