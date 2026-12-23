@@ -188,41 +188,51 @@
 
 # Whiteboard プロジェクト知見
 
-## ストレージ設計
+## 保存（`lib/storage.ts`）
 
-- ページデータ（canvasData含む）は IndexedDB に保存。localStorageは5MB制限でbase64画像で容量超過する
-- fabric.js の `toJSON(['data'])` で画像がbase64としてシリアライズされるため、canvasDataは容易に数MBに達する
-- IndexedDB使用不可時はlocalStorageにフォールバック。両方失敗時はUI通知（SaveIndicator）
-- 保存は非同期（fire-and-forget）。zustandのset()は同期的に状態更新し、永続化はバックグラウンド
-- `lib/storage.ts` がIndexedDBラッパー。`lib/store.ts` のpersist系関数から呼ばれる
-- localStorageからIndexedDBへの自動移行あり（`migrateToIndexedDB`）
-- IndexedDBはDB_VERSION=2、単一レコード（key='all'）としてページ配列を保存（順序保証）
-- `pagesInitialized` フラグで非同期初期化完了まで自動保存を抑制（レースコンディション防止）
+- ページ（canvasData とレイヤー）と部品は IndexedDB に保存。localStorage は5MB制限があり、画像（base64）を含むと超える
+- `twb-whiteboard` の `pages` ストアに、ページの配列を1レコード（key='all'）で持つ（順序保証）。部品は別レコード
+- **DB_VERSION=2 は上げない**。`onupgradeneeded` がストアを作り直すため、保存済みの内容が消える
+- 保存は非同期。zustand の set() は同期で、永続化はバックグラウンド。ページ切り替え・タブを隠したときは待たずに保存する
+- IndexedDB に書けなかったときは localStorage に控える。`twb-pages-latest` は次に開いたとき最優先、`twb-pages`（前の内容を読めないまま描いた分と、以前の版の保存先）は別ページとして合流
+- 最初の読み込みに失敗したら、開き直すまで IndexedDB に書かない（空のボードで上書きしないため）。`pagesInitialized` が true になるまで自動保存もしない
+- 容量不足は request の `error` ではなく、transaction の `abort` だけに届く
+- 2つのタブで開いたときは BroadcastChannel で保存を知らせ合い、このタブで触っていないページを読み直す。同じページをほぼ同時に変えたときは、後から保存した方が残る
+- 失敗と読み込みの問題は `SaveIndicator` に出す
 
 ## アーキテクチャ
 
-- Next.js 15 + fabric.js + zustand（`lib/store.ts` に全状態集約）
-- Canvas.tsx は `dynamic(() => import(...), { ssr: false })` でクライアントのみ
-- カスタムフック分離: `useCanvasActions`, `useCanvasEvents`, `useKeyboardShortcuts`
-- ページ単位でcanvasData + layers を管理。ページ切替時に履歴クリア
-- 自動保存: canvas の `object:modified/added/removed/text:editing:exited` イベントで500msデバウンス
-- ページ切り替え時は `setCurrentPage` で現在ページを即座に保存してから切り替え
+- Next.js 15 + fabric.js 5 + zustand。`lib/store.ts` が `lib/slices/` の slice を合成する
+- `lib/`=画面に依存しない処理、`hooks/canvas/`=ボードの操作ごとのフック、`components/`=表示。`useBoard` がフックを有効にする順番には意味がある（コメント参照）
+- 操作は `lib/commands/commands.ts` に1つずつ登録し、ボタン・メニュー・キーのどれからも `runCommand(id)` で呼ぶ
+- 画面の色は `app/globals.css` の変数と Tailwind の名前（`bg-panel`, `text-sub` など）で当てる。**Tailwind は `lib/` と `hooks/` を見ない**ため、クラス名は `components/` に書く
+- `touch:` は指の端末、`stacked:` は下の道具が1列に収まらない幅で効く variant
+- Canvas は `dynamic(..., { ssr: false })` でクライアントのみ
+
+## ボードのデータ
+
+- レイヤーの配列は**先頭が最前面**。`FRAME` はレイヤーだけのフォルダ、`SECTION` がボード上のフレーム（所属は `parentId`）
+- ハンドルでの変形は寸法だけを変え、線の太さ・角丸・文字の大きさを保つ（`lib/geometry/resize.ts`）。`K` の拡大縮小だけが全部を比例させる
+- 部品は、定義（node と版）と、置いたもの（`data.type: 'instance'`）に分かれる。置いた先の変更は上書きとして別に持ち、定義を直したときに当て直す
+- グループの中の編集は、子をいったんキャンバス直下へ出し、閉じるときに組み直す（`lib/groups/groupEditing.ts`）。保存と履歴は `withClosedGroups` で閉じた形にして書き出す
+- 図形・線の文字は `data.label`、線のつながりは `data.connect`、トークンの参照は `data.tokenRefs`
+
+## fabric.js の注意
+
+- 要素が1つでも作れないと `loadFromJSON` 全体が例外になる。`lib/editor/pageContent.ts` で、壊れた要素だけを除いて開く
+- 描画中の例外は、以後の描画をすべて止める
+- 要素ごとの下描き（キャッシュ）は、要素が多いと重いため既定で使わない（`lib/canvas/renderHooks.ts`）
+- 図形の文字は `text:editing:exited` が canvas に届かない（編集用の要素を先に取り外すため）
 
 ## Undo/Redo
 
-- `saveHistory()` は `object:modified/added/removed` で呼び出す必要がある（自動保存とは別リスナー）
-- `isUndoRedoAction` 中は `saveHistory` をスキップ（loadFromJSONがobject:addedを発火するため）
-- 履歴はメモリ内のみ（MAX 20スナップショット）、永続化はしない
-- ToolbarにUndo/Redoアイコンボタンあり。`canUndo()`/`canRedo()`でdisabled制御
+- 履歴はメモリ内のみ（100件・30MBまで）。変更を 300ms まとめて記録し、永続化しない。ページ切り替えで消える
+- 復元の途中（`isUndoRedoAction`）は記録しない（読み込みが object:added を発火するため）
 
-## Canvas操作
+## テスト
 
-- Shift/Cmd+回転で15度スナップ: `object:rotating` イベントで `Math.round(angle / 15) * 15`
-- ビルド時に `.next` キャッシュが不整合を起こすことがある → `rm -rf .next` で解決
-
-## テスト環境
-
-- テストファイルは vitest 形式だが jest で実行される設定不整合あり（既知問題）
+- vitest + jsdom。canvas の描画機能が無い（`getContext` が null）ため、描画に触るテストは `tests/canvasContext.ts` の代役を使う
+- push の前に `.husky/pre-push` が整形・lint・型・ビルドを行う（テストは含まない）。ビルドが `.next` を上書きするため、開発サーバーは起動し直す。`.next` が壊れたら `rm -rf .next`
 
 ---
 
