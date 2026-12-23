@@ -9,7 +9,7 @@ import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
 import { createTextAt } from '@/lib/text/createText'
 import { startTextEditing } from '@/lib/text/inlineEditor'
-import { stopTextEditing } from '@/lib/text/writing'
+import { getActiveEditor } from '@/lib/text/writing'
 
 // これより横に広くドラッグしたら、その幅で折り返す文字にする（画面上の px）
 const MIN_DRAG_WIDTH_PX = 24
@@ -35,7 +35,8 @@ export const useTextTool = (canvas: fabric.Canvas | null) => {
 
     const handleDown = (event: CanvasEvent) => {
       if (useCanvasStore.getState().selectedTool !== 'text' || !isPrimaryDown(event)) return
-      stopTextEditing(canvas)
+      // 道具を固定したまま、書いている文字を押したときは、そのまま書き続ける
+      if (getActiveEditor(canvas)) return
       draft = { start: getDrawPoint(canvas, event.e), guide: null }
       setCustomAction(canvas, true)
     }

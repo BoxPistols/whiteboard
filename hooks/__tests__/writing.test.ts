@@ -5,6 +5,9 @@ import { useActionBoundary } from '@/hooks/canvas/useActionBoundary'
 import { useInlineText } from '@/hooks/canvas/useInlineText'
 import { useIsWriting } from '@/hooks/canvas/useIsWriting'
 import { usePageSync } from '@/hooks/canvas/usePageSync'
+import { useShapeTools } from '@/hooks/canvas/useShapeTools'
+import { useTextTool } from '@/hooks/canvas/useTextTool'
+import { useToolMode } from '@/hooks/canvas/useToolMode'
 import { runCommand } from '@/lib/commands/commands'
 import { isInstance } from '@/lib/components/nodePaths'
 import { selectObjects } from '@/lib/editor/objectGraph'
@@ -76,6 +79,15 @@ const press = (x: number, y: number, options: MouseEventInit = {}) => {
   document.dispatchEvent(new MouseEvent('mouseup', at))
 }
 
+// 同じ所を続けて2回押す
+const doublePress = (x: number, y: number) => {
+  press(x, y, { detail: 1 })
+  press(x, y, { detail: 2 })
+  canvas
+    .getSelectionElement()
+    .dispatchEvent(new MouseEvent('dblclick', { clientX: x, clientY: y, bubbles: true, detail: 2 }))
+}
+
 // 四角を2つまとめた部品を作り、その中の要素を返す
 const createLabelledInstance = async () => {
   addShape('box')
@@ -108,10 +120,14 @@ beforeEach(async () => {
     history: [],
     historyIndex: -1,
     isUndoRedoAction: false,
+    isToolLocked: false,
   })
   renderHook(() => {
     useActionBoundary(canvas)
+    useToolMode(canvas)
     useInlineText(canvas)
+    useShapeTools(canvas)
+    useTextTool(canvas)
     usePageSync(canvas)
   })
   await wait(SETTLED_MS)
@@ -186,6 +202,64 @@ describe('書いている途中で次の操作をする', () => {
     press(250, 25, { shiftKey: true })
     expect(selectedIds().sort()).toEqual(['a', 'b'])
     expect(labelOf('a')).toBe('こんにちは')
+  })
+})
+
+describe('書いている文字を、続けて押す', () => {
+  it.each(['sticky', 'text'] as const)('%s の道具でダブルクリックしても、書ける', async (tool) => {
+    store().setSelectedTool(tool)
+    doublePress(300, 300)
+    await wait(0)
+    type('こんにちは')
+    store().commitEdits()
+    expect(ids()).toHaveLength(1)
+    const [placed] = canvas.getObjects()
+    expect((placed as fabric.Textbox).text ?? placed.data?.label?.text).toBe('こんにちは')
+  })
+
+  it('入力欄や、その持ち主から書き始めても、途中の文字は消えない', () => {
+    const shape = addShape('a')
+    startTextEditing(canvas, shape)
+    type('こんにちは')
+    const editor = getActiveEditor(canvas)!
+    expect(startTextEditing(canvas, editor)).toBe(true)
+    expect(startTextEditing(canvas, shape)).toBe(true)
+    expect(getActiveEditor(canvas)).toBe(editor)
+    expect(canvas.getObjects()).toContain(editor)
+  })
+
+  it('置いたばかりの文字は、すぐそばを押しても消えず、離れた所を押すと消える', () => {
+    const text = createTextAt({ x: 300, y: 300 })
+    store().insertObjects([text], { record: false })
+    startTextEditing(canvas, text)
+    press(296, 303)
+    expect(getActiveEditor(canvas)).toBe(text)
+    press(260, 300)
+    expect(getActiveEditor(canvas)).toBeNull()
+    expect(ids()).toEqual([])
+  })
+
+  it('文字のすぐそばでも、ほかの要素を押したらそちらへ移る', () => {
+    addShape('b', 200)
+    const text = createTextAt({ x: 303, y: 25 }, { text: 'メモ' })
+    store().insertObjects([text])
+    startTextEditing(canvas, text)
+    press(299, 25)
+    expect(getActiveEditor(canvas)).toBeNull()
+    expect(selectedIds()).toEqual(['b'])
+  })
+
+  it('付箋の道具を固定したまま中を押すと、重ねて置かずに書き続ける', () => {
+    store().setSelectedTool('sticky')
+    useCanvasStore.setState({ isToolLocked: true })
+    press(300, 300)
+    type('一枚目')
+    press(320, 340)
+    expect(getActiveEditor(canvas)).not.toBeNull()
+    press(600, 300)
+    type('二枚目')
+    store().commitEdits()
+    expect(canvas.getObjects().map((o) => o.data?.label?.text)).toEqual(['一枚目', '二枚目'])
   })
 })
 

@@ -25,19 +25,19 @@ interface FrameRenderer {
 export const useInlineText = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
-    // ダブルクリックの1回目より前から、文字を入力していたか
+    // ダブルクリックの1回目より前から、文字を入力していたか（外を押したのなら、もう確定している）
     let wasEditing = false
 
     const handleDownBefore = (event: CanvasEvent) => {
       if ((event.e as MouseEvent).detail > 1) return
-      const editor = getActiveEditor(canvas)
-      wasEditing = !!editor && canvas.findTarget(event.e, false) === editor
+      wasEditing = !!getActiveEditor(canvas)
     }
 
     const handleDoubleClick = (event: CanvasEvent) => {
       if (useCanvasStore.getState().selectedTool !== 'select') return
-      // 入力中のダブルクリックは、単語の選択として扱う
-      if (wasEditing) return
+      // 入力中のダブルクリックは、単語の選択として扱う。
+      // 書き始めたばかりの文字のすぐそばを続けて押したときは、そのまま書き続ける
+      if (wasEditing || (!event.target && getActiveEditor(canvas))) return
       const target =
         event.target?.type === 'activeSelection' ? canvas.findTarget(event.e, true) : event.target
       openTarget(canvas, target, canvas.getPointer(event.e))

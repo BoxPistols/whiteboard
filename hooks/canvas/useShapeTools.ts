@@ -21,6 +21,7 @@ import {
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
 import { startTextEditing } from '@/lib/text/inlineEditor'
+import { getActiveEditor } from '@/lib/text/writing'
 
 interface Draft {
   tool: BoxTool
@@ -51,6 +52,8 @@ export const useShapeTools = (canvas: fabric.Canvas | null) => {
     const handleDown = (event: CanvasEvent) => {
       const { selectedTool, componentEdit } = useCanvasStore.getState()
       if (!isBoxTool(selectedTool) || !isPrimaryDown(event)) return
+      // 道具を固定したまま、書いている付箋の中を押したときは、重ねて置かずに書き続ける
+      if (getActiveEditor(canvas)) return
       // 部品の中にはフレームを置けないため、ふつうの四角にする
       const tool = componentEdit && selectedTool === 'frame' ? 'rectangle' : selectedTool
       draft = { tool, start: getDrawPoint(canvas, event.e), obj: null }

@@ -18,7 +18,12 @@ import { useCanvasStore } from '../store'
 import { setEditingOwner } from './editingOwner'
 import { fitTextWidth } from './textObject'
 import { isTextObject } from './textTypes'
-import { stopTextEditing } from './writing'
+import { getActiveEditor, stopTextEditing } from './writing'
+
+// 書いている文字のすぐ外を押しても、書き続けられるようにする範囲（画面上の px）。
+// 置いたばかりの文字は幅が無く、同じ所をもう一度押すと外れやすい。指はそれより大きくずれる
+const WRITING_MARGIN_PX = 6
+const TOUCH_WRITING_MARGIN_PX = 24
 
 interface EditorInternals {
   mouseMoveHandler: (e: fabric.IEvent) => void
@@ -65,6 +70,20 @@ export const isInsideTextSession = ({ node }: TextSession, point: Point2D): bool
   return isLinearObject(node)
     ? isOverLineLabel(node, point)
     : isInsideOutline(getOutline(node), point)
+}
+
+// いま書いている文字を押したことになる位置か
+export const isPressingEditor = (canvas: fabric.Canvas, e: Event): boolean => {
+  const editor = getActiveEditor(canvas)
+  if (!editor) return false
+  const point = canvas.getPointer(e)
+  const session = getTextSession(canvas)
+  if (session && isInsideTextSession(session, point)) return true
+  const margin = ('touches' in e ? TOUCH_WRITING_MARGIN_PX : WRITING_MARGIN_PX) / canvas.getZoom()
+  const outline = getOutline(editor)
+  const halfWidth = outline.halfWidth + margin
+  const halfHeight = outline.halfHeight + margin
+  return isInsideOutline({ ...outline, halfWidth, halfHeight }, point)
 }
 
 interface TextPlacement {
@@ -221,15 +240,17 @@ const editTextObject = (canvas: fabric.Canvas, obj: fabric.IText, isSelectAll: b
   canvas.requestRenderAll()
 }
 
-// 文字の編集を始める。instance を渡すと、その中の node を上書きとして編集する
+// 文字の編集を始める。instance を渡すと、その中の node を上書きとして編集する。
+// いま書いている文字なら、終わらせずに続ける（空のまま終えると、置いた文字ごと無くなるため）
 export const startTextEditing = (
   canvas: fabric.Canvas,
   node: fabric.Object,
   { instance, isSelectAll = true }: { instance?: fabric.Object; isSelectAll?: boolean } = {}
 ): boolean => {
+  const session = getTextSession(canvas)
+  if (session && [session.editor, session.node, session.owner].includes(node)) return true
   if (!isTextEditable(node)) return false
-  if (getTextSession(canvas)?.node === node) return true
-  stopTextEditing(canvas)
+  if (getActiveEditor(canvas) !== node) stopTextEditing(canvas)
   if (!instance && isTextObject(node)) editTextObject(canvas, node, isSelectAll)
   else editInPlace(canvas, node, instance ?? node, isSelectAll)
   return true
