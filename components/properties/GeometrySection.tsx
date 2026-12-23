@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { LinkIcon, RotationIcon, UnlinkIcon } from '@/components/icons'
+import { AspectIcon, RotationIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import NumberInput from '@/components/ui/NumberInput'
 import PanelSection from '@/components/ui/PanelSection'
@@ -25,7 +25,7 @@ export default function GeometrySection({ props }: GeometrySectionProps) {
   const setLockAspect = useCanvasStore((s) => s.setLockAspect)
   const scaleMode = useCanvasStore((s) => s.scaleMode)
   const setScaleMode = useCanvasStore((s) => s.setScaleMode)
-  const { isLinear, lockAspect, count = 1, kind } = props
+  const { isLinear, lockAspect, kind } = props
   const opacity = sharedValue(props, 'opacity')
 
   const renderField = (key: NumberKey, label: string, mark: ReactNode, min?: number) =>
@@ -43,7 +43,6 @@ export default function GeometrySection({ props }: GeometrySectionProps) {
     <PanelSection
       title={PANEL_LABELS.position}
       action={
-        count === 1 &&
         !isLinear && (
           <IconButton
             label={PANEL_LABELS.lockAspect}
@@ -52,7 +51,7 @@ export default function GeometrySection({ props }: GeometrySectionProps) {
             tipAlign="end"
             onClick={() => setLockAspect(!lockAspect)}
           >
-            {lockAspect ? <LinkIcon size={16} /> : <UnlinkIcon size={16} />}
+            <AspectIcon size={16} />
           </IconButton>
         )
       }
@@ -88,7 +87,7 @@ export default function GeometrySection({ props }: GeometrySectionProps) {
           min={0}
           max={100}
           unit="%"
-          className="w-[68px] flex-shrink-0"
+          className="w-[4.25rem] flex-shrink-0"
         />
       </div>
       {!isLinear && (

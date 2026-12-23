@@ -33,7 +33,7 @@ afterEach(() => {
 })
 
 // 部品の中の文字のように、書式を変えられないとき
-const renderActions = () => render(<WritingActions canvas={canvas} props={{}} isDocked />)
+const renderActions = () => render(<WritingActions canvas={canvas} props={{}} />)
 const select = (start: number, end: number) =>
   act(async () => {
     text.setSelectionStart(start)

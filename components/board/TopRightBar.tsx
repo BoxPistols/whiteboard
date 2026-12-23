@@ -7,22 +7,31 @@ import { PANEL_LABELS } from '@/lib/editor/labels'
 import { togglePanel } from '@/lib/editor/panels'
 import { useCanvasStore } from '@/lib/store'
 import HistoryButtons from './HistoryButtons'
+import ZoomControl from './ZoomControl'
 
 interface TopRightBarProps {
   isWide: boolean
+  isRoomy: boolean
 }
 
-// 画面の右上。広い画面では右のパネルの開閉（開くと、その見出しの右端に重なる）、
-// 狭い画面では取り消しとやり直し
-export default function TopRightBar({ isWide }: TopRightBarProps) {
+// 画面の右上。右のパネルの開閉（広い画面で開くと、その見出しの右端に重なる）を置く。
+// 下に表示の操作が並ばないときは、倍率と取り消しをここに出す
+export default function TopRightBar({ isWide, isRoomy }: TopRightBarProps) {
   const isOpen = useCanvasStore((s) => s.showRightPanel)
+  const hasSheet = useCanvasStore((s) => s.showRightPanel || s.showLeftPanel) && !isWide
   const isHeading = isWide && isOpen
   return (
     <div
       data-overlay="top"
-      className={`absolute right-2 z-30 rounded-lg p-1 ${isHeading ? 'top-1' : `top-2 ${FLOATING_CLASS}`}`}
+      className={`pointer-events-auto ml-auto flex flex-shrink-0 rounded-lg p-1 ${isHeading ? '-mt-1' : FLOATING_CLASS}`}
     >
-      {isWide ? (
+      {(!isRoomy || hasSheet) && (
+        <>
+          <ZoomControl isCompact />
+          <HistoryButtons />
+        </>
+      )}
+      {isRoomy && (
         <IconButton
           label={PANEL_LABELS.properties}
           isActive={isOpen}
@@ -32,8 +41,6 @@ export default function TopRightBar({ isWide }: TopRightBarProps) {
         >
           <SlidersIcon />
         </IconButton>
-      ) : (
-        <HistoryButtons />
       )}
     </div>
   )

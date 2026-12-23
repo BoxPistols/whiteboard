@@ -100,20 +100,28 @@ const readStyle = (obj: fabric.Object, kind: SelectionKind): ObjectProperties =>
   }
 }
 
+// 位置と大きさ。複数の選択なら、選んだ範囲全体のもの
+const readGeometry = (obj: fabric.Object): ObjectProperties => ({
+  ...getDisplayPosition(obj),
+  ...getObjectSize(obj),
+  lockAspect: isAspectLocked(obj),
+})
+
 // 選択中オブジェクトから、プロパティパネルが表示する値を読み取る
 export const readObjectProps = (obj: fabric.Object): ObjectProperties => {
   const kind = kindOfObject(obj)
-  const size = getObjectSize(obj)
+  const style = readStyle(obj, kind)
+  const geometry = readGeometry(obj)
   return {
     kind,
-    ...readStyle(obj, kind),
-    ...getDisplayPosition(obj),
+    ...style,
+    hasText: kind === 'text' || kind === 'sticky' || !!style.text,
+    ...geometry,
     // かぎ形の線は、折れ方が決まっていて、長さや向きを数値では決められない
-    width: isElbow(obj) ? undefined : size.width,
-    height: kind === 'linear' ? undefined : size.height,
+    width: isElbow(obj) ? undefined : geometry.width,
+    height: kind === 'linear' ? undefined : geometry.height,
     angle: isElbow(obj) ? undefined : obj.angle,
     opacity: obj.opacity,
-    lockAspect: isAspectLocked(obj),
     isArrow: obj.data?.type === 'arrow',
     isLinear: kind === 'linear',
     componentId: kind === 'instance' ? obj.data?.componentId : undefined,
@@ -139,6 +147,8 @@ const SHARED_KEYS = [
   'lineShape',
   'opacity',
 ] as const
+
+const TEXT_KEYS = new Set<string>(['fontSize', 'textFill', 'textAlign', 'bold'])
 
 // その項目を持つ要素が、すべて同じトークンを使っているものだけを返す
 const readSharedRefs = (all: ObjectProperties[]): ObjectProperties['tokenRefs'] =>
@@ -167,11 +177,15 @@ export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
   const result: Record<string, unknown> = {
     kind: kinds.size === 1 ? all[0]?.kind : 'mixed',
     count: objects.length,
+    hasText: all.some((p) => p.hasText),
   }
   const component = readSharedComponent(all)
   const mixed: string[] = [...(component.mixed ?? [])]
+  const withText = all.filter((p) => p.hasText)
   SHARED_KEYS.forEach((key) => {
-    const values = all.map((p) => p[key]).filter((v) => v !== undefined)
+    // まだ文字の無い図形の書式は見えないため、文字のあるものがそろっていれば、そろっているとみなす
+    const holders = TEXT_KEYS.has(key) && withText.length > 0 ? withText : all
+    const values = holders.map((p) => p[key]).filter((v) => v !== undefined)
     if (values.length === 0) return
     result[key] = values[0]
     if (values.some((v) => v !== values[0])) mixed.push(key)
@@ -182,5 +196,5 @@ export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
 // 選択全体の値。単体・複数のどちらでも、画面にそのまま出せる形で返す
 export const readSelectionProps = (active: fabric.Object): ObjectProperties =>
   active.type === 'activeSelection'
-    ? readSharedProps(selectedObjectsOf(active))
+    ? { ...readSharedProps(selectedObjectsOf(active)), ...readGeometry(active) }
     : readObjectProps(active)

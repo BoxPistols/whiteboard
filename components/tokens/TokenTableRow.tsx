@@ -78,7 +78,7 @@ function TokenTableRow({ token, collectionName, modes, isNew }: TokenTableRowPro
           <div
             key={mode.id}
             role="cell"
-            className="flex min-w-[calc(50%-0.25rem)] flex-1 items-center gap-1.5 md:min-w-0"
+            className="flex min-w-[max(calc(50%-0.25rem),9.75rem)] flex-1 items-center gap-1.5 md:min-w-0"
           >
             <span className="flex-shrink-0 md:hidden">
               <ModeLabel mode={mode} isCompact />

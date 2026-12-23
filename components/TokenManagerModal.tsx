@@ -1,8 +1,9 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import Button from '@/components/ui/Button'
 import Dialog from '@/components/ui/Dialog'
+import { runAndFocusResult } from '@/lib/dom/focusReturn'
 import { useCanvasStore } from '@/lib/store'
 import { TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
 import TokenTable from './tokens/TokenTable'
@@ -13,6 +14,9 @@ function TokenDialog() {
   const { setShowTokenManager, addCollection, addStarterTokens } = useCanvasStore.getState()
   const { inputRef, message, exportFile, chooseFile, handleFile } = useTokenFiles()
   const [newId, setNewId] = useState<string | null>(null)
+  const tableRef = useRef<HTMLDivElement>(null)
+  const addStarter = (e: React.MouseEvent) =>
+    runAndFocusResult(e.detail, tableRef.current, addStarterTokens)
   const close = useCallback(() => setShowTokenManager(false), [setShowTokenManager])
 
   return (
@@ -30,8 +34,12 @@ function TokenDialog() {
               {message.text}
             </p>
           )}
-          <Button onClick={chooseFile}>{TOKEN_LABELS.importDTCG}</Button>
-          <Button onClick={exportFile}>{TOKEN_LABELS.exportDTCG}</Button>
+          <Button title={TOKEN_LABELS.fileFormat} onClick={chooseFile}>
+            {TOKEN_LABELS.importDTCG}
+          </Button>
+          <Button title={TOKEN_LABELS.fileFormat} onClick={exportFile}>
+            {TOKEN_LABELS.exportDTCG}
+          </Button>
           <Button
             className="ml-auto"
             onClick={() => setNewId(addCollection(TOKEN_LABELS.newCollectionName))}
@@ -49,9 +57,11 @@ function TokenDialog() {
         </div>
       }
     >
-      <TokenTable newId={newId} onCreate={setNewId} />
+      <div ref={tableRef}>
+        <TokenTable newId={newId} onCreate={setNewId} />
+      </div>
       {isEmpty && (
-        <Button variant="primary" onClick={addStarterTokens} className="mt-3">
+        <Button variant="primary" onClick={addStarter} className="mt-3">
           {TOKEN_LABELS.addStarter}
         </Button>
       )}

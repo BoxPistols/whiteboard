@@ -9,7 +9,7 @@ import { useMenuFocus } from '@/hooks/useMenuFocus'
 import { FLOATING_ATTRIBUTE } from '@/lib/dom/floating'
 import { moveFocusByKey } from '@/lib/dom/focus'
 import type { AnchorRect, Placement } from '@/lib/dom/placement'
-import { FLOATING_CLASS } from './styles'
+import { COLOR_EDGE_CLASS, FLOATING_CLASS } from './styles'
 
 export interface MenuItem {
   id: string
@@ -92,7 +92,7 @@ export default function Menu({
       style={style}
       onKeyDown={handleKeyDown}
       onContextMenu={(e) => e.preventDefault()}
-      className={`fixed z-[70] max-h-[calc(100dvh-16px)] min-w-[208px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg p-1 outline-none ${FLOATING_CLASS}`}
+      className={`fixed z-[70] max-h-[calc(100dvh-16px)] min-w-[13rem] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg p-1 outline-none ${FLOATING_CLASS}`}
     >
       {groups.map((items, i) => (
         <div
@@ -112,7 +112,7 @@ export default function Menu({
                 onClose()
                 onSelect(item.id)
               }}
-              className={`flex min-h-8 w-full items-center gap-2 rounded px-2 text-left text-sm outline-none focus-visible:bg-hover enabled:hover:bg-hover disabled:opacity-45 touch:min-h-11 ${
+              className={`flex min-h-8 w-full items-center gap-2 rounded px-2 text-left text-sm focus-visible:-outline-offset-2 focus-visible:bg-hover enabled:hover:bg-hover disabled:opacity-45 touch:min-h-11 ${
                 item.isDanger ? 'text-danger' : 'text-ink'
               }`}
             >
@@ -123,7 +123,7 @@ export default function Menu({
               )}
               {item.color && (
                 <span
-                  className="h-4 w-4 flex-shrink-0 rounded-full ring-1 ring-inset ring-ink/20"
+                  className={`h-4 w-4 flex-shrink-0 rounded-full ${COLOR_EDGE_CLASS}`}
                   style={{ backgroundColor: item.color }}
                 />
               )}

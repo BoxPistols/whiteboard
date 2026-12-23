@@ -94,9 +94,9 @@ describe('reconcileLayers（保存したレイヤーと、実際の要素の食�
     addShape('rectangle', 'a')
     addShape('rectangle', 'b')
     const [created, kept] = reconcileLayers(canvas, [
-      layerOf('a', { type: 'RECTANGLE', name: '長方形 1' }),
+      layerOf('a', { type: 'RECTANGLE', name: '四角 1' }),
     ])
-    expect(created).toMatchObject({ objectId: 'b', type: 'RECTANGLE', name: '長方形 2' })
+    expect(created).toMatchObject({ objectId: 'b', type: 'RECTANGLE', name: '四角 2' })
     expect(kept.objectId).toBe('a')
   })
 

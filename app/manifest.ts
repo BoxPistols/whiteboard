@@ -1,15 +1,16 @@
 import type { MetadataRoute } from 'next'
+import { APP_LABELS } from '@/lib/editor/labels'
+import { LIGHT_CANVAS_BG } from '@/lib/slices/themeSlice'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'The White Board',
-    short_name: 'White Board',
-    description:
-      'Figmaの利点を抽出した高速・軽量AIフレンドリーなホワイトボードツール。Claude Code Agentとの連携に最適化。',
+    name: APP_LABELS.name,
+    short_name: APP_LABELS.shortName,
+    description: APP_LABELS.description,
     start_url: '/',
     display: 'standalone',
-    background_color: '#ffffff',
-    theme_color: '#3730a3',
+    background_color: LIGHT_CANVAS_BG,
+    theme_color: LIGHT_CANVAS_BG,
     orientation: 'any',
     icons: [
       {

@@ -94,7 +94,7 @@ function BehaviorSection() {
           value={nudgeAmount}
           onChange={setNudgeAmount}
           {...NUDGE}
-          className="w-[68px] flex-shrink-0"
+          className="w-[4.25rem] flex-shrink-0"
         />
       </div>
     </PanelSection>

@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { getFocusables } from './focus'
 
 // キーで操作していた部品が消えると、続けて押す Tab や Delete がボードの操作になり、
@@ -29,4 +30,15 @@ export const focusNeighbor = (row: Element | null | undefined, target: string): 
     .find((el) => !row.contains(el))
   const panel = row.closest<HTMLElement>('section, aside, [role="dialog"]')
   ;(next ?? (panel && getFocusables(panel)[0]))?.focus()
+}
+
+// 押したボタンが、結果と入れ替わりに消えるときに使う。キーで押したときは、
+// 出てきた中身の最初の部品（root の中）へ移る。detail は、キーで押したとき 0 になる
+export const runAndFocusResult = (
+  detail: number,
+  root: HTMLElement | null | undefined,
+  action: () => void
+): void => {
+  flushSync(action)
+  if (detail === 0 && root) getFocusables(root)[0]?.focus()
 }

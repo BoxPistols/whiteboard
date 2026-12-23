@@ -81,14 +81,15 @@ const LayerRow = memo(function LayerRow({
   const isOpen = isExpanded(layer)
   const ToggleIcon = isOpen ? ChevronDownIcon : ChevronRightIcon
   const background = isSelected
-    ? 'bg-accent/15'
+    ? 'bg-accent/20'
     : isHovered
       ? 'bg-hover'
       : isInSelected
         ? 'bg-accent/5'
         : ''
   // 隠したものは、名前を読める濃さ（背景との差 4.5:1 以上）を残して薄くする
-  const fade = isDragged ? 'opacity-50' : layer.visible ? '' : 'opacity-70'
+  // 選んでいる間は、地の色と近づいて読みにくくなるため、薄くしない
+  const fade = isDragged ? 'opacity-50' : layer.visible || isSelected ? '' : 'opacity-70'
 
   return (
     <div
@@ -110,7 +111,7 @@ const LayerRow = memo(function LayerRow({
           tabIndex={-1}
           onMouseDown={keepBoardFocus}
           onClick={() => useCanvasStore.getState().toggleLayerExpanded(layer.id)}
-          className="relative flex-shrink-0 text-sub before:absolute before:-inset-1.5 hover:text-ink touch:before:-inset-3.5"
+          className="relative flex-shrink-0 text-sub before:absolute before:-inset-1.5 hover:text-ink touch:before:-inset-3.5 touch:before:-right-5"
         >
           <ToggleIcon size={16} />
         </button>
@@ -133,7 +134,9 @@ const LayerRow = memo(function LayerRow({
           <span
             onMouseOver={showFullName}
             onDoubleClick={() => onRenameStart(layer.id)}
-            className={`min-w-0 flex-1 select-none truncate pl-0.5 text-sm text-ink ${fade}`}
+            className={`min-w-0 flex-1 select-none truncate pl-0.5 text-sm ${
+              isSelected ? 'font-medium text-accent-ink' : 'text-ink'
+            } ${fade}`}
           >
             {layer.name}
           </span>

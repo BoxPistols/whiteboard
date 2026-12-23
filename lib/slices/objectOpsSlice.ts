@@ -13,7 +13,7 @@ import {
   selectedObjectsOf,
 } from '../editor/objectProps'
 import { refitSelection } from '../editor/objectGraph'
-import { getFollowers, isFrame } from '../frames/frames'
+import { getFollowers } from '../frames/frames'
 import { getSceneBox, moveInScene } from '../geometry/absolute'
 import { walkObjects } from '../geometry/resize'
 import { refitAncestors } from '../groups/containers'
@@ -26,6 +26,7 @@ import { needsRelayout, relayoutInstances } from './componentHelpers'
 import { getDefaultBackground } from './themeSlice'
 
 const AUTO_INVERT_KEY = 'twb-auto-invert-text'
+const WHOLE_KEYS = new Set<keyof ObjectProperties>(['left', 'top', 'width', 'height'])
 const DIRECTIONS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const
 
 // 要素がそのプロパティを持つか
@@ -96,14 +97,15 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       const { fabricCanvas: canvas, layers, theme, scaleMode: isScale } = get()
       const active = getActiveTarget(canvas)
       if (!canvas || !active) return
-      const targets = selectedObjectsOf(active)
+      // 位置と大きさは、つまみで変えたときと同じく、選んだ範囲全体で変える
+      const targets = WHOLE_KEYS.has(key) ? [active] : selectedObjectsOf(active)
       targets.forEach((obj) => {
         const before = getSceneBox(obj)
         applyProperty(obj, key, value, theme, { isScale })
-        if (isFrame(obj) && (key === 'left' || key === 'top')) {
+        if (key === 'left' || key === 'top') {
           // フレームを動かしたら、中の要素も一緒に動かす
           const after = getSceneBox(obj)
-          getFollowers(canvas, layers, [obj]).forEach((o) =>
+          getFollowers(canvas, layers, selectedObjectsOf(obj)).forEach((o) =>
             moveInScene(o, after.left - before.left, after.top - before.top)
           )
         }

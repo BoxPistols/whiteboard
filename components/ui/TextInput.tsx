@@ -90,7 +90,7 @@ export default function TextInput({
         ref={areaRef}
         rows={Math.min(MAX_ROWS, text.split('\n').length)}
         onChange={(e) => setDraft(e.target.value)}
-        className={`w-full min-w-0 resize-y rounded border border-line bg-raised px-2 py-1.5 text-sm text-ink placeholder:text-sub focus:border-accent focus:outline-none ${className}`}
+        className={`w-full min-w-0 resize-y rounded border border-line bg-raised px-2 py-1.5 text-sm text-ink placeholder:text-sub focus:border-focus focus:outline-none ${className}`}
         {...shared}
       />
     )

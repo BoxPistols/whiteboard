@@ -74,6 +74,8 @@ export interface ObjectProperties {
   isDashed?: boolean
   // 文字だけの要素と、図形の中の文字で共通
   text?: string
+  // 文字を持つか。複数選択のときは、1つでも持っていれば true
+  hasText?: boolean
   fontSize?: number
   textFill?: string
   textAlign?: LabelAlign

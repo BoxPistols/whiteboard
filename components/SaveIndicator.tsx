@@ -17,7 +17,7 @@ function FailureCard({ label, onClose }: FailureCardProps) {
   return (
     <div
       role="alert"
-      className={`pointer-events-auto flex w-full max-w-[420px] items-start gap-2 rounded-lg py-2 pl-4 pr-2 ${FLOATING_CLASS}`}
+      className={`pointer-events-auto flex w-full max-w-[26.25rem] items-start gap-2 rounded-lg py-2 pl-4 pr-2 ${FLOATING_CLASS}`}
     >
       <div className="min-w-0 flex-1 py-1 text-sm">
         <p className="font-semibold text-danger">{label.title}</p>

@@ -121,6 +121,7 @@ export default function PageRow({
             <IconButton
               ref={renameRef}
               label={PAGE_LABELS.rename}
+              value={name}
               size="sm"
               tipAlign="end"
               onClick={() => startRenaming(id)}
@@ -128,7 +129,13 @@ export default function PageRow({
               <EditIcon size={16} />
             </IconButton>
             {!isOnly && (
-              <IconButton label={PAGE_LABELS.remove} size="sm" tipAlign="end" onClick={remove}>
+              <IconButton
+                label={PAGE_LABELS.remove}
+                value={name}
+                size="sm"
+                tipAlign="end"
+                onClick={remove}
+              >
                 <TrashIcon size={16} />
               </IconButton>
             )}

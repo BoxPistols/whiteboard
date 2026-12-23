@@ -110,7 +110,7 @@ describe('貼り付け', () => {
     store().insertObjects([rect(300, 200)])
     const names = () => store().layers.map((l) => l.name)
     const before = names()
-    expect(before).toEqual(['長方形 2', '長方形 1'])
+    expect(before).toEqual(['四角 2', '四角 1'])
     selectObjects(board.canvas, board.canvas.getObjects())
     store().cutSelection()
     expect(names()).toEqual([])

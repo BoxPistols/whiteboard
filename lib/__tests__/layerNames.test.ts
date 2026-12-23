@@ -35,12 +35,12 @@ describe('レイヤーの自動の名前', () => {
   })
 
   it('文字の無い図形は、種類と番号が名前になる', () => {
-    expect(autoLayerName(rectWith(''), [])).toBe('長方形 1')
+    expect(autoLayerName(rectWith(''), [])).toBe('四角 1')
   })
 
   it.each([
     ['diamond', 'ひし形'],
-    ['triangle', '三角形'],
+    ['triangle', '三角'],
   ] as const)('多角形の %s は「%s」と呼ぶ', (type, name) => {
     expect(typeNameOf(polygonOf(type))).toBe(name)
   })
@@ -50,14 +50,14 @@ describe('レイヤーの自動の名前', () => {
   })
 
   it('番号は、同じ種類で使われているいちばん大きい番号の次になる', () => {
-    const layers = [layerOf('長方形 2'), layerOf('長方形 7'), layerOf('円 9'), layerOf('長方形 x')]
-    expect(nextTypeName('長方形', layers)).toBe('長方形 8')
+    const layers = [layerOf('四角 2'), layerOf('四角 7'), layerOf('丸 9'), layerOf('四角 x')]
+    expect(nextTypeName('四角', layers)).toBe('四角 8')
   })
 })
 
 describe('refreshAutoName（文字を書き換えた後の名前）', () => {
   it('自動で付けた名前は、書き換えた文字に合わせて変わる', () => {
-    const layers = [layerOf('長方形 1', { isAutoNamed: true })]
+    const layers = [layerOf('四角 1', { isAutoNamed: true })]
     expect(refreshAutoName(rectWith('会議'), layers)[0].name).toBe('会議')
   })
 
@@ -67,12 +67,12 @@ describe('refreshAutoName（文字を書き換えた後の名前）', () => {
   })
 
   it('文字を消すと、種類と番号の名前に戻る', () => {
-    const layers = [layerOf('会議', { isAutoNamed: true }), layerOf('長方形 3', { objectId: 'b' })]
-    expect(refreshAutoName(rectWith(''), layers)[0].name).toBe('長方形 4')
+    const layers = [layerOf('会議', { isAutoNamed: true }), layerOf('四角 3', { objectId: 'b' })]
+    expect(refreshAutoName(rectWith(''), layers)[0].name).toBe('四角 4')
   })
 
   it('文字の無いままなら、付いている番号は変えない', () => {
-    const layers = [layerOf('長方形 3', { isAutoNamed: true })]
+    const layers = [layerOf('四角 3', { isAutoNamed: true })]
     expect(refreshAutoName(rectWith(''), layers)).toBe(layers)
   })
 
@@ -80,6 +80,15 @@ describe('refreshAutoName（文字を書き換えた後の名前）', () => {
     const layers = [layerOf('rectangle 1')]
     expect(refreshAutoName(rectWith('会議'), layers)[0].name).toBe('会議')
   })
+
+  it.each(['長方形 3', '円 2', '三角形 1'])(
+    '以前の呼び名「%s」は、書き換えず、自動の名前として扱い続ける',
+    (name) => {
+      const layers = [layerOf(name, { isAutoNamed: true })]
+      expect(refreshAutoName(rectWith(''), layers)).toBe(layers)
+      expect(refreshAutoName(rectWith('会議'), layers)[0].name).toBe('会議')
+    }
+  )
 
   it('以前の版のデータでも、利用者が付けた名前は変わらない', () => {
     const layers = [layerOf('rectangle main')]

@@ -17,13 +17,11 @@ const TOUCH_ONLY_CLASS = 'hidden touch:inline-flex'
 interface WritingActionsProps {
   canvas: fabric.Canvas
   props: ObjectProperties
-  // 狭い画面の下に固定するバー
-  isDocked: boolean
 }
 
 // 文字を書いている間の操作。
 // 指で操作する端末には ⌘C・⌘V・Esc が無いため、同じことをするボタンを添える
-export default function WritingActions({ canvas, props, isDocked }: WritingActionsProps) {
+export default function WritingActions({ canvas, props }: WritingActionsProps) {
   const textOf = useShortcutText()
   const hasRange = useHasTextRange(canvas)
   const actions = (
@@ -53,7 +51,7 @@ export default function WritingActions({ canvas, props, isDocked }: WritingActio
   )
   return (
     <>
-      {isDocked ? <ScrollRow>{actions}</ScrollRow> : actions}
+      <ScrollRow>{actions}</ScrollRow>
       <IconButton
         label={PANEL_LABELS.done}
         onClick={() => stopTextEditing(canvas)}

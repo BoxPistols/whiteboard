@@ -38,13 +38,14 @@ export default function TextControls({ props, onChange }: TextControlsProps) {
   const align = sharedValue(props, 'textAlign')
   const isBold = sharedValue(props, 'bold')
   const textOf = useShortcutText()
-  const { Icon: AlignIcon } =
+  const { Icon: AlignIcon, label: alignName } =
     TEXT_ALIGN_OPTIONS.find((option) => option.value === align) ?? TEXT_ALIGN_OPTIONS[0]
 
   return (
     <>
       <PopoverButton
         label={STYLE_LABELS.textSize}
+        value={size === undefined ? PANEL_LABELS.mixed : String(Math.round(size))}
         side="top"
         gap={12}
         className="px-1.5 text-sm tabular-nums"
@@ -58,7 +59,7 @@ export default function TextControls({ props, onChange }: TextControlsProps) {
             onChange={(next) => onChange('fontSize', next)}
           />
           <NumberInput
-            label={PANEL_LABELS.fontSize}
+            label={STYLE_LABELS.textSize}
             value={size === undefined ? undefined : Math.round(size)}
             onChange={(next) => onChange('fontSize', next)}
             min={MIN_FONT_SIZE}
@@ -80,6 +81,7 @@ export default function TextControls({ props, onChange }: TextControlsProps) {
       {hasValue(props, 'textAlign') && (
         <PopoverButton
           label={STYLE_LABELS.textAlign}
+          value={align === undefined ? PANEL_LABELS.mixed : alignName}
           side="top"
           gap={12}
           face={<AlignIcon size={18} />}

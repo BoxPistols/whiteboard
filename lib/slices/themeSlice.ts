@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import { readItem, writeItem } from '../dom/safeStorage'
 import type { CanvasStore } from '../store'
+import { applyTheme, readTheme, THEME_KEY, type Theme } from './pageTheme'
 
 // Canvas 背景のテーマ別デフォルト色。theme 切替に連動させる判定にも使う。
 // テーマ系の定数なので themeSlice に集約し、store.ts からは re-export して後方互換を維持する。
@@ -12,18 +13,14 @@ const LEGACY_DEFAULTS = ['#1f2937', '#f5f5f5']
 const isDefaultBackground = (color: string): boolean =>
   !color || [DARK_CANVAS_BG, LIGHT_CANVAS_BG, ...LEGACY_DEFAULTS].includes(color.toLowerCase())
 
-export const getDefaultBackground = (theme: 'light' | 'dark'): string =>
+export const getDefaultBackground = (theme: Theme): string =>
   theme === 'dark' ? DARK_CANVAS_BG : LIGHT_CANVAS_BG
 
-const getPreferredTheme = (): 'light' | 'dark' =>
-  window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
-
-const THEME_KEY = 'twb-theme'
 const CANVAS_BG_KEY = 'twb-canvas-bg'
 
 // テーマ（light/dark）とキャンバス背景色のスライス。store.ts(モノリス)からの段階的分割。
 export interface ThemeSlice {
-  theme: 'light' | 'dark'
+  theme: Theme
   canvasBackground: string
   toggleTheme: () => void
   loadSavedTheme: () => void
@@ -39,11 +36,7 @@ export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (
     const newTheme = currentTheme === 'light' ? 'dark' : 'light'
 
     if (typeof window !== 'undefined') {
-      // Force clean then apply target to avoid stale class on hydration edge cases
-      document.documentElement.classList.remove('dark')
-      if (newTheme === 'dark') {
-        document.documentElement.classList.add('dark')
-      }
+      applyTheme(newTheme, getDefaultBackground(newTheme))
       writeItem(THEME_KEY, newTheme)
     }
 
@@ -59,18 +52,8 @@ export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (
   },
   loadSavedTheme: () => {
     if (typeof window === 'undefined') return
-
-    // Avoid double application: remove both then add needed
-    document.documentElement.classList.remove('dark')
-
-    // まだ選んでいなければ、端末の設定に合わせる
-    const savedTheme = readItem(THEME_KEY)
-    const theme = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : getPreferredTheme()
-
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark')
-    }
-
+    const theme = readTheme(THEME_KEY)
+    applyTheme(theme, getDefaultBackground(theme))
     set({ theme })
   },
   setCanvasBackground: (color) => {

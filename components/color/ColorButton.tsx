@@ -1,8 +1,10 @@
 'use client'
 
 import PopoverButton from '@/components/ui/PopoverButton'
+import { COLOR_EDGE_CLASS } from '@/components/ui/styles'
 import type { Placement } from '@/lib/dom/placement'
-import { TRANSPARENT } from '@/lib/editor/swatches'
+import { STICKY_COLORS } from '@/lib/editor/sticky'
+import { describeColor, TRANSPARENT } from '@/lib/editor/swatches'
 import ColorPicker, { type ColorPickerProps } from './ColorPicker'
 import { MIXED_STYLE } from './mixedStyle'
 
@@ -26,7 +28,7 @@ function Face({ color, kind }: FaceProps) {
       <span className="flex flex-col items-center gap-0.5 leading-none">
         <span className="text-sm font-semibold">A</span>
         <span
-          className="h-1 w-4 rounded-sm ring-1 ring-inset ring-ink/20"
+          className={`h-1.5 w-4 rounded-sm ${COLOR_EDGE_CLASS}`}
           style={color === undefined ? MIXED_STYLE : { background: paint }}
         />
       </span>
@@ -34,11 +36,11 @@ function Face({ color, kind }: FaceProps) {
   }
   return (
     <span
-      className="relative flex h-5 w-5 items-center justify-center overflow-hidden rounded-full ring-1 ring-inset ring-ink/20"
+      className={`relative flex h-5 w-5 items-center justify-center overflow-hidden rounded-full ${COLOR_EDGE_CLASS}`}
       style={color === undefined ? MIXED_STYLE : { background: paint }}
     >
       {kind === 'stroke' && color !== undefined && !isEmpty && (
-        <span className="h-2.5 w-2.5 rounded-full bg-raised ring-1 ring-ink/20" />
+        <span className="h-2.5 w-2.5 rounded-full bg-raised ring-1 ring-sub/80" />
       )}
       {isEmpty && (
         <svg viewBox="0 0 20 20" className="absolute inset-0 text-danger" aria-hidden="true">
@@ -62,6 +64,7 @@ export default function ColorButton({
   return (
     <PopoverButton
       label={label}
+      value={describeColor(value, picker.variant === 'sticky' ? STICKY_COLORS : undefined)}
       size={size}
       side={side}
       align={align}

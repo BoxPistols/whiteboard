@@ -30,9 +30,10 @@ export default function EmptyGuide() {
   return (
     <section
       aria-label={GUIDE_LABELS.title}
-      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-5 pb-16"
+      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-5 px-2 pb-16 pt-14 [container-type:size]"
     >
-      <div className="flex gap-3">
+      {/* 横に4つ並ばない幅では2つずつ、高さも足りないときは縮めて1列にする */}
+      <div className="grid w-full max-w-[22.25rem] grid-cols-4 justify-items-center gap-3 [@container_(max-width:21.4rem)_and_(min-height:22rem)]:max-w-[10.75rem] [@container_(max-width:21.4rem)_and_(min-height:22rem)]:grid-cols-2">
         {STARTERS.map(({ tool, Icon }) => {
           const { label, keys } = textOf(`setTool:${tool}`)
           return (
@@ -41,7 +42,7 @@ export default function EmptyGuide() {
               type="button"
               onMouseDown={keepBoardFocus}
               onClick={() => insertStarter(canvas, tool)}
-              className="pointer-events-auto flex h-20 w-20 touch-manipulation flex-col items-center justify-center gap-1 rounded-xl border border-line bg-raised text-ink hover:border-accent hover:text-accent-ink"
+              className="pointer-events-auto flex h-20 w-full max-w-20 touch-manipulation flex-col items-center justify-center gap-1 rounded-xl border border-line bg-raised text-ink hover:border-accent hover:text-accent-ink"
             >
               <Icon size={24} />
               <span className="text-xs">
@@ -52,7 +53,8 @@ export default function EmptyGuide() {
           )
         })}
       </div>
-      <ul className="flex flex-col items-center gap-2 text-xs text-sub">
+      {/* 高さの足りない画面では、カードだけを見せる */}
+      <ul className="flex flex-col items-center gap-2 text-xs text-sub [@container_(max-height:18rem)]:hidden">
         <li className="touch:hidden">{GUIDE_LABELS.write}</li>
         <li className="flex items-center gap-1.5 touch:hidden">
           <Key>Space</Key>

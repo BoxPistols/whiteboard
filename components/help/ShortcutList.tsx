@@ -17,16 +17,18 @@ const ARROWS = '↑↓←→'
 interface RowProps {
   label: string
   description?: string
+  // 長い知らせを出している間は、行の高さが変わらないよう、名前を詰める
+  isTight?: boolean
   children: ReactNode
 }
 
-const Row = ({ label, description, children }: RowProps) => (
+const Row = ({ label, description, isTight, children }: RowProps) => (
   // 変えられないキーは、押せる札と見分けが付くように薄くする
   <li
     title={description}
-    className="flex h-7 items-center justify-between gap-2 text-sub touch:h-11"
+    className="flex min-h-7 items-center justify-between gap-2 text-sub touch:min-h-11"
   >
-    <span className="min-w-0 truncate text-ink">{label}</span>
+    <span className={`min-w-0 text-ink ${isTight ? 'truncate' : ''}`}>{label}</span>
     {children}
   </li>
 )
@@ -57,7 +59,7 @@ export default function ShortcutList() {
   return (
     <section>
       <div className="flex min-h-8 items-center justify-between gap-4 touch:min-h-11">
-        <h3 className="text-sm font-semibold">{HELP_LABELS.keys}</h3>
+        <h3 className="flex-shrink-0 text-sm font-semibold">{HELP_LABELS.keys}</h3>
         {/* 下端に足すと画面の高さが変わり、行がずれて押し間違えるため、見出しの横に出す */}
         {shortcuts.some((s) => s.customKey) ? (
           <Button onClick={resetShortcuts}>{HELP_LABELS.resetKeys}</Button>
@@ -68,7 +70,7 @@ export default function ShortcutList() {
       <p role="status" className="sr-only">
         {waiting && message}
       </p>
-      <div className="-mb-3 columns-1 gap-x-6 text-sm sm:columns-2 lg:columns-3 xl:columns-4">
+      <div className="-mb-3 columns-[14rem] gap-x-6 text-sm">
         {CATEGORIES.map((category) => (
           <div key={category} className="break-inside-avoid pb-3">
             <h4 className="flex h-7 items-center text-xs text-sub">{CATEGORY_LABELS[category]}</h4>
@@ -82,6 +84,7 @@ export default function ShortcutList() {
                       key={shortcut.id}
                       label={shortcut.label}
                       description={shortcut.description}
+                      isTight={isWaiting}
                     >
                       {canChangeKey(shortcut) ? (
                         <KeyButton

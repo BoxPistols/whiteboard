@@ -21,7 +21,7 @@ export default function Switch({ label, isOn, onChange }: SwitchProps) {
       <span
         aria-hidden="true"
         className={`flex h-5 w-9 flex-shrink-0 items-center rounded-full p-0.5 transition-colors ${
-          isOn ? 'bg-accent' : 'bg-sub/60'
+          isOn ? 'bg-accent' : 'bg-sub/75'
         }`}
       >
         <span

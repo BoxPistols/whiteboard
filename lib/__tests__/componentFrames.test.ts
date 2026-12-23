@@ -124,7 +124,7 @@ describe('フレームを部品にする', () => {
     expect(frame.data?.type).toBeUndefined()
     expect(store().layers).toHaveLength(1)
     const nodes = listEditableNodes(definition.node).map(({ node }) => node)
-    expect(labelNodes(nodes)).toEqual(['フレーム', '長方形 1', '長方形 2'])
+    expect(labelNodes(nodes)).toEqual(['フレーム', '四角 1', '四角 2'])
   })
 })
 

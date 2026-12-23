@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { named } from '@/tests/buttonName'
 import Toolbar from '../Toolbar'
 import { useCanvasStore } from '@/lib/store'
 
-const button = (name: string) => screen.getByRole('button', { name })
+const button = (name: string) => screen.getByRole('button', { name: named(name) })
 
 describe('Toolbar', () => {
   beforeEach(() => {
@@ -26,8 +27,8 @@ describe('Toolbar', () => {
       '手のひら',
       '拡大縮小',
       '付箋',
-      '図形',
-      '線・矢印',
+      '図形: 四角',
+      '線・矢印: 矢印',
       '文字',
       'ペン',
       '消しゴム',
@@ -36,7 +37,7 @@ describe('Toolbar', () => {
   })
 
   it('狭い画面では、2本指で代わりができる手のひらと、拡大縮小を省く', () => {
-    render(<Toolbar isWide={false} />)
+    render(<Toolbar isRoomy={false} />)
     expect(screen.queryByRole('button', { name: '手のひら' })).toBeNull()
     expect(screen.queryByRole('button', { name: '拡大縮小' })).toBeNull()
     expect(button('付箋')).toBeInTheDocument()
@@ -60,6 +61,7 @@ describe('Toolbar', () => {
     expect(useCanvasStore.getState().isToolLocked).toBe(false)
     await user.click(button('付箋'))
     expect(useCanvasStore.getState().isToolLocked).toBe(true)
+    expect(button('付箋')).toHaveAccessibleName('付箋: 続けて使う')
     await user.click(button('付箋'))
     expect(useCanvasStore.getState().isToolLocked).toBe(false)
   })
@@ -81,6 +83,7 @@ describe('Toolbar', () => {
     await user.click(button('図形'))
     await user.click(within(screen.getByRole('dialog', { name: '図形' })).getByLabelText('ひし形'))
     await user.click(button('選択'))
+    expect(button('図形')).toHaveAccessibleName('図形: ひし形')
     await user.click(button('図形'))
     expect(useCanvasStore.getState().selectedTool).toBe('diamond')
   })
@@ -130,5 +133,17 @@ describe('Toolbar', () => {
     render(<Toolbar />)
     expect(button('拡大縮小')).toHaveAttribute('aria-pressed', 'true')
     expect(button('選択')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('小窓をキーで開いたままほかのツールに変えると、小窓が閉じ、キーがボードに効く', async () => {
+    const user = userEvent.setup()
+    render(<Toolbar />)
+    act(() => button('図形').focus())
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('dialog', { name: '図形' })).toBeInTheDocument()
+
+    act(() => useCanvasStore.getState().setSelectedTool('text'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.body).toHaveFocus()
   })
 })

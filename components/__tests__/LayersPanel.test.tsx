@@ -74,7 +74,7 @@ describe('LayersPanel', () => {
     useCanvasStore.setState({ layers: [layer] })
     render(<LayersPanel />)
 
-    const visibilityButton = screen.getByLabelText('レイヤーを非表示にする')
+    const visibilityButton = screen.getByLabelText('隠す: Rectangle 1')
     await user.click(visibilityButton)
 
     const { layers } = useCanvasStore.getState()
@@ -95,7 +95,7 @@ describe('LayersPanel', () => {
     useCanvasStore.setState({ layers: [layer] })
     render(<LayersPanel />)
 
-    const lockButton = screen.getByLabelText('レイヤーをロックする')
+    const lockButton = screen.getByLabelText('ロック: Rectangle 1')
     await user.click(lockButton)
 
     const { layers } = useCanvasStore.getState()
@@ -309,10 +309,12 @@ describe('レイヤーの一覧', () => {
   })
 
   describe('メニュー', () => {
+    // 項目の文字には、名前の後ろにキーが付く。「ロック」と「ロックを解除」を取り違えないよう、長い名前から比べる
+    const menuLabels = Object.values(LAYER_MENU_LABELS).sort((a, b) => b.length - a.length)
     const labels = () =>
       screen
         .getAllByRole('menuitem')
-        .map((e) => Object.values(LAYER_MENU_LABELS).find((l) => e.textContent?.startsWith(l)))
+        .map((e) => menuLabels.find((l) => e.textContent?.startsWith(l)))
     const openMenu = (user: ReturnType<typeof userEvent.setup>, target: HTMLElement) =>
       user.pointer({ keys: '[MouseRight]', target })
     const item = (name: string) => screen.getByRole('menuitem', { name: new RegExp(`^${name}`) })
@@ -339,12 +341,12 @@ describe('レイヤーの一覧', () => {
       await openMenu(user, row('文字'))
       expect(store().selectedLayerIds).toEqual(['文字'])
       expect(labels()).toEqual([
-        '名前を変更',
+        '名前を変える',
         'フォルダにまとめる',
         '前面へ',
         '背面へ',
         '隠す',
-        'ロックする',
+        'ロック',
         '複製',
         '削除',
       ])
@@ -359,7 +361,7 @@ describe('レイヤーの一覧', () => {
       await user.click(row('文字'))
       await user.keyboard('{/Control}')
       await openMenu(user, row('文字'))
-      expect(labels()).toEqual(['フォルダにまとめる', '隠す', 'ロックする', '複製', '削除'])
+      expect(labels()).toEqual(['フォルダにまとめる', '隠す', 'ロック', '複製', '削除'])
       await user.click(item('フォルダにまとめる'))
       const folder = store().layers.find((l) => l.name === 'フォルダ 1')
       expect(store().selectedLayerIds).toEqual([folder?.id])

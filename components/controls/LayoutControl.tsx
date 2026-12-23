@@ -1,6 +1,6 @@
 'use client'
 
-import { GroupIcon, LayoutColumnIcon, LayoutRowIcon } from '@/components/icons'
+import { LayoutColumnIcon, LayoutFreeIcon, LayoutRowIcon } from '@/components/icons'
 import NumberInput from '@/components/ui/NumberInput'
 import Segmented from '@/components/ui/Segmented'
 import { STYLE_LABELS } from '@/lib/editor/labels'
@@ -10,7 +10,7 @@ import { useCanvasStore } from '@/lib/store'
 export const MAX_GAP = 400
 
 export const DIRECTION_OPTIONS = [
-  { value: 'none', label: STYLE_LABELS.layoutNone, Icon: GroupIcon },
+  { value: 'none', label: STYLE_LABELS.layoutNone, Icon: LayoutFreeIcon },
   { value: 'row', label: STYLE_LABELS.layoutRow, Icon: LayoutRowIcon },
   { value: 'column', label: STYLE_LABELS.layoutColumn, Icon: LayoutColumnIcon },
 ] as const

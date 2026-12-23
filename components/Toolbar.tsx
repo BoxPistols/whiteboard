@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ComponentType, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import {
   ArrowIcon,
@@ -76,6 +76,7 @@ function ToolButton({ tool, Icon }: ToolItem) {
   return (
     <IconButton
       label={label}
+      value={isSingleUse && isActive && isLocked ? EDITOR_LABELS.lockTool : undefined}
       shortcut={keys}
       size="lg"
       tone="solid"
@@ -103,14 +104,33 @@ function ToolGroup({ label, items }: ToolGroupProps) {
   const [last, setLast] = useState(items[0])
   const [opener, setOpener] = useState<HTMLElement | null>(null)
   const active = items.find((item) => item.tool === selectedTool)
-  const { Icon } = active ?? last
+  const { tool: shownTool, Icon } = active ?? last
+  const value = [
+    textOf(`setTool:${shownTool}`).label,
+    ...(active && isLocked ? [EDITOR_LABELS.lockTool] : []),
+  ].join(EDITOR_LABELS.separator)
 
   // キーで選んだときも、次に押したときに同じツールが出るようにする
   useEffect(() => {
     if (active) setLast(active)
   }, [active])
 
+  // 小窓を開いたまま、キーなどでほかのツールに変えたら閉じる
+  const openedTool = useRef<Tool | null>(null)
+  const isClosing = useRef(false)
+  useEffect(() => {
+    if (opener && openedTool.current !== selectedTool) {
+      isClosing.current = true
+      setOpener(null)
+    } else if (!opener && isClosing.current) {
+      isClosing.current = false
+      // 閉じた小窓は、元のボタンへフォーカスを戻す。続けて Enter で置けるよう、ボードへ返す
+      focusBoard()
+    }
+  }, [opener, selectedTool])
+
   const toggle = (e: MouseEvent<HTMLElement>) => {
+    openedTool.current = shownTool
     if (!active) setSelectedTool(last.tool)
     setOpener(opener ? null : e.currentTarget)
   }
@@ -125,6 +145,7 @@ function ToolGroup({ label, items }: ToolGroupProps) {
     <>
       <IconButton
         label={label}
+        value={value}
         size="lg"
         tone="solid"
         isActive={!!active}
@@ -191,26 +212,30 @@ function ScaleButton() {
   )
 }
 
-const Divider = () => <span className="mx-0.5 h-6 w-px flex-shrink-0 bg-line touch:hidden" />
+const Divider = () => (
+  <span className="mx-0.5 h-6 w-px flex-shrink-0 bg-line touch:hidden [@container_(max-width:27rem)]:hidden" />
+)
 
 interface ToolbarProps {
-  // 広い画面。指では2本指で動かせるため、狭い画面では手のひらなどを省く
-  isWide?: boolean
+  // 手のひらと拡大縮小も出す。指では2本指で動かせるため、指の端末と狭い窓では省く
+  isRoomy?: boolean
 }
 
 // 描く道具を選ぶバー（画面の下の中央）
-export default function Toolbar({ isWide = true }: ToolbarProps) {
+export default function Toolbar({ isRoomy = true }: ToolbarProps) {
   return (
     <div
       role="toolbar"
       aria-label={EDITOR_LABELS.toolbar}
       onKeyDown={handleToolbarKeys}
       className={`pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl p-1 touch:gap-0 ${
-        isWide ? 'flex-shrink-0' : 'min-w-0'
+        isRoomy
+          ? 'flex-shrink-0 flex-wrap justify-center stacked:flex-shrink'
+          : 'min-w-0 touch:[@container_(max-width:24rem)]:px-0'
       } ${FLOATING_CLASS}`}
     >
       <ToolButton tool="select" Icon={SelectIcon} />
-      {isWide && (
+      {isRoomy && (
         <>
           <ToolButton tool="hand" Icon={HandIcon} />
           <ScaleButton />

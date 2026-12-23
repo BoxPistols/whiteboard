@@ -6,7 +6,7 @@ const meta: Meta<typeof Toolbar> = {
   component: Toolbar,
   parameters: { layout: 'centered' },
   tags: ['autodocs'],
-  args: { isWide: true },
+  args: { isRoomy: true },
 }
 
 export default meta
@@ -15,4 +15,4 @@ type Story = StoryObj<typeof Toolbar>
 export const Default: Story = {}
 
 // スマホなどの狭い画面。移動は2本指でできるため、手のひらなどを省く
-export const Narrow: Story = { args: { isWide: false } }
+export const Narrow: Story = { args: { isRoomy: false } }

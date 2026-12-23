@@ -8,6 +8,7 @@ import type { TipAlign, TipSide } from './tip'
 
 interface MenuButtonProps extends Partial<Placement> {
   label: string
+  value?: string
   // 開くたびに、その時点の項目を作る
   getGroups: () => MenuItem[][]
   note?: string

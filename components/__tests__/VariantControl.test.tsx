@@ -6,6 +6,7 @@ import VariantControl from '../controls/VariantControl'
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
 import { selectObjects } from '@/lib/editor/objectGraph'
 import { useCanvasStore } from '@/lib/store'
+import { named } from '@/tests/buttonName'
 import { mockFocusVisible } from '@/tests/focusVisible'
 
 vi.mock('@/lib/storage', () => ({
@@ -37,7 +38,7 @@ const definition: ComponentDefinition = {
 
 const store = () => useCanvasStore.getState()
 const variantNames = () => store().components[0].variants?.map((v) => v.name)
-const trigger = () => screen.getByRole('button', { name: 'バリアント' })
+const trigger = () => screen.getByRole('button', { name: named('バリアント') })
 const menuTexts = () =>
   [...screen.getByRole('menu').querySelectorAll('button')].map((el) => el.textContent)
 const choose = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
@@ -96,6 +97,7 @@ describe('VariantControl', () => {
     selectObjects(canvas, canvas.getObjects())
     render(<VariantControl componentId="button" isMixed />)
     expect(trigger()).toHaveTextContent('混在')
+    expect(trigger()).toHaveAccessibleName('バリアント: 混在')
     await user.click(trigger())
     expect(menuTexts()).toEqual(['標準', '選択中', '押せない', 'バリアントを追加'])
     expect(screen.getByRole('menuitemcheckbox', { name: '標準' })).not.toBeChecked()
@@ -138,7 +140,7 @@ describe('VariantControl', () => {
     }
     const input = await startRenaming()
     expect(input).toHaveFocus()
-    expect(screen.queryByRole('button', { name: 'バリアント' })).toBeNull()
+    expect(screen.queryByRole('button', { name: named('バリアント') })).toBeNull()
     await user.clear(input)
     await user.type(input, ' ホバー {Enter}')
     expect(variantNames()).toEqual(['ホバー', '押せない'])

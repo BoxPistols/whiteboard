@@ -13,7 +13,8 @@ interface CommandButtonProps {
   Icon: ComponentType<IconProps>
   // 指定が無ければ、キー操作の一覧にある名前を使う
   label?: string
-  isDisabled?: boolean
+  // いまは押しても何も起きない
+  isUnavailable?: boolean
   tipAlign?: TipAlign
 }
 
@@ -22,7 +23,7 @@ export default function CommandButton({
   id,
   Icon,
   label,
-  isDisabled,
+  isUnavailable,
   tipAlign,
 }: CommandButtonProps) {
   const text = useShortcutText()(id)
@@ -30,7 +31,7 @@ export default function CommandButton({
     <IconButton
       label={label ?? text.label}
       shortcut={text.keys}
-      disabled={isDisabled}
+      isUnavailable={isUnavailable}
       tipAlign={tipAlign}
       onClick={() => runCommand(id)}
     >

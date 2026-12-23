@@ -1,4 +1,5 @@
 import { TextIcon } from '@/components/icons'
+import { COLOR_EDGE_CLASS } from '@/components/ui/styles'
 import { toNumber } from '@/lib/tokens/tokenValues'
 import type { TokenUsage } from '@/lib/tokens/tokenConstants'
 import type { TokenValue } from '@/lib/tokens/tokenTypes'
@@ -22,7 +23,7 @@ export default function TokenSample({ usage, value }: TokenSampleProps) {
   if (usage === 'color') {
     return (
       <span
-        className="h-4 w-4 flex-shrink-0 rounded-full ring-1 ring-inset ring-ink/20"
+        className={`h-4 w-4 flex-shrink-0 rounded-full ${COLOR_EDGE_CLASS}`}
         style={{ backgroundColor: String(value) }}
       />
     )

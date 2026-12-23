@@ -16,6 +16,7 @@
   --accent: 0.55 0.17 255;
   --accent-hover: 0.5 0.17 255;
   --accent-ink: 0.5 0.17 255;
+  --focus: var(--accent);
   --component: 0.52 0.22 295;
   --danger: 0.53 0.2 27;
 }
@@ -32,6 +33,7 @@
   --accent: 0.565 0.17 255;
   --accent-hover: 0.61 0.17 255;
   --accent-ink: 0.77 0.12 250;
+  --focus: var(--accent-ink);
   --component: 0.79 0.12 300;
   --danger: 0.78 0.13 25;
 }
@@ -56,16 +58,12 @@ body {
 @layer base {
   /* キー操作でフォーカスした部品は、どこでも同じ枠で示す */
   :focus-visible {
-    outline: 2px solid oklch(var(--accent));
+    outline: 2px solid oklch(var(--focus));
     outline-offset: 1px;
   }
 }
 
 @layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
-
   /* スクロールバーを隠す */
   .scrollbar-hide {
     -ms-overflow-style: none;

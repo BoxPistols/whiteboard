@@ -18,7 +18,7 @@ const names = () => useCanvasStore.getState().pages.map((p) => p.name)
 // いまのページの名前は、小窓を開くボタンにも出ている
 const row = (name: string) => within(screen.getByRole('list')).getByText(name).closest('li')!
 const button = (name: string, label: string) =>
-  within(row(name)).getByRole('button', { name: label })
+  within(row(name)).getByRole('button', { name: `${label}: ${name}` })
 const renameButton = (name: string) => button(name, PAGE_LABELS.rename)
 
 beforeEach(async () => {
@@ -27,7 +27,7 @@ beforeEach(async () => {
     currentPageId: 'A',
   })
   render(<PageSwitcher />)
-  await userEvent.click(screen.getByRole('button', { name: PAGE_LABELS.switcher }))
+  await userEvent.click(screen.getByRole('button', { name: `${PAGE_LABELS.switcher}: A` }))
 })
 afterEach(() => vi.restoreAllMocks())
 

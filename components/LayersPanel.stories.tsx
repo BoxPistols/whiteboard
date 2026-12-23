@@ -16,8 +16,8 @@ const createLayer = (name: string, type: Layer['type'], rest: Partial<Layer> = {
 const EVERY_TYPE: Layer[] = [
   createLayer('会議のメモ', 'STICKY'),
   createLayer('とても長い名前は、途中から「…」になる', 'TEXT'),
-  createLayer('長方形 1', 'RECTANGLE'),
-  createLayer('円 1', 'ELLIPSE', { locked: true }),
+  createLayer('四角 1', 'RECTANGLE'),
+  createLayer('丸 1', 'ELLIPSE', { locked: true }),
   createLayer('ひし形 1', 'POLYGON', { visible: false }),
   createLayer('矢印 1', 'ARROW', { locked: true, visible: false }),
   createLayer('線 1', 'LINE'),
@@ -40,7 +40,7 @@ const NESTED: Layer[] = [
 
 const MANY_COUNT = 500
 const MANY = Array.from({ length: MANY_COUNT }, (_, i) =>
-  createLayer(`長方形 ${MANY_COUNT - i}`, 'RECTANGLE')
+  createLayer(`四角 ${MANY_COUNT - i}`, 'RECTANGLE')
 )
 
 const withLayers = (layers: Layer[], selectedLayerIds: string[] = []) => [
@@ -67,7 +67,7 @@ type Story = StoryObj<typeof LayersPanel>
 export const Empty: Story = { decorators: withLayers([]) }
 
 // 種類ごとのアイコンと、ロック中・非表示の見え方
-export const EveryType: Story = { decorators: withLayers(EVERY_TYPE, ['長方形 1']) }
+export const EveryType: Story = { decorators: withLayers(EVERY_TYPE, ['四角 1']) }
 
 // 入れ物を選ぶと、中の行も薄く色が付く
 export const Nested: Story = { decorators: withLayers(NESTED, ['入力欄']) }

@@ -4,6 +4,7 @@ import { useRef, type ReactNode } from 'react'
 import { usePanelFocus } from '@/hooks/usePanelFocus'
 import { useRevealOnOpen } from '@/hooks/useRevealOnOpen'
 import type { PanelSide } from '@/lib/editor/panels'
+import { panelWidthCss } from '@/lib/editor/panelWidth'
 import PanelResizer from './PanelResizer'
 
 interface SidePanelProps {
@@ -24,9 +25,9 @@ export default function SidePanel({ side, label, width, onResize, children }: Si
     <aside
       ref={ref}
       aria-label={label}
-      style={{ width }}
+      style={{ width: panelWidthCss(width) }}
       className={`relative z-20 flex-shrink-0 touch-pan-y border-line bg-panel ${
-        side === 'left' ? 'border-r pt-12 touch:pt-[60px]' : 'border-l'
+        side === 'left' ? 'border-r pt-12 touch:pt-[3.75rem]' : 'border-l'
       }`}
     >
       {children}

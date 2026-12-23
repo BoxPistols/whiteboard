@@ -1,9 +1,9 @@
 import type { fabric } from 'fabric'
 import { boxToScreen } from '../canvas/viewport'
-import { SELECTION_COLOR } from '../editor/uiColors'
+import { SELECTION_COLOR, SELECTION_TEXT_ON_LIGHT } from '../editor/uiColors'
 import { getSceneBox, type SceneBox } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
-import { pickReadableTextColor } from '../label/shapeLabel'
+import { pickReadableTextColor, TEXT_ON_LIGHT } from '../label/shapeLabel'
 import { isFrame } from './frames'
 
 // 見出しは拡大率によらず同じ大きさで、フレームの左上の外側に出す（単位は画面上の px）
@@ -62,6 +62,7 @@ export const isOnTitle = (canvas: fabric.Canvas, frame: fabric.Object, p: Point2
 export const drawFrameTitles = (canvas: fabric.Canvas, ctx: CanvasRenderingContext2D): void => {
   const selected = new Set(canvas.getActiveObjects())
   const color = pickReadableTextColor(null, canvas.backgroundColor)
+  const selectedColor = color === TEXT_ON_LIGHT ? SELECTION_TEXT_ON_LIGHT : SELECTION_COLOR
   canvas
     .getObjects()
     .filter((o) => isFrame(o) && o.visible !== false)
@@ -71,7 +72,7 @@ export const drawFrameTitles = (canvas: fabric.Canvas, ctx: CanvasRenderingConte
       const isSelected = selected.has(frame)
       ctx.save()
       ctx.font = TITLE_FONT
-      ctx.fillStyle = isSelected ? SELECTION_COLOR : color
+      ctx.fillStyle = isSelected ? selectedColor : color
       ctx.globalAlpha = isSelected ? 1 : TITLE_OPACITY
       ctx.fillText(
         fitTitle(ctx, frame.data?.name ?? '', Math.max(box.width, 1) + 0.5),

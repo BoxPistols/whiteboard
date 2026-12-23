@@ -50,12 +50,13 @@ export default function TokenButton({ prop }: TokenButtonProps) {
   return (
     <MenuButton
       label={isMissing ? TOKEN_LABELS.missingToken : TOKEN_LABELS.bindToToken}
+      value={token?.name}
       getGroups={getGroups}
       onSelect={select}
       align="end"
       size="sm"
       tipAlign="end"
-      className={`max-w-[140px] !flex-shrink gap-1 ${
+      className={`max-w-[8.75rem] !flex-shrink gap-1 ${
         token ? 'bg-accent/15 px-1.5 text-accent-ink' : isMissing ? 'text-danger' : QUIET_CLASS
       }`}
     >

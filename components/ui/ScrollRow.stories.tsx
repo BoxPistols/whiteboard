@@ -20,7 +20,7 @@ const BUTTONS = [
   { label: STYLE_LABELS.alignBottom, Icon: AlignBottomIcon },
 ]
 
-/** 横に並べた操作。入りきらないときは横に送れて、続きのある側の端が薄くなる */
+/** 横に並べた操作。入りきらないときは横に送れて、続きのある側の端に矢印が出る */
 const meta: Meta<typeof ScrollRow> = {
   title: 'UI/ScrollRow',
   component: ScrollRow,

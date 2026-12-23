@@ -8,6 +8,7 @@ import type { TipAlign, TipSide } from './tip'
 
 interface PopoverButtonProps extends Partial<Placement> {
   label: string
+  value?: string
   // ボタンの中身
   face: ReactNode
   size?: 'sm' | 'md' | 'lg'

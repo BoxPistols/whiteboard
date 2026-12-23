@@ -72,15 +72,16 @@ export const TOKEN_LABELS = {
   removeSuffix: 'を削除',
   addToken: 'トークンを追加',
   newTokenName: '名前なし',
-  addCollection: 'コレクションを追加',
-  collectionName: 'コレクションの名前',
+  addCollection: '分類を追加',
+  collectionName: '分類の名前',
   defaultCollection: '基本',
-  newCollectionName: '新しいコレクション',
+  newCollectionName: '新しい分類',
   removeCollectionConfirm: 'と、中のトークンをすべて削除しますか？',
   removeModeConfirm: 'の値をすべて削除しますか？',
   // ファイル
-  importDTCG: 'DTCG を読み込む',
-  exportDTCG: 'DTCG で書き出す',
+  importDTCG: 'ファイルから読み込む',
+  exportDTCG: 'ファイルに書き出す',
+  fileFormat: 'DTCG 形式の JSON',
   importError: '読み込めるトークンがありません。DTCG 形式の JSON を選んでください。',
 } as const
 
