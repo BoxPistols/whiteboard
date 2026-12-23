@@ -165,9 +165,7 @@ const structureCommands: CommandTable = {
   },
   frameSelection: {
     isEnabled: (context) =>
-      contentsOf(context).length > 0 &&
-      context.state.openGroupIds.length === 0 &&
-      !isEditingComponent(context),
+      contentsOf(context).length > 0 && context.state.openGroupIds.length === 0,
     run: ({ state }) => state.frameSelection(),
   },
   // フレームなら自動配置を切り替える。ほかの要素なら、自動で並ぶフレームに入れる

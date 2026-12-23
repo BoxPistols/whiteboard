@@ -36,8 +36,11 @@ export interface LabelBox {
   padding: number
 }
 
+// フレームは、部品の中にある、フレームだった図形も含めて、中に文字を持たない
+const isFrameShape = ({ data }: fabric.Object): boolean => data?.type === 'frame' || !!data?.frame
+
 export const canHaveLabel = (obj: fabric.Object | null | undefined): obj is fabric.Object =>
-  !!obj && ((LABEL_TYPES.has(obj.type ?? '') && obj.data?.type !== 'frame') || isLinearObject(obj))
+  !!obj && ((LABEL_TYPES.has(obj.type ?? '') && !isFrameShape(obj)) || isLinearObject(obj))
 
 // 文字の書式を持つか。図形はいつでも持ち、線は文字を書いてから持つ
 export const hasLabelStyle = (obj: fabric.Object | null | undefined): obj is fabric.Object =>

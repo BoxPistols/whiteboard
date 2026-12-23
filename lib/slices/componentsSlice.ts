@@ -19,11 +19,11 @@ import {
   syncInstances,
 } from '../components/instance'
 import { mergeOverride } from '../components/instanceChanges'
+import { hasLayout, layoutPlaced } from '../components/instanceLayout'
 import { findRenames, isNamedAfter, renameLayersOnCanvas } from '../components/instanceNames'
 import { dependsOn, mergeDefinitions, readDefinitions } from '../components/library'
-import { isInstance, releaseInstance } from '../components/nodePaths'
+import { isInstance } from '../components/nodePaths'
 import { getViewCenter } from '../canvas/viewport'
-import { createLayersFor } from '../editor/layerFactory'
 import { getObjectText } from '../editor/layerNames'
 import { isAspectLocked } from '../editor/objectProps'
 import { selectObjects, takeSelectedRoots } from '../editor/objectGraph'
@@ -32,7 +32,7 @@ import { getSceneBox, getSceneCenter, unionBoxes } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { getObjectSize } from '../geometry/resize'
 import { loadLibraryRecord, saveLibraryRecord } from '../storage'
-import { getActiveTarget } from '../text/editingOwner'
+import { getActiveTarget, getEditingOwner } from '../text/editingOwner'
 import {
   applyCurrentStyles,
   commitComponents,
@@ -40,6 +40,7 @@ import {
   renameOnOtherPages,
   swapForInstance,
 } from './componentHelpers'
+import { detachInstance } from './detachInstance'
 
 const SPREAD_STEP = 20
 const SAME_SPOT = 1
@@ -60,7 +61,7 @@ export interface ComponentsSlice {
   // インスタンスを、元コンポーネントとつながりのない通常のグループにする
   detachInstance: () => void
   // nodeKey は中の要素の指し方（nodePaths）。instanceId が無ければ選択中のインスタンスが対象
-  setInstanceOverride: (nodeKey: string, patch: NodeOverride, instanceId?: string) => void
+  setInstanceOverride: (nodeKey: string, patch: NodeOverride, instanceId?: string) => Promise<void>
   // 置いた先で変えた文字・色・大きさをやめて、元の部品と同じにする（位置・回転・バリアントは残す）
   resetInstance: () => Promise<void>
   // 古い版のインスタンスを更新する（ページ読込・Undo 後に呼ぶ）
@@ -190,23 +191,17 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     get().scheduleHistory()
   },
   detachInstance: () => {
+    get().commitEdits()
     const canvas = get().fabricCanvas
-    const active = getActiveTarget(canvas)
-    if (!canvas || !isInstance(active)) return
-    const current = get().layers.find((l) => l.objectId === active.data?.id)
-    releaseInstance(active)
-    const { layers, components } = get()
-    const created = createLayersFor(active, {
-      name: current?.name,
-      parentId: current?.parentId,
-      existing: layers,
-      components,
-    })
-    set((s) => ({ layers: s.layers.flatMap((l) => (l === current ? created : [l])) }))
-    selectObjects(canvas, [active])
-    canvas.fire('object:modified', { target: active })
+    if (!canvas || !isInstance(getActiveTarget(canvas))) return
+    const [instance] = takeSelectedRoots(canvas)
+    const detached = detachInstance(get, set, canvas, instance)
+    get().syncLayerOrder()
+    get().settleFrames()
+    selectObjects(canvas, detached)
+    get().saveHistory()
   },
-  setInstanceOverride: (nodeKey, patch, instanceId) => {
+  setInstanceOverride: async (nodeKey, patch, instanceId) => {
     const canvas = get().fabricCanvas
     const target = instanceId
       ? canvas?.getObjects().find((o) => o.data?.id === instanceId)
@@ -215,6 +210,17 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     const overrides = mergeOverride(target.data.overrides, nodeKey, patch)
     target.data = { ...target.data, overrides }
     applyOverrides(target, { [nodeKey]: patch })
+    if (patch.text !== undefined) {
+      const definition = get().components.find((c) => c.id === target.data?.componentId)
+      const isWriting = getEditingOwner(canvas.getActiveObject()) === target
+      if (!target.data.size) layoutPlaced(target)
+      // 大きさを決めて置いたものは、元の部品から並べ直した後に、その大きさに合わせる。
+      // 書いている間は、書いている要素が入れ替わらないよう、終わるまで待つ
+      else if (definition && hasLayout(target) && !isWriting) {
+        await rebuildInstance(target, definition)
+        applyCurrentStyles(get, canvas)
+      }
+    }
     target.setCoords()
     canvas.requestRenderAll()
     canvas.fire('object:modified', { target })

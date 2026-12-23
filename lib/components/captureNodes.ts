@@ -2,6 +2,9 @@ import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
 import { isAutoNamed } from '../editor/layerNames'
 import { serializeObject, type SerializedObject } from '../editor/objectGraph'
+import { sortAlong } from '../frames/frameLayout'
+import { isFrame, pickFrameMembers } from '../frames/frames'
+import { getSceneBox } from '../geometry/absolute'
 import type { ComponentDefinition } from './componentTypes'
 import { componentNameOf, isNamedAfter } from './instanceNames'
 
@@ -10,7 +13,8 @@ interface Board {
   components: ComponentDefinition[]
 }
 
-// ボードの要素を、部品の中身にするために書き出す。レイヤーの一覧にだけある、利用者が付けた名前も持たせる
+// ボードの要素を、部品の中身にするために書き出す。レイヤーの一覧にだけある、
+// 利用者が付けた名前と、フレームの中身がどれかも持たせる
 export const captureNodes = (
   objects: fabric.Object[],
   { layers, components }: Board
@@ -34,5 +38,19 @@ export const captureNodes = (
       ...(node.objects && !data.componentId && { objects: node.objects.map(withName) }),
     }
   }
-  return objects.map((obj) => withName(serializeObject(obj)))
+  // 並べる順は、いまの位置で決まる。置いた先で大きさが変わっても入れ替わらないよう、ここで控える
+  const asFrameRole = (frame: fabric.Object, node: SerializedObject): SerializedObject => {
+    const { type: _type, layout, ...data } = node.data ?? {}
+    const members = pickFrameMembers(objects, layers, frame)
+    const ordered = layout ? sortAlong(layout, members, getSceneBox) : members
+    const role = {
+      ...(layout && { layout }),
+      members: ordered.flatMap((o) => o.data?.id ?? []),
+    }
+    return { ...node, data: { ...data, frame: role } }
+  }
+  return objects.map((obj) => {
+    const node = withName(serializeObject(obj))
+    return isFrame(obj) ? asFrameRole(obj, node) : node
+  })
 }

@@ -9,7 +9,8 @@ const BASE_KEYS = { fill: 'baseFill', stroke: 'baseStroke' } as const
 
 // 初期色は、テーマごとに決めた対の色へ置き換える（明暗の計算では、濁ったり背景に埋もれたりするため）
 const convert = (obj: fabric.Object, color: string, theme: Theme): string => {
-  const pairs = obj.data?.type === 'frame' ? FRAME_COLOR_PAIRS : SHAPE_COLOR_PAIRS
+  const isFrame = obj.data?.type === 'frame' || !!obj.data?.frame
+  const pairs = isFrame ? FRAME_COLOR_PAIRS : SHAPE_COLOR_PAIRS
   const key = color.toUpperCase()
   const pair = pairs.find((p) => p.light === key || p.dark === key)
   return pair ? pair[theme] : convertColorForTheme(color, theme)

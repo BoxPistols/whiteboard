@@ -49,11 +49,9 @@ export const useShapeTools = (canvas: fabric.Canvas | null) => {
     }
 
     const handleDown = (event: CanvasEvent) => {
-      const { selectedTool, componentEdit } = useCanvasStore.getState()
+      const { selectedTool } = useCanvasStore.getState()
       if (!isBoxTool(selectedTool) || !isPrimaryDown(event)) return
-      // 部品の中にはフレームを置けないため、ふつうの四角にする
-      const tool = componentEdit && selectedTool === 'frame' ? 'rectangle' : selectedTool
-      draft = { tool, start: getDrawPoint(canvas, event.e), obj: null }
+      draft = { tool: selectedTool, start: getDrawPoint(canvas, event.e), obj: null }
       setCustomAction(canvas, true)
     }
 

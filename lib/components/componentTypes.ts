@@ -1,4 +1,5 @@
 import type { SerializedObject } from '../editor/objectGraph'
+import type { FrameLayout } from '../frames/frameTypes'
 
 // インスタンスごとの上書き。要素の nodeId をキーに持つ
 export interface NodeOverride {
@@ -12,6 +13,14 @@ export type InstanceOverrides = Record<string, NodeOverride>
 export interface InstanceSize {
   width?: number
   height?: number
+}
+
+// 部品の中では、フレームを「フレームだった図形」として持つ（置いた部品の中でまで、フレームとして働かないように）。
+// 並べ直すときと、編集や切り離しでボードのフレームに戻すときに使う
+export interface FrameRole {
+  layout?: FrameLayout
+  // 中に入っている要素の nodeId。並べる順に持つ
+  members: string[]
 }
 
 // 部品の中身。node は常に group で、子孫は nodeId で識別する

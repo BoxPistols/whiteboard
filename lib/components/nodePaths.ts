@@ -5,6 +5,8 @@ import { remapConnectorEnds } from '../connectors/connectors'
 // 部品の中の要素の指し方。入れ子のインスタンスの中は「インスタンスの nodeId/中の nodeId」という経路で表す
 const PATH_SEPARATOR = '/'
 
+type ObjectData = NonNullable<fabric.Object['data']>
+
 export interface EditableNode {
   key: string
   node: SerializedObject
@@ -61,20 +63,27 @@ export const findNode = (instance: fabric.Object, key: string): fabric.Object | 
   return found ?? search(instance, head, true)
 }
 
-// 部品の中ではフレームとして働かないため、ふつうの図形にする
-const withoutFrameRole = (data: NonNullable<fabric.Object['data']>) => {
-  if (data.type !== 'frame') return data
-  const { type: _type, name: _name, layout: _layout, ...rest } = data
-  return rest
+// ほかの要素を ID で指している所（線のつながりと、フレームの中身）を、付け直した ID に合わせる
+const remapReferences = (
+  { connect: ends, frame, ...data }: ObjectData,
+  ids: Map<string, string>
+): ObjectData => {
+  const connect = ends && remapConnectorEnds(ends, ids)
+  const members = frame?.members.flatMap((id) => ids.get(id) ?? [])
+  return {
+    ...data,
+    ...(connect && { connect }),
+    ...(frame && members && { frame: { ...frame, members } }),
+  }
 }
 
-// 要素IDを外し、版をまたいで対応付ける nodeId を付ける。線の接続先も nodeId で表す。
+// 要素IDを外し、版をまたいで対応付ける nodeId を付ける。ほかの要素を指す所も nodeId で表す。
 // 既存の nodeId は保ち、上書きを引き継ぐ。入れ子のインスタンスの中身は、元の部品のものなので触らない
 export const normalizeNodes = (root: SerializedObject): SerializedObject => {
   const used = new Set<string>()
   const ids = new Map<string, string>()
   const assign = (node: SerializedObject): SerializedObject => {
-    const { id, ...data } = withoutFrameRole(node.data ?? {})
+    const { id, ...data } = node.data ?? {}
     const nodeId = data.nodeId && !used.has(data.nodeId) ? data.nodeId : crypto.randomUUID()
     used.add(nodeId)
     if (id) ids.set(id, nodeId)
@@ -87,18 +96,16 @@ export const normalizeNodes = (root: SerializedObject): SerializedObject => {
   }
   const relink = (node: SerializedObject): SerializedObject => {
     if (isInstanceNode(node)) return node
-    const { connect: ends, ...data } = node.data ?? {}
-    const connect = ends && remapConnectorEnds(ends, ids)
     return {
       ...node,
-      data: { ...data, ...(connect && { connect }) },
+      data: remapReferences(node.data ?? {}, ids),
       ...(node.objects && { objects: node.objects.map(relink) }),
     }
   }
   return relink(assign(root))
 }
 
-// 部品の中身を、ふつうの要素として扱えるよう要素IDを付け、線のつながりも要素IDに直す。
+// 部品の中身を、ふつうの要素として扱えるよう要素IDを付け、ほかの要素を指す所も要素IDに直す。
 // 入れ子のインスタンスの中身は、元の部品のものなので触らない
 export const assignIds = (
   objects: fabric.Object[],
@@ -116,14 +123,12 @@ export const assignIds = (
   }
   objects.forEach(visit)
   all.forEach((obj) => {
-    const { connect: ends, ...data } = obj.data ?? {}
-    if (!ends) return
-    const connect = remapConnectorEnds(ends, ids)
-    obj.data = { ...data, ...(connect && { connect }) }
+    obj.data = remapReferences(obj.data ?? {}, ids)
   })
 }
 
-// インスタンスを、元の部品とつながりのない通常のグループにする
+// インスタンスを、元の部品とつながりのない通常のグループにする。
+// グループの中にはフレームを置けないため、フレームだったものは、ふつうの図形になる
 export const releaseInstance = (instance: fabric.Object): void => {
   const { id, nodeId, lockAspect } = instance.data ?? {}
   instance.data = {
@@ -131,5 +136,9 @@ export const releaseInstance = (instance: fabric.Object): void => {
     ...(nodeId && { nodeId }),
     ...(lockAspect !== undefined && { lockAspect }),
   }
+  childrenOf(instance).forEach((child) => {
+    const { frame, ...data } = child.data ?? {}
+    if (frame) child.data = data
+  })
   assignIds(childrenOf(instance))
 }

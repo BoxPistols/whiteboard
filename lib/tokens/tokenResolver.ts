@@ -7,6 +7,7 @@ import {
   type BindableProp,
 } from './tokenConstants'
 import { toNumber } from './tokenValues'
+import { arrangeFrames } from '../components/instanceLayout'
 import { isInstance } from '../components/nodePaths'
 import { getOuterSize, refitGroup, refitGroupInPlace, setStrokeWidth } from '../geometry/resize'
 import { canHaveLabel, setLabel } from '../label/shapeLabel'
@@ -109,12 +110,14 @@ const hasSize = (obj: fabric.Object, size: { width: number; height: number }): b
 // グループの中の要素に値を反映する。文字の大きさなどで中身の寸法が変わったら、外側も合わせる
 const resolveChildren = (
   group: fabric.Group,
-  resolve: (child: fabric.Object) => boolean
+  resolve: (child: fabric.Object) => boolean,
+  scale: number
 ): boolean => {
   const children = group.getObjects()
   const sizes = children.map(getOuterSize)
   const updated = children.filter(resolve).length > 0
   if (children.every((child, i) => hasSize(child, sizes[i]))) return updated
+  if (!group.data?.size) arrangeFrames(group, scale)
   // 部品は左上を基準に組み直されるため、左上を動かさない
   if (isInstance(group)) refitGroup(group)
   else refitGroupInPlace(group)
@@ -138,7 +141,7 @@ export function resolveTokensOnCanvas(
     // グループ/インスタンスの中身も対象にする（コンポーネント化してもトークン連動を保つ）
     let updated =
       obj.type === 'group' &&
-      resolveChildren(obj as fabric.Group, (child) => resolveObject(child, innerScale))
+      resolveChildren(obj as fabric.Group, (child) => resolveObject(child, innerScale), innerScale)
     const refs = obj.data?.tokenRefs
     for (const prop of BINDABLE_PROPS) {
       const tokenId = refs?.[prop]

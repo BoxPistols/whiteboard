@@ -8,6 +8,7 @@ import type {
 } from '../components/componentTypes'
 import { captureNodes } from '../components/captureNodes'
 import { COMPONENT_EDIT_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
+import { editScopeOf } from '../components/editScope'
 import {
   buildContent,
   buildInstance,
@@ -17,8 +18,8 @@ import {
 } from '../components/instance'
 import { dependsOn, nextVersion, refreshNestedDefinitions } from '../components/library'
 import { assignIds, isInstance, releaseInstance } from '../components/nodePaths'
+import { restoreNodes } from '../components/restoreNodes'
 import { getViewCenter } from '../canvas/viewport'
-import { createLayersFor } from '../editor/layerFactory'
 import { getSceneCenter } from '../geometry/absolute'
 import { walkObjects } from '../geometry/resize'
 import { getActiveTarget } from '../text/editingOwner'
@@ -94,11 +95,9 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
     }
   }
 
-  // 編集開始時に無かった要素（展開した中身と、編集中に描き足したもの）を集める
-  const collectEdited = (canvas: fabric.Canvas, session: ComponentEditSession) => {
-    const baseline = new Set(session.baselineIds)
-    return canvas.getObjects().filter((o) => !o.data?.id || !baseline.has(o.data.id))
-  }
+  // 展開した中身と、編集中に描き足したものを集める
+  const collectEdited = (canvas: fabric.Canvas, session: ComponentEditSession) =>
+    canvas.getObjects().filter(editScopeOf(session))
 
   // 展開していた要素を片付けて元の場所にインスタンスを置き、編集全体を1回分の取り消しにまとめる
   const closeSession = async (
@@ -168,12 +167,10 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       canvas.discardActiveObject()
       if (target) removeObjects(set, canvas, [target])
       const baselineIds = canvas.getObjects().flatMap((o) => o.data?.id ?? [])
+      const { layers } = get()
+      const restored = restoreNodes(items, { layers, components })
       items.forEach((item, i) => canvas.insertAt(item, index + i, false))
-      items.forEach((item) =>
-        set((s) => ({
-          layers: [...createLayersFor(item, { existing: s.layers, components }), ...s.layers],
-        }))
-      )
+      set({ layers: [...restored, ...layers] })
       setEditSession({
         componentId: definition.id,
         pageId: currentPageId,

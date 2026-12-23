@@ -188,9 +188,10 @@ const editInPlace = (
     if (!text.trim() && (!hadLabel || isLinearObject(node))) removeLabel(node)
     if (isSelectingOwner) canvas.setActiveObject(owner)
     canvas.requestRenderAll()
-    if (isChanged) canvas.fire('object:modified', { target: owner })
+    // 部品の中では、書き終えてから並べ直すものがあるため、もう一度知らせる。
     // 書き直して元の文に戻したときは、変更として残さない
-    else if (overrideKey && isRewritten) setOverride(overrideKey, overrideBefore)
+    if (overrideKey && isRewritten) setOverride(overrideKey, isChanged ? text : overrideBefore)
+    else if (isChanged) canvas.fire('object:modified', { target: owner })
   }
 
   // 別の場所をクリックして終わったときは、クリックした先の選択を優先する

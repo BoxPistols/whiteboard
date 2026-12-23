@@ -27,7 +27,8 @@ import { getFrameMembers, isFrame, moveWithMembers, withFrameMembers } from '../
 import { isConnector } from '../connectors/connectors'
 import { isInOpenGroup } from '../groups/groupEditing'
 import { componentNameOf, isNamedAfter } from '../components/instanceNames'
-import { isInstance, releaseInstance } from '../components/nodePaths'
+import { isInstance } from '../components/nodePaths'
+import { detachInstance } from './detachInstance'
 import { parentIdFor } from './groupEditSlice'
 
 const COPY_OFFSET = 20
@@ -374,11 +375,13 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       const canvas = get().fabricCanvas
       if (!canvas) return
       if (!getSelectedRoots(canvas).some((o) => o.type === 'group')) return
-      const roots = takeSelectedRoots(canvas)
+      // 部品は、先に元の部品から切り離す
+      const roots = takeSelectedRoots(canvas).flatMap((root) =>
+        isInstance(root) ? detachInstance(get, set, canvas, root) : [root]
+      )
       const released = roots.flatMap((root) => {
         if (root.type !== 'group') return [root]
         const group = root as fabric.Group
-        if (isInstance(group)) releaseInstance(group)
         const index = canvas.getObjects().indexOf(group)
         const items = [...group.getObjects()]
         // destroy が子の座標・回転・拡大率を絶対値へ戻す（独自計算は二重適用でズレるため使わない）

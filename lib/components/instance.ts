@@ -22,6 +22,7 @@ import type {
   InstancePlacement,
   NodeOverride,
 } from './componentTypes'
+import { layoutGroup } from './instanceLayout'
 import { findNode, isInstance, normalizeNodes } from './nodePaths'
 
 const THUMBNAIL_SIZE = 192
@@ -146,6 +147,7 @@ export const buildInstance = async (
       originY: 'top',
     })
   }
+  layoutGroup(group, styleScale)
   if (size) resizeObjectTo(group, size)
   group.set({ angle, opacity, flipX, flipY })
   group.setPositionByOrigin(new fabric.Point(left, top), 'left', 'top')
@@ -206,8 +208,12 @@ export const rebuildInstance = async (
   instance: fabric.Object,
   definition: ComponentDefinition,
   changes: Partial<InstancePlacement> = {}
-): Promise<void> =>
-  takeContent(instance, await buildInstance(definition, { ...readPlacement(instance), ...changes }))
+): Promise<void> => {
+  const { data } = instance
+  const next = await buildInstance(definition, { ...readPlacement(instance), ...changes })
+  // 画像の読み込みを待つ間に、切り離されたり、別の所が変わったりしたものは、そちらを優先する
+  if (instance.data === data) takeContent(instance, next)
+}
 
 type DefinitionIndex = Map<string, ComponentDefinition>
 
