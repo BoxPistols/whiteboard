@@ -219,8 +219,16 @@ export const rebuildInstance = async (
 ): Promise<void> => {
   const { data } = instance
   const next = await buildInstance(definition, { ...readPlacement(instance), ...changes })
-  // 画像の読み込みを待つ間に、切り離されたり、別の所が変わったりしたものは、そちらを優先する
-  if (instance.data === data) takeContent(instance, next)
+  if (instance.data === data) {
+    takeContent(instance, next)
+    return
+  }
+  // 画像の読み込みを待つ間に別の所が変わったら、それも残るように、変わった後のものから組み直す。
+  // 切り離されたものと、もっと新しい定義で組み直されたものには触らない
+  const { componentId, componentVersion = 0 } = instance.data ?? {}
+  if (componentId === definition.id && componentVersion <= definition.version) {
+    await rebuildInstance(instance, definition, changes)
+  }
 }
 
 type DefinitionIndex = Map<string, ComponentDefinition>
