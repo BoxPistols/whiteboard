@@ -7,6 +7,8 @@ import {
   type Point2D,
 } from '../geometry/linear'
 import { toParentPoint, toScenePoint } from '../geometry/absolute'
+import { internalsOf } from '../canvas/internals'
+import { parentGroupOf, refitAncestors } from '../groups/containers'
 import { getClosedFrames, getOpenGroupIds } from '../groups/groupEditing'
 import type { ConnectorEnd, ConnectorEnds } from './connectorTypes'
 import { isTextObject } from '../text/textTypes'
@@ -51,6 +53,9 @@ const rootGroupOf = (obj: fabric.Object): fabric.Object | null => {
   return root
 }
 
+const isAncestor = (group: fabric.Object, obj: fabric.Object): boolean =>
+  !!obj.group && (obj.group === group || isAncestor(group, obj.group))
+
 const findNodeIn = (group: fabric.Object, nodeId: string): fabric.Object | null => {
   for (const child of childrenOf(group)) {
     if (child.data?.nodeId === nodeId || child.data?.id === nodeId) return child
@@ -81,7 +86,9 @@ const resolveTarget = (
 ): fabric.Object | null => {
   if (!end) return null
   const root = rootGroupOf(obj)
-  return (root && findNodeIn(root, end.id)) || (index.get(end.id) ?? null)
+  const target = (root && findNodeIn(root, end.id)) || index.get(end.id)
+  // 自分を囲むグループを相手にすると、線が枠を広げ、広がった枠が線を動かして、止まらなくなる
+  return target && !isAncestor(target, obj) ? target : null
 }
 
 export const getSceneEndpoints = (obj: fabric.Object): [Point2D, Point2D] => {
@@ -180,12 +187,49 @@ const addOpenGroups = (
   if (isNeeded) getClosedFrames(canvas).forEach((frame) => index.set(frame.data?.id ?? '', frame))
 }
 
+// 枠を合わせ直した図形につながる線を、さらに引き直す回数の上限
+const MAX_PASSES = 3
+
+// 中の線が動いて、枠が合わなくなったグループ
+const looseGroups = new WeakMap<fabric.StaticCanvas, Set<fabric.Object>>()
+
+// つかんで動かしている間に枠を合わせると、つかんだ所からずれていくため、離すまで待つ
+const isGrabbed = (canvas: fabric.StaticCanvas, group: fabric.Object): boolean => {
+  const grabbed = internalsOf(canvas)._currentTransform?.target
+  return !!grabbed && (grabbed === group || isAncestor(grabbed, group))
+}
+
+// 中の線がはみ出したグループの枠を合わせる。合わせたものがあれば true
+const refitLooseGroups = (canvas: fabric.StaticCanvas): boolean => {
+  const groups = looseGroups.get(canvas) ?? new Set()
+  const ready = [...groups].filter((group) => !isGrabbed(canvas, group))
+  ready.forEach((group) => {
+    groups.delete(group)
+    refitAncestors(group)
+  })
+  return ready.length > 0
+}
+
+const reroutePass = (canvas: fabric.StaticCanvas, connectors: fabric.Object[]): boolean => {
+  const index = indexTargets(canvas)
+  addOpenGroups(canvas, index, connectors)
+  const moved = connectors.filter((obj) => rerouteConnector(obj, index))
+  const groups = moved.flatMap((obj) => parentGroupOf(obj) ?? [])
+  if (groups.length > 0) {
+    looseGroups.set(canvas, new Set([...(looseGroups.get(canvas) ?? []), ...groups]))
+  }
+  return moved.length > 0
+}
+
 export const rerouteAll = (canvas: fabric.StaticCanvas): boolean => {
   const connectors = collectConnectors(canvas)
   if (connectors.length === 0) return false
-  const index = indexTargets(canvas)
-  addOpenGroups(canvas, index, connectors)
-  return connectors.map((obj) => rerouteConnector(obj, index)).some(Boolean)
+  let isMoved = false
+  for (let pass = 0; pass < MAX_PASSES; pass += 1) {
+    if (reroutePass(canvas, connectors)) isMoved = true
+    if (!refitLooseGroups(canvas)) break
+  }
+  return isMoved
 }
 
 // 複製・コンポーネント化で要素IDが変わったとき、接続先も付け替える。相手が無い端は外す

@@ -316,6 +316,66 @@ describe('つながった線を引き直す', () => {
     expect(end.y).toBeGreaterThan(200)
   })
 
+  describe('グループの中の線が、外の図形につながっているとき', () => {
+    const groupOf = (objects: fabric.Object[]) => {
+      selectObjects(canvas, objects)
+      store().groupSelection()
+      const group = canvas.getActiveObject()!
+      canvas.discardActiveObject()
+      return group
+    }
+    const addGroupedArrow = () => {
+      const box = addShape('box', 300, 300)
+      const outside = addShape('outside', 600, 300)
+      const arrow = addArrow(
+        { start: { id: 'box' }, end: { id: 'outside' } },
+        { x: 350, y: 300 },
+        { x: 550, y: 300 }
+      )
+      rerouteAll(canvas)
+      return { box, outside, arrow, group: groupOf([box, arrow]) }
+    }
+    const expectWrapped = (group: fabric.Object, arrow: fabric.Object) => {
+      const box = group.getBoundingRect(true, true)
+      getSceneEndpoints(arrow).forEach(({ x, y }) => {
+        expect(x).toBeGreaterThanOrEqual(box.left)
+        expect(x).toBeLessThanOrEqual(box.left + box.width)
+        expect(y).toBeGreaterThanOrEqual(box.top)
+        expect(y).toBeLessThanOrEqual(box.top + box.height)
+      })
+    }
+
+    it('線が伸びると、グループの枠も合わせて広がり、縮むと元へ戻る', () => {
+      const { box, outside, arrow, group } = addGroupedArrow()
+      const width = group.width!
+      moveTo(outside, 1000, 700)
+      rerouteAll(canvas)
+      expect(group.width).toBeGreaterThan(width)
+      expectWrapped(group, arrow)
+      // 枠が広がっても、中の図形は動いて見えない
+      expect(box.calcTransformMatrix().slice(4).map(Math.round)).toEqual([300, 300])
+      moveTo(outside, 600, 300)
+      rerouteAll(canvas)
+      expect(group.width).toBeCloseTo(width)
+    })
+
+    it('回したグループや、グループの中のグループでも、1回で落ち着く', () => {
+      const { outside, arrow, group } = addGroupedArrow()
+      const outer = groupOf([group, addShape('other', 200, 500)])
+      outer.rotate(30)
+      moveTo(outside, 1000, 700)
+      rerouteAll(canvas)
+      expectWrapped(outer, arrow)
+      expect(rerouteAll(canvas)).toBe(false)
+    })
+
+    it('線がそのグループ自身につながっていても、枠が広がり続けない', () => {
+      const { arrow, group } = addGroupedArrow()
+      arrow.data = { ...arrow.data, connect: { end: { id: group.data!.id! } } }
+      expect(rerouteAll(canvas)).toBe(false)
+    })
+  })
+
   describe('グループの中を編集しているとき', () => {
     const groupOf = (...objects: fabric.Object[]): fabric.Object => {
       selectObjects(canvas, objects)
