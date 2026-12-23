@@ -2,6 +2,8 @@ import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
 import { cancelPointerAction, isPointerActionActive } from '../canvas/pointerAction'
 import { isInstance } from '../components/nodePaths'
+import { focusBoard } from '../dom/focus'
+import { isKeyboardFocus } from '../dom/focusReturn'
 import { getFrameMembers, isFrame } from '../frames/frames'
 import { getSceneBox, getSceneCenter } from '../geometry/absolute'
 import { isInOpenGroup } from '../groups/groupEditing'
@@ -119,6 +121,8 @@ export const canCloseSelection = ({ canvas, state, active }: CommandContext): bo
 // Esc は、いま進めていることを1段ずつやめる
 export const escape = ({ canvas, state, active }: CommandContext): void => {
   if (isPointerActionActive(canvas)) cancelPointerAction(canvas)
+  // パネルや上のバーへキーで移っていたら、選択を残したままボードへ戻る
+  else if (isKeyboardFocus()) focusBoard()
   else if (state.selectedTool !== 'select') state.setSelectedTool('select')
   else if (state.scaleMode) state.setScaleMode(false)
   else if (state.openGroupIds.length > 0) state.exitGroup({ select: true })

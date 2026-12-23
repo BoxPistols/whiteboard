@@ -1,5 +1,6 @@
 import type { Tool } from '@/types'
 import { isInstance } from '../components/nodePaths'
+import { focusBoard } from '../dom/focus'
 import { copySelectionAsImage } from '../editor/exportBoard'
 import { getSelectedRoots } from '../editor/objectGraph'
 import { toggleAllPanels } from '../editor/panels'
@@ -59,7 +60,13 @@ const contentsOf = ({ canvas }: CommandContext) =>
 const toolCommands: CommandTable = Object.fromEntries(
   TOOLS.map((tool): [string, Command] => [
     `setTool:${tool}`,
-    { run: ({ state }) => state.setSelectedTool(tool) },
+    {
+      run: ({ state }) => {
+        state.setSelectedTool(tool)
+        // ボタンにフォーカスがあっても、続けて Enter や Space をボードで使えるようにする
+        focusBoard()
+      },
+    },
   ])
 )
 

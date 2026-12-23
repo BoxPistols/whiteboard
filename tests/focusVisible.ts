@@ -5,6 +5,8 @@ import { vi } from 'vitest'
 export const mockFocusVisible = (isByKey: boolean): void => {
   const { matches } = Element.prototype
   vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
-    return selector === ':focus-visible' ? isByKey : matches.call(this, selector)
+    if (selector !== ':focus-visible') return matches.call(this, selector)
+    // 何にもフォーカスが無いとき（body）は、ブラウザと同じく当てはまらない
+    return isByKey && this === document.activeElement && this !== document.body
   })
 }
