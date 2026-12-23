@@ -3,7 +3,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import TokenManagerModal from '../TokenManagerModal'
 import { useCanvasStore } from '@/lib/store'
-import { createEmptyTokensData, describeImport, TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
+import {
+  createEmptyTokensData,
+  describeImport,
+  describeUnclearMode,
+  MODE_LABELS,
+  TOKEN_LABELS,
+} from '@/lib/tokens/tokenConstants'
 import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 
 const store = () => useCanvasStore.getState()
@@ -157,9 +163,27 @@ describe('TokenManagerModal', () => {
         shadow: { card: { $type: 'shadow', $value: { blur: '4px' } } },
       })
     )
+    // 明暗のどちらの値か分からないファイルは、いまある値を変える前に確かめる
+    const before = tokenNamed('color/primary')?.values
+    expect(await screen.findByRole('alert')).toHaveTextContent(describeUnclearMode(1))
+    expect(tokenNamed('color/primary')?.values).toEqual(before)
+    await user.click(screen.getByRole('button', { name: MODE_LABELS.dark }))
     expect(await screen.findByRole('status')).toHaveTextContent(describeImport(2, 1))
-    expect(tokenNamed('color/primary')).toMatchObject({ id, values: { light: '#abcdef' } })
+    expect(tokenNamed('color/primary')).toMatchObject({
+      id,
+      values: { light: before?.light, dark: '#abcdef' },
+    })
     expect(tokenNamed('color/link')?.values.light).toBe('#abcdef')
+  })
+
+  it('確かめている途中でやめると、いまのトークンは変わらない', async () => {
+    const user = userEvent.setup()
+    render(<TokenManagerModal />)
+    const before = store().tokensData
+    await importText(user, '{"color":{"primary":{"$type":"color","$value":"#abcdef"}}}')
+    await user.click(await screen.findByRole('button', { name: TOKEN_LABELS.cancelImport }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(store().tokensData).toBe(before)
   })
 
   it.each([

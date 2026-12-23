@@ -15,6 +15,8 @@ import { BASIC_SWATCHES, TRANSPARENT, type Swatch as SwatchItem } from '@/lib/ed
 import { STICKY_COLORS } from '@/lib/editor/sticky'
 import { useCanvasStore } from '@/lib/store'
 import { resolveToken } from '@/lib/tokens/tokenResolver'
+import { readTokenPlaces } from '@/lib/tokens/tokenPlaces'
+import type { DesignToken } from '@/lib/tokens/tokenTypes'
 import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 import HexInput from './HexInput'
 import { MIXED_STYLE } from './mixedStyle'
@@ -94,6 +96,9 @@ export default function ColorPicker({
   const colorTokens = onTokenSelect
     ? withoutRemoved(tokensData).tokens.filter((t) => t.type === 'color')
     : []
+  const places = readTokenPlaces(tokensData)
+  const nameOf = ({ id, name }: DesignToken): string =>
+    places.has(id) ? `${name}（${places.get(id)}）` : name
   const isSticky = variant === 'sticky'
   const swatches = isSticky
     ? STICKY_SWATCHES
@@ -132,7 +137,7 @@ export default function ColorPicker({
             {colorTokens.map((token) => (
               <Swatch
                 key={token.id}
-                name={token.name}
+                name={nameOf(token)}
                 color={String(resolveToken(tokensData, token.id, tone) ?? '')}
                 isSelected={token.id === boundTokenId}
                 onSelect={() => onTokenSelect?.(token.id)}

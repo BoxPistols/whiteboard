@@ -7,6 +7,7 @@ import { getBoardTone } from '@/lib/editor/boardTone'
 import { useCanvasStore } from '@/lib/store'
 import { PROP_ALLOWED_TYPES, TOKEN_LABELS, type BindableProp } from '@/lib/tokens/tokenConstants'
 import { resolveToken } from '@/lib/tokens/tokenResolver'
+import { readTokenPlaces } from '@/lib/tokens/tokenPlaces'
 import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 
 const SAVE_ID = 'save'
@@ -32,11 +33,13 @@ export default function TokenButton({ prop }: TokenButtonProps) {
     const state = useCanvasStore.getState()
     const { tokensData } = state
     const tone = getBoardTone(state)
+    const places = readTokenPlaces(tokensData)
     const candidates = withoutRemoved(tokensData)
       .tokens.filter((t) => PROP_ALLOWED_TYPES[prop].includes(t.type))
       .map((t) => ({
         id: t.id,
         label: t.name,
+        detail: places.get(t.id),
         isChecked: t.id === tokenId,
         color: t.type === 'color' ? String(resolveToken(tokensData, t.id, tone)) : undefined,
       }))

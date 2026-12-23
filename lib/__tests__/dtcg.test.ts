@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { exportToDTCG, importFromDTCG } from '../tokens/dtcg'
+import { recognizeMode } from '../tokens/modeNames'
 import { createEmptyTokensData } from '../tokens/tokenConstants'
 import type { DesignToken, TokensData } from '../tokens/tokenTypes'
 
@@ -158,9 +159,8 @@ describe('ほかのツールが書き出した DTCG の読み込み', () => {
       light: { bg: { $type: 'color', $value: '#ffffff' }, card: { $value: '{bg}' } },
       dark: { bg: { $type: 'color', $value: '#000000' }, card: { $value: '{bg}' } },
     })
-    expect(tokens.filter((t) => t.name === 'card').map((t) => t.values.light)).toEqual([
-      '#ffffff',
-      '#000000',
+    expect(tokens.filter((t) => t.name === 'card').map((t) => t.values)).toEqual([
+      { light: '#ffffff', dark: '#000000' },
     ])
   })
 
@@ -267,6 +267,7 @@ describe('いまのトークンへの統合', () => {
     const {
       importedCount: _imported,
       skippedCount: _skipped,
+      unclearCount: _unclear,
       ...data
     } = importFromDTCG(dtcg, current)
     return data
@@ -393,5 +394,124 @@ describe('いまのトークンへの統合', () => {
     expect(next.collections[0].modeIds).toEqual(['light', 'dark', 'hc'])
     expect(tokenOf(next, 'brand/primary').values.hc).toBe('#ff0000')
     expect(tokenOf(next, 'space/sm').values.hc).toBe(4)
+  })
+
+  it('名前の書き方が違っても、同じ明るさのモードに入れる', () => {
+    const fileOf = (mode: string, $value: string) => ({
+      $extensions: { 'com.figma.modeName': mode },
+      brand: { $type: 'color', main: { $value } },
+    })
+    const light = importFromDTCG(fileOf('Light mode', '#ffffff'), createEmptyTokensData())
+    const both = importFromDTCG(fileOf('ダークテーマ', '#000000'), light)
+    expect(both.unclearCount).toBe(0)
+    expect(tokenOf(both, 'main').values).toEqual({ light: '#ffffff', dark: '#000000' })
+  })
+
+  it('どちらの値か分からないファイルは、いまある値が変わる数を知らせ、選んだ方だけに入れる', () => {
+    const fileOf = ($value: string) => ({ brand: { $type: 'color', main: { $value } } })
+    const first = importFromDTCG(fileOf('#ffffff'), createEmptyTokensData())
+    // 名前が新しいときと、値が変わらないときは、確かめなくてよい
+    expect(first.unclearCount).toBe(0)
+    expect(importFromDTCG(fileOf('#ffffff'), first).unclearCount).toBe(0)
+    expect(importFromDTCG(fileOf('#000000'), first).unclearCount).toBe(1)
+    const valuesOf = (target: 'light' | 'dark' | 'both') => {
+      const next = importFromDTCG(fileOf('#000000'), first, target)
+      expect(next.unclearCount).toBe(0)
+      return tokenOf(next, 'main').values
+    }
+    expect(valuesOf('light')).toEqual({ light: '#000000', dark: '#ffffff' })
+    expect(valuesOf('dark')).toEqual({ light: '#ffffff', dark: '#000000' })
+    expect(valuesOf('both')).toEqual({ light: '#000000', dark: '#000000' })
+  })
+
+  it('明暗で分かれたまとまりは1つのトークンの値にまとめ、ほかのまとまりはコレクションにする', () => {
+    const { importedCount, ...data } = importFromDTCG(
+      {
+        global: { gap: { $type: 'dimension', $value: '8' } },
+        light: { bg: { $type: 'color', $value: '#ffffff' } },
+        dark: {
+          bg: { $type: 'color', $value: '#000000' },
+          glow: { $type: 'color', $value: '#333333' },
+        },
+        'brand/light': { main: { $type: 'color', $value: '#112233' } },
+        'brand/dark': { main: { $type: 'color', $value: '#aabbcc' } },
+      },
+      createEmptyTokensData()
+    )
+    expect(importedCount).toBe(4)
+    expect(data.collections.map((c) => c.name)).toEqual([
+      createEmptyTokensData().collections[0].name,
+      'global',
+      'brand',
+    ])
+    expect(tokenOf(data, 'bg')).toMatchObject({
+      collectionId: 'default',
+      values: { light: '#ffffff', dark: '#000000' },
+    })
+    // 片方にしか無いものは、もう片方にも同じ値を入れる
+    expect(tokenOf(data, 'glow').values).toEqual({ light: '#333333', dark: '#333333' })
+    expect(tokenOf(data, 'main').values).toEqual({ light: '#112233', dark: '#aabbcc' })
+  })
+
+  it('片方の明るさのまとまりしか無いファイルは、ふつうのコレクションとして読む', () => {
+    const data = importFromDTCG(
+      { dark: { bg: { $type: 'color', $value: '#000000' } } },
+      createEmptyTokensData()
+    )
+    expect(data.collections.map((c) => c.name)).toContain('dark')
+    expect(tokenOf(data, 'bg').values).toEqual({ light: '#000000', dark: '#000000' })
+  })
+})
+
+describe('書き出す形', () => {
+  const leafOf = (data: TokensData) => {
+    const file = exportToDTCG(data) as Record<string, Record<string, Record<string, unknown>>>
+    return file.Brand.space?.sm as { $value: unknown } | undefined
+  }
+
+  it('大きさは単位と組で書き出し、数だけで書いた以前のファイルも読める', () => {
+    expect(leafOf(sample)?.$value).toEqual({ value: 4, unit: 'px' })
+    const old = importFromDTCG({ Brand: { sm: { $type: 'dimension', $value: 4 } } })
+    expect(old.tokens[0]).toMatchObject({ type: 'dimension', values: { light: 4, dark: 4 } })
+  })
+
+  it('消したトークン・コレクション・モードは書き出さず、読み込みで上書きもしない', () => {
+    const [primary, space] = sample.tokens
+    const removed: TokensData = {
+      ...sample,
+      modes: [...sample.modes, { id: 'hc', name: '高', isRemoved: true }],
+      tokens: [primary, { ...space, isRemoved: true }],
+    }
+    const file = JSON.stringify(exportToDTCG(removed))
+    expect(leafOf(removed)).toBeUndefined()
+    expect(file).not.toContain('hc')
+    const next = importFromDTCG(JSON.parse(JSON.stringify(exportToDTCG(sample))), removed)
+    expect(next.tokens.filter((t) => t.name === 'space/sm').map((t) => !!t.isRemoved)).toEqual([
+      true,
+      false,
+    ])
+  })
+})
+
+describe('明るさの名前の見分け', () => {
+  it.each([
+    ['Light', 'light'],
+    ['light_mode', 'light'],
+    ['LightTheme', 'light'],
+    ['Day', 'light'],
+    ['ライトモード', 'light'],
+    ['明るい', 'light'],
+    ['DARK', 'dark'],
+    ['semantic/dark', 'dark'],
+    ['Night theme', 'dark'],
+    ['ダークテーマ', 'dark'],
+    ['暗い', 'dark'],
+    ['light-dark', null],
+    ['Mode 1', null],
+    ['highlight', null],
+    ['ハイライト', null],
+    ['説明', null],
+  ])('%s は %s', (name, expected) => {
+    expect(recognizeMode(name)).toBe(expected)
   })
 })

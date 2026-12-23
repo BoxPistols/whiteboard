@@ -81,12 +81,19 @@ export const TOKEN_LABELS = {
   // ファイル
   importDTCG: 'DTCG を読み込む',
   exportDTCG: 'DTCG で書き出す',
+  chooseMode: 'どちらの値として読み込みますか',
+  bothModes: '両方',
+  cancelImport: 'やめる',
   importError: '読み込めるトークンがありません。DTCG 形式の JSON を選んでください。',
 } as const
 
 // 読み込んだ後に出す文。省いたものがあれば、その数も伝える
 export const describeImport = (imported: number, skipped: number): string =>
   `${imported}個を読み込みました${skipped > 0 ? `。${skipped}個は使えない値のため省きました` : ''}`
+
+// 明暗のどちらの値か書かれていないファイルが、いまある値を変えるときの問いかけ
+export const describeUnclearMode = (changed: number): string =>
+  `いまある${changed}個の値が変わります。${TOKEN_LABELS.chooseMode}`
 
 // 画面の明暗に対応するモードは、保存している名前に関わらず日本語で出す
 export const MODE_LABELS: Partial<Record<ModeId, string>> = {
