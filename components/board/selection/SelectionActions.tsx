@@ -11,6 +11,7 @@ import {
   EditIcon,
   GroupIcon,
   MoreIcon,
+  ResetIcon,
   TrashIcon,
   UngroupIcon,
   UnlinkIcon,
@@ -22,7 +23,7 @@ import MenuButton from '@/components/ui/MenuButton'
 import PopoverButton from '@/components/ui/PopoverButton'
 import ScrollRow from '@/components/ui/ScrollRow'
 import { getBoardMenu } from '@/lib/commands/boardMenu'
-import { runCommand } from '@/lib/commands/commands'
+import { canRunCommand, runCommand } from '@/lib/commands/commands'
 import { COMPONENT_LABELS } from '@/lib/components/componentConstants'
 import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
 import { togglePanel } from '@/lib/editor/panels'
@@ -91,6 +92,9 @@ function StructureActions({ props }: { props: ObjectProperties }) {
         <VariantControl componentId={componentId} variantId={variantId} />
         {!isEditing && (
           <CommandButton id="editComponent" Icon={EditIcon} label={COMPONENT_LABELS.editLong} />
+        )}
+        {canRunCommand('resetInstance') && (
+          <CommandButton id="resetInstance" Icon={ResetIcon} label={COMPONENT_LABELS.reset} />
         )}
         <CommandButton id="detachInstance" Icon={UnlinkIcon} label={COMPONENT_LABELS.detachLong} />
       </Section>

@@ -11,7 +11,7 @@ import {
   buildContent,
   buildInstance,
   readPlacement,
-  replaceInstance,
+  rebuildInstance,
   resolveVariant,
 } from '../components/instance'
 import { dependsOn, nextVersion, refreshNestedDefinitions } from '../components/library'
@@ -261,13 +261,10 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       if (!canvas || !isInstance(active)) return
       const definition = get().components.find((c) => c.id === active.data?.componentId)
       if (!definition || active.data?.variantId === variantId) return
-      const next = await replaceInstance(canvas, active, definition, {
-        ...readPlacement(active),
-        variantId,
-      })
+      await rebuildInstance(active, definition, { variantId })
       applyCurrentStyles(get, canvas)
       canvas.requestRenderAll()
-      if (next) canvas.fire('object:modified', { target: next })
+      canvas.fire('object:modified', { target: active })
     },
     renameVariant: (componentId, variantId, name) => {
       commitComponents(

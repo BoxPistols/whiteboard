@@ -1,4 +1,5 @@
 import type { Tool } from '@/types'
+import { hasInstanceChanges } from '../components/instanceChanges'
 import { isInstance } from '../components/nodePaths'
 import { copySelectionAsImage } from '../editor/exportBoard'
 import { getSelectedRoots } from '../editor/objectGraph'
@@ -52,6 +53,8 @@ const hasSelection = ({ active }: CommandContext): boolean => !!active
 const isEditingComponent = ({ state }: CommandContext): boolean => !!state.componentEdit
 const contentsOf = ({ canvas }: CommandContext) =>
   getSelectedRoots(canvas).filter((o) => !isFrame(o))
+const hasDefinition = ({ active, state }: CommandContext): boolean =>
+  isInstance(active) && state.components.some((c) => c.id === active.data?.componentId)
 
 const toolCommands: CommandTable = Object.fromEntries(
   TOOLS.map((tool): [string, Command] => [
@@ -188,6 +191,11 @@ const structureCommands: CommandTable = {
   editComponent: {
     isEnabled: (context) => isInstance(context.active) && !isEditingComponent(context),
     run: ({ state }) => state.startComponentEdit(),
+  },
+  resetInstance: {
+    isEnabled: (context) =>
+      !!context.active && hasInstanceChanges(context.active) && hasDefinition(context),
+    run: ({ state }) => void state.resetInstance(),
   },
   detachInstance: {
     isEnabled: ({ active }) => isInstance(active),

@@ -8,6 +8,12 @@ export interface NodeOverride {
 }
 export type InstanceOverrides = Record<string, NodeOverride>
 
+// 置いた先で決めた大きさ。変えた向きだけを持ち、ほかの向きは元の部品に合わせて変わる
+export interface InstanceSize {
+  width?: number
+  height?: number
+}
+
 // 部品の中身。node は常に group で、子孫は nodeId で識別する
 export interface ComponentContent {
   node: SerializedObject
@@ -62,6 +68,6 @@ export interface InstancePlacement {
   variantId?: string
   lockAspect?: boolean
   overrides?: InstanceOverrides
-  size?: { width: number; height: number }
+  size?: InstanceSize
   styleScale?: number
 }

@@ -138,6 +138,10 @@ export const TokenIcon = createPath(
 
 export const UndoIcon = createPath('UndoIcon', 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11')
 export const RedoIcon = createPath('RedoIcon', 'M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13')
+export const ResetIcon = createPath(
+  'ResetIcon',
+  'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5'
+)
 export const MenuIcon = createPath('MenuIcon', 'M4 6h16M4 12h16M4 18h16')
 export const MoreIcon = createPath('MoreIcon', 'M5 12h.01M12 12h.01M19 12h.01')
 export const PlusIcon = createPath('PlusIcon', 'M12 5v14M5 12h14')

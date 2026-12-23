@@ -4,6 +4,7 @@ import type { CanvasStore } from '../store'
 import type {
   ComponentDefinition,
   InstancePlacement,
+  InstanceSize,
   NodeOverride,
 } from '../components/componentTypes'
 import { COMPONENTS_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
@@ -12,10 +13,11 @@ import {
   buildContent,
   buildInstance,
   readPlacement,
-  replaceInstance,
+  rebuildInstance,
   resolveVariant,
   syncInstances,
 } from '../components/instance'
+import { mergeOverride } from '../components/instanceChanges'
 import { dependsOn, mergeDefinitions, readDefinitions } from '../components/library'
 import { isInstance, releaseInstance } from '../components/nodePaths'
 import { getViewCenter } from '../canvas/viewport'
@@ -56,7 +58,8 @@ export interface ComponentsSlice {
   detachInstance: () => void
   // nodeKey は中の要素の指し方（nodePaths）。instanceId が無ければ選択中のインスタンスが対象
   setInstanceOverride: (nodeKey: string, patch: NodeOverride, instanceId?: string) => void
-  resetInstanceOverrides: () => Promise<void>
+  // 置いた先で変えた文字・色・大きさをやめて、元の部品と同じにする（位置・回転・バリアントは残す）
+  resetInstance: () => Promise<void>
   // 古い版のインスタンスを更新する（ページ読込・Undo 後に呼ぶ）
   syncCanvasInstances: () => Promise<void>
 }
@@ -191,30 +194,28 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
       ? canvas?.getObjects().find((o) => o.data?.id === instanceId)
       : getActiveTarget(canvas)
     if (!canvas || !isInstance(target) || !target.data) return
-    const overrides = {
-      ...target.data.overrides,
-      [nodeKey]: { ...target.data.overrides?.[nodeKey], ...patch },
-    }
+    const overrides = mergeOverride(target.data.overrides, nodeKey, patch)
     target.data = { ...target.data, overrides }
     applyOverrides(target, { [nodeKey]: patch })
     target.setCoords()
     canvas.requestRenderAll()
     canvas.fire('object:modified', { target })
   },
-  resetInstanceOverrides: async () => {
+  resetInstance: async () => {
     get().commitEdits()
     const canvas = get().fabricCanvas
     const active = getActiveTarget(canvas)
     if (!canvas || !isInstance(active)) return
     const definition = get().components.find((c) => c.id === active.data?.componentId)
     if (!definition) return
-    const next = await replaceInstance(canvas, active, definition, {
-      ...readPlacement(active),
+    await rebuildInstance(active, definition, {
       overrides: undefined,
+      size: undefined,
+      styleScale: undefined,
     })
     applyCurrentStyles(get, canvas)
     canvas.requestRenderAll()
-    if (next) canvas.fire('object:modified', { target: next })
+    canvas.fire('object:modified', { target: active })
   },
   syncCanvasInstances: async () => {
     const canvas = get().fabricCanvas
@@ -224,23 +225,39 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
   },
 })
 
-// 手動リサイズ後の寸法を記録し、元コンポーネントの更新後も大きさを保つ。
+type SizeAxis = keyof InstanceSize
+const BOTH_AXES: SizeAxis[] = ['width', 'height']
+
+// 傾いた子にとっての向き。90度なら縦と横が入れ替わり、斜めなら両方が変わる
+const axesWithin = (child: fabric.Object, axes: SizeAxis[]): SizeAxis[] => {
+  const turn = Math.abs((child.angle ?? 0) % 180)
+  if (turn === 0) return axes
+  return turn === 90 ? axes.map((axis) => (axis === 'width' ? 'height' : 'width')) : BOTH_AXES
+}
+
+// 手で変えた大きさを記録し、元の部品を直した後も保つ。axes は変えた向きで、ほかの向きは元の部品に合わせる。
 // グループや複数の選択では、中にあるインスタンスのそれぞれに記録する
-export const recordInstanceResize = (obj: fabric.Object, scaleFactor?: number): void => {
+export const recordInstanceResize = (
+  obj: fabric.Object,
+  scaleFactor?: number,
+  axes: SizeAxis[] = BOTH_AXES
+): void => {
   if (!isInstance(obj)) {
     if (obj.type !== 'group' && obj.type !== 'activeSelection') return
-    const children = (obj as fabric.Group).getObjects()
-    children.forEach((child) => recordInstanceResize(child, scaleFactor))
+    ;(obj as fabric.Group)
+      .getObjects()
+      .forEach((child) => recordInstanceResize(child, scaleFactor, axesWithin(child, axes)))
     return
   }
-  if (!obj.data) return
-  if (scaleFactor === undefined) {
-    obj.data = { ...obj.data, size: getObjectSize(obj) }
-    return
-  }
+  const { size, styleScale = 1, ...data } = obj.data ?? {}
+  // 線や文字も一緒に拡大したときは倍率で残し、手で決めていた向きの大きさだけを合わせ直す
+  const isScaled = scaleFactor !== undefined
+  const kept = isScaled ? BOTH_AXES.filter((axis) => size?.[axis] !== undefined) : axes
+  const current = getObjectSize(obj)
+  const next = { ...size, ...Object.fromEntries(kept.map((axis) => [axis, current[axis]])) }
   obj.data = {
-    ...obj.data,
-    styleScale: (obj.data.styleScale ?? 1) * scaleFactor,
-    ...(obj.data.size && { size: getObjectSize(obj) }),
+    ...data,
+    ...(Object.keys(next).length > 0 && { size: next }),
+    ...((isScaled || styleScale !== 1) && { styleScale: styleScale * (scaleFactor ?? 1) }),
   }
 }

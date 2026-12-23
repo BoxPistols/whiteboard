@@ -7,6 +7,7 @@ import { applyProperty, styleToRemember, type PropertyValue } from '../editor/ap
 import { adjustDefaultTextColors } from '../editor/autoTextColor'
 import {
   getPaintedColorKeys,
+  isAspectLocked,
   kindOfObject,
   readSelectionProps,
   selectedObjectsOf,
@@ -88,7 +89,9 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       targets.forEach((obj) => {
         const before = getSceneBox(obj)
         applyProperty(obj, key, value, theme)
-        if (key === 'width' || key === 'height') recordInstanceResize(obj)
+        if (key === 'width' || key === 'height') {
+          recordInstanceResize(obj, undefined, isAspectLocked(obj) ? undefined : [key])
+        }
         if (isFrame(obj) && (key === 'left' || key === 'top')) {
           // フレームを動かしたら、中の要素も一緒に動かす
           const after = getSceneBox(obj)

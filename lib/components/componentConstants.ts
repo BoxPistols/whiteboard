@@ -11,7 +11,7 @@ export const COMPONENT_LABELS = {
   detach: '切り離す',
   detachLong: '部品から切り離す',
   overrides: 'ここだけ変える',
-  resetOverrides: '元に戻す',
+  reset: '元の部品に合わせる',
   rename: '名前を変える',
   renameOf: 'の名前を変える',
   remove: '削除',

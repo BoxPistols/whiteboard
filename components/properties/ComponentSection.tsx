@@ -6,6 +6,7 @@ import { EditIcon, UnlinkIcon } from '@/components/icons'
 import Button from '@/components/ui/Button'
 import PanelSection from '@/components/ui/PanelSection'
 import TextInput from '@/components/ui/TextInput'
+import { canRunCommand, runCommand } from '@/lib/commands/commands'
 import { COMPONENT_LABELS } from '@/lib/components/componentConstants'
 import type { InstanceOverrides } from '@/lib/components/componentTypes'
 import { defaultNodeLabel, isPaintedWithFill } from '@/lib/components/nodeLabels'
@@ -61,7 +62,6 @@ export default function ComponentSection({ props }: ComponentSectionProps) {
   const { componentId, variantId } = props
   const definition = useCanvasStore((s) => s.components.find((c) => c.id === componentId))
   const isEditing = useCanvasStore((s) => !!s.componentEdit)
-  const { startComponentEdit, detachInstance, resetInstanceOverrides } = useCanvasStore.getState()
   if (!componentId) return null
 
   // 上書きのたびに props が作り直されるため、描画時に選択中の要素から読めば最新になる
@@ -69,7 +69,16 @@ export default function ComponentSection({ props }: ComponentSectionProps) {
   const overrides: InstanceOverrides = getActiveTarget(canvas)?.data?.overrides ?? {}
   const content = definition?.variants?.find((v) => v.id === variantId) ?? definition
   const nodes = content ? listEditableNodes(content.node) : []
-  const hasOverrides = Object.keys(overrides).length > 0
+  // 出たり消えたりしても見出しの高さが変わらないよう、余白を打ち消す（下の欄を押し損ねないため）
+  const reset = canRunCommand('resetInstance') && (
+    <Button
+      variant="link"
+      className="-my-0.5 -mr-2 px-2 touch:-my-2"
+      onClick={() => runCommand('resetInstance')}
+    >
+      {COMPONENT_LABELS.reset}
+    </Button>
+  )
 
   return (
     <>
@@ -84,7 +93,7 @@ export default function ComponentSection({ props }: ComponentSectionProps) {
               className="flex-1"
               disabled={isEditing}
               title={COMPONENT_LABELS.editLong}
-              onClick={() => void startComponentEdit()}
+              onClick={() => runCommand('editComponent')}
             >
               <EditIcon size={16} />
               {COMPONENT_LABELS.edit}
@@ -93,28 +102,16 @@ export default function ComponentSection({ props }: ComponentSectionProps) {
           <Button
             className="flex-1"
             title={COMPONENT_LABELS.detachLong}
-            onClick={() => detachInstance()}
+            onClick={() => runCommand('detachInstance')}
           >
             <UnlinkIcon size={16} />
             {COMPONENT_LABELS.detach}
           </Button>
         </div>
+        {nodes.length === 0 && reset}
       </PanelSection>
       {nodes.length > 0 && (
-        <PanelSection
-          title={COMPONENT_LABELS.overrides}
-          action={
-            hasOverrides && (
-              <Button
-                variant="ghost"
-                className="px-2"
-                onClick={() => void resetInstanceOverrides()}
-              >
-                {COMPONENT_LABELS.resetOverrides}
-              </Button>
-            )
-          }
-        >
+        <PanelSection title={COMPONENT_LABELS.overrides} action={reset}>
           <ul className="space-y-1.5">
             {nodes.map((item) => (
               <OverrideRow key={item.key} item={item} overrides={overrides} />

@@ -20,6 +20,8 @@ interface ResizeSession {
   snapshot: GeometrySnapshot
   factor: number
   isScale: boolean
+  // 片方の向きだけを変えているときの、その向き
+  axis?: 'width' | 'height'
 }
 
 // ハンドルでの拡大縮小を、図形の寸法変更へ置き換える。
@@ -70,14 +72,15 @@ export const useSmartResize = (canvas: fabric.Canvas | null) => {
 
       session.factor = fx
       session.isScale = isScale
+      session.axis = isUniform || isText || isCorner ? undefined : isHorizontal ? 'width' : 'height'
     }
 
     // 保存・履歴の記録（object:modified）より先に、インスタンスの寸法を確定させる
     const handleModified = (e: CanvasEvent) => {
       if (!session || session.snapshot.obj !== e.target || !e.transform) return
-      const { isScale, factor, snapshot } = session
+      const { isScale, factor, snapshot, axis } = session
       if (e.transform.action?.startsWith('scale')) {
-        recordInstanceResize(snapshot.obj, isScale ? factor : undefined)
+        recordInstanceResize(snapshot.obj, isScale ? factor : undefined, axis && [axis])
         releaseScaledRefs(snapshot)
       }
       session = null

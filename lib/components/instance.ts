@@ -171,40 +171,38 @@ export const readPlacement = (obj: fabric.Object): InstancePlacement => {
   }
 }
 
-const LOCK_PROPS = [
-  'visible',
-  'selectable',
-  'evented',
-  'hasControls',
-  'lockMovementX',
-  'lockMovementY',
-  'lockRotation',
-  'lockScalingX',
-  'lockScalingY',
-] as const
-
-const copyLockState = (from: fabric.Object, to: fabric.Object): void =>
-  LOCK_PROPS.forEach((key) => to.set({ [key]: from[key] }))
-
-// canvas 上の既存インスタンスを、重なり順・配置・表示/ロック状態を保って最新の定義へ差し替える
-export const replaceInstance = async (
-  canvas: fabric.Canvas,
-  current: fabric.Object,
-  definition: ComponentDefinition,
-  placement: InstancePlacement = readPlacement(current)
-): Promise<fabric.Object | null> => {
-  const next = await buildInstance(definition, placement)
-  const index = canvas.getObjects().indexOf(current)
-  // 待っている間に削除・ページ切替された場合は何もしない
-  if (index < 0) return null
-  copyLockState(current, next)
-  const wasActive = canvas.getActiveObject() === current
-  if (wasActive) canvas.discardActiveObject()
-  canvas.remove(current)
-  canvas.insertAt(next, index, false)
-  if (wasActive) canvas.setActiveObject(next)
-  return next
+interface GroupInternals {
+  _objects: fabric.Object[]
+  _set: (key: string, value: unknown) => void
 }
+
+// 組み直した中身を、いまのインスタンスに移す
+const takeContent = (instance: fabric.Object, next: fabric.Object): void => {
+  const { x, y } = instance.translateToOriginPoint(instance.getCenterPoint(), 'left', 'top')
+  const { id, nodeId } = instance.data ?? {}
+  const { id: _id, ...data } = next.data ?? {}
+  const internals = instance as unknown as GroupInternals
+  internals._objects = (next as fabric.Group).getObjects()
+  internals._objects.forEach((child) => {
+    child.group = instance as fabric.Group
+  })
+  internals._set('canvas', instance.canvas)
+  instance.data = { ...data, ...(id && { id }), ...(nodeId && { nodeId }) }
+  const { width, height, scaleX, scaleY } = next
+  instance.set({ width, height, scaleX, scaleY })
+  instance.setPositionByOrigin(new fabric.Point(x, y), 'left', 'top')
+  instance.setCoords()
+  markDirty(instance)
+}
+
+// 置いてあるインスタンスを、最新の定義で組み直す。中身だけを入れ替えて要素そのものは替えないため、
+// 位置・重なり順・選択・ロックと、開いているグループの内か外かが、そのまま残る
+export const rebuildInstance = async (
+  instance: fabric.Object,
+  definition: ComponentDefinition,
+  changes: Partial<InstancePlacement> = {}
+): Promise<void> =>
+  takeContent(instance, await buildInstance(definition, { ...readPlacement(instance), ...changes }))
 
 type DefinitionIndex = Map<string, ComponentDefinition>
 
@@ -225,7 +223,7 @@ export const refreshInGroup = async (
   index: DefinitionIndex
 ): Promise<boolean> => {
   let isChanged = false
-  for (const child of [...group.getObjects()]) {
+  for (const child of group.getObjects()) {
     if (child.type !== 'group') continue
     if (!isInstance(child)) {
       if (await refreshInGroup(child as fabric.Group, index)) isChanged = true
@@ -233,17 +231,7 @@ export const refreshInGroup = async (
     }
     const definition = outdatedDefinition(child, index)
     if (!definition) continue
-    const next = await buildInstance(definition, readPlacement(child))
-    const siblings = (group as unknown as { _objects: fabric.Object[] })._objects
-    const at = siblings.indexOf(child)
-    if (at < 0) continue
-    copyLockState(child, next)
-    const { nodeId } = child.data ?? {}
-    next.data = { ...next.data, ...(nodeId && { nodeId }) }
-    if (!child.data?.id) delete next.data.id
-    delete child.group
-    next.group = group
-    siblings[at] = next
+    await rebuildInstance(child, definition)
     isChanged = true
   }
   if (isChanged) {
@@ -259,14 +247,14 @@ export const syncInstances = async (
   components: ComponentDefinition[]
 ): Promise<void> => {
   const index = indexDefinitions(components)
-  for (const obj of [...canvas.getObjects()]) {
+  for (const obj of canvas.getObjects()) {
     if (obj.type !== 'group') continue
     if (!isInstance(obj)) {
       if (await refreshInGroup(obj as fabric.Group, index)) obj.setCoords()
       continue
     }
     const definition = outdatedDefinition(obj, index)
-    if (definition) await replaceInstance(canvas, obj, definition)
+    if (definition) await rebuildInstance(obj, definition)
   }
   canvas.requestRenderAll()
 }

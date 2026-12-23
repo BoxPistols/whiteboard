@@ -2,7 +2,7 @@ import 'fabric'
 import type { ShapeLabel } from '@/lib/label/labelTypes'
 import type { ConnectorEnds } from '@/lib/connectors/connectorTypes'
 import type { FrameLayout } from '@/lib/frames/frameTypes'
-import type { InstanceOverrides } from '@/lib/components/componentTypes'
+import type { InstanceOverrides, InstanceSize } from '@/lib/components/componentTypes'
 import type { LineHeads } from '@/lib/canvasUtils'
 
 declare module 'fabric' {
@@ -27,7 +27,7 @@ declare module 'fabric' {
         componentVersion?: number // 最後に同期したコンポーネントの版
         variantId?: string // インスタンスが表示しているバリアント
         overrides?: InstanceOverrides
-        size?: { width: number; height: number } // インスタンスを手動リサイズしたサイズ
+        size?: InstanceSize // インスタンスを手動リサイズしたサイズ（変えた向きだけ）
         styleScale?: number // K ツールによるインスタンスの累積倍率
         baseFill?: string // テーマ切り替え用の基本色（fill）
         baseStroke?: string // テーマ切り替え用の基本色（stroke）

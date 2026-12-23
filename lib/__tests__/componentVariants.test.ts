@@ -222,7 +222,7 @@ describe('部品の編集', () => {
     const { node } = await createButton()
     const [bg] = listEditableNodes(node)
     store().setInstanceOverride(bg.key, { fill: BLUE })
-    await store().resetInstanceOverrides()
+    await store().resetInstance()
     expect(fillsOf(canvas.getActiveObject()!)).toEqual([BASE, BASE])
     expect(canvas.getActiveObject()?.data?.overrides).toBeUndefined()
   })
