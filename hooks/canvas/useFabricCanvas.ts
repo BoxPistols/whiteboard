@@ -3,6 +3,7 @@ import { fabric } from 'fabric'
 import { listen } from '@/lib/canvas/events'
 import { installInteractionPolicy } from '@/lib/canvas/interaction'
 import { installRenderHooks } from '@/lib/canvas/renderHooks'
+import { installFractionDigits } from '@/lib/canvas/serialize'
 import { panBy } from '@/lib/canvas/viewport'
 import {
   applyObjectBehavior,
@@ -20,6 +21,7 @@ installLabelRendering()
 installSmartWrap()
 installRenderHooks()
 installInteractionPolicy()
+installFractionDigits()
 
 const CANVAS_OPTIONS: fabric.ICanvasOptions = {
   enableRetinaScaling: true,
