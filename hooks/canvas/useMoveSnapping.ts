@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
+import { isEdgePanning } from '@/lib/canvas/edgePan'
 import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT } from '@/lib/canvas/pointerAction'
 import { getVisibleBox } from '@/lib/canvas/viewport'
@@ -20,7 +21,7 @@ interface Guides {
 
 const NO_GUIDES: Guides = { lines: [], gaps: [] }
 
-// 位置をそろえる相手。画面に見えていて、一緒に動かないものだけを選ぶ
+// 位置をそろえる相手の候補。一緒に動かないものだけを選ぶ
 const collectBoxes = (canvas: fabric.Canvas, target: fabric.Object): SceneBox[] => {
   const moving = selectedObjectsOf(target)
   const skip = new Set([
@@ -28,7 +29,6 @@ const collectBoxes = (canvas: fabric.Canvas, target: fabric.Object): SceneBox[] 
     ...moving,
     ...getFollowers(canvas, useCanvasStore.getState().layers, moving),
   ])
-  const view = getVisibleBox(canvas)
   return canvas
     .getObjects()
     .filter(
@@ -40,7 +40,6 @@ const collectBoxes = (canvas: fabric.Canvas, target: fabric.Object): SceneBox[] 
         isInOpenGroup(canvas, o)
     )
     .map(getSceneBox)
-    .filter((box) => boxesOverlap(box, view))
 }
 
 // ドラッグ中の位置を整える。ほかの要素との整列・等間隔に吸い付き、案内の線を出す。
@@ -48,10 +47,23 @@ const collectBoxes = (canvas: fabric.Canvas, target: fabric.Object): SceneBox[] 
 export const useMoveSnapping = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
+    let candidates: SceneBox[] = []
+    // 候補のうち、画面に見えているもの。view は、それを選んだときの画面の位置
     let boxes: SceneBox[] = []
+    let view = ''
     let guides = NO_GUIDES
 
+    // 引いている途中に画面が動いたら、見えるようになった要素にもそろえる
+    const updateBoxes = () => {
+      const current = canvas.viewportTransform?.join() ?? ''
+      if (current === view) return
+      view = current
+      const visible = getVisibleBox(canvas)
+      boxes = candidates.filter((box) => boxesOverlap(box, visible))
+    }
+
     const clear = () => {
+      candidates = []
       boxes = []
       if (guides === NO_GUIDES) return
       guides = NO_GUIDES
@@ -59,10 +71,11 @@ export const useMoveSnapping = (canvas: fabric.Canvas | null) => {
     }
 
     const handleStart = ({ transform }: CanvasEvent) => {
-      boxes =
+      candidates =
         transform?.action === 'drag' && !isLinearObject(transform.target)
           ? collectBoxes(canvas, transform.target)
           : []
+      view = ''
     }
 
     const snapToObjects = (target: fabric.Object, isLockedX: boolean, isLockedY: boolean) => {
@@ -92,6 +105,7 @@ export const useMoveSnapping = (canvas: fabric.Canvas | null) => {
       if (isLockedX) target.set({ left })
       if (isLockedY) target.set({ top })
       guides = NO_GUIDES
+      updateBoxes()
       const { gridSnapEnabled, gridSize } = useCanvasStore.getState()
       if (gridSnapEnabled && gridSize > 0) {
         const toGrid = (v: number) => Math.round(v / gridSize) * gridSize
@@ -99,7 +113,7 @@ export const useMoveSnapping = (canvas: fabric.Canvas | null) => {
           left: isLockedX ? left : toGrid(target.left ?? 0),
           top: isLockedY ? top : toGrid(target.top ?? 0),
         })
-      } else if (!metaKey && !ctrlKey && boxes.length > 0) {
+      } else if (!metaKey && !ctrlKey && boxes.length > 0 && !isEdgePanning(canvas)) {
         snapToObjects(target, isLockedX, isLockedY)
       }
       target.setCoords()

@@ -7,6 +7,7 @@ import { useCanvasTheme } from './useCanvasTheme'
 import { useComponentEditScope } from './useComponentEditScope'
 import { useClipboardEvents } from './useClipboardEvents'
 import { useConnectors } from './useConnectors'
+import { useEdgePan } from './useEdgePan'
 import { useEraser } from './useEraser'
 import { useFrames } from './useFrames'
 import { useGrid } from './useGrid'
@@ -64,6 +65,7 @@ export const useBoard = (canvas: fabric.Canvas | null) => {
   useFrames(canvas)
   useAltDuplicate(canvas)
   useModifierKeys(canvas)
+  useEdgePan(canvas)
   useConnectors(canvas)
   useAutoLayerNames(canvas)
   useSelectionSync(canvas)
