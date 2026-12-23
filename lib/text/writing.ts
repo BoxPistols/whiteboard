@@ -8,6 +8,10 @@ export const getActiveEditor = (canvas: fabric.Canvas): fabric.IText | null => {
   return isTextObject(active) && active.isEditing ? active : null
 }
 
+// 書いている文字の入力欄へ、フォーカスを戻す
+export const focusEditor = (editor: fabric.IText): void =>
+  editor.hiddenTextarea?.focus({ preventScroll: true })
+
 // 入力を終えて、内容を確定する
 export const stopTextEditing = (canvas: fabric.Canvas): void => {
   getActiveEditor(canvas)?.exitEditing()

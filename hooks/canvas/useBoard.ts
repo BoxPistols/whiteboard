@@ -28,6 +28,7 @@ import { useToolMode } from './useToolMode'
 import { useTouchGestures } from './useTouchGestures'
 import { useTransformCancel } from './useTransformCancel'
 import { useViewportControls } from './useViewportControls'
+import { useWritingFocus } from './useWritingFocus'
 
 // ボードの操作をまとめて有効にする。
 // 同じイベントを複数のフックが受け取るため、上から順に実行されることを前提にしている:
@@ -47,6 +48,7 @@ export const useBoard = (canvas: fabric.Canvas | null) => {
   useSelectionGestures(canvas)
   useHoverOutline(canvas)
   useInlineText(canvas)
+  useWritingFocus(canvas)
   useKeyboardReveal(canvas)
 
   useShapeTools(canvas)

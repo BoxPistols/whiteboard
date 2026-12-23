@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
+import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
+import { isImeKey } from '@/lib/dom/ime'
 import { isModalOpen } from '@/lib/editor/modals'
 import { openTarget } from '@/lib/editor/openTarget'
 import { writeNextSticky } from '@/lib/editor/stickyNeighbor'
@@ -81,10 +83,13 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || isModalOpen() || (e.key !== 'Enter' && e.key !== 'Tab')) return
+      if (isImeKey(e) || isModalOpen() || (e.key !== 'Enter' && e.key !== 'Tab')) return
       const editor = getActiveEditor(canvas)
       const isCommit = e.key === 'Enter' && (e.metaKey || e.ctrlKey)
       if (!editor || (e.key === 'Enter' && !isCommit)) return
+      // パネルの欄やボタンを使っている間は、次の欄へ移るなど、そこでの働きに任せる
+      const isElsewhere = isTypingTarget(e.target) || (!isCommit && isActivatableTarget(e.target))
+      if (isElsewhere && e.target !== editor.hiddenTextarea) return
       e.preventDefault()
       e.stopPropagation()
       const owner = getEditingOwner(editor)

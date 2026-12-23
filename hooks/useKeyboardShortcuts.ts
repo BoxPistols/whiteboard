@@ -1,33 +1,57 @@
 import { useEffect } from 'react'
+import type { fabric } from 'fabric'
 import { runCommand } from '@/lib/commands/commands'
 import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
+import { isImeKey } from '@/lib/dom/ime'
 import { isModalOpen } from '@/lib/editor/modals'
 import { findShortcutAction } from '@/lib/shortcuts'
 import { useCanvasStore } from '@/lib/store'
+import { focusEditor, getActiveEditor } from '@/lib/text/writing'
 
 // ブラウザの copy・cut・paste イベントで処理するため、キーの段階では何もしない
 const CLIPBOARD_ACTIONS = new Set(['copy', 'cut', 'paste'])
+// どの欄で打っている間も使う操作。ブラウザの拡大の代わりに、ボードの倍率を変える
+const TYPING_ACTIONS = new Set(['zoomIn', 'zoomOut', 'resetZoom'])
 // ボタンなどにフォーカスがあるときは、その部品の操作に使うキー
 const CONTROL_KEYS = new Set(['Enter', ' ', 'Tab'])
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'])
 const FUNCTION_KEY = /^F\d+$/
 // 押し続けたときに、繰り返してよい操作
 const REPEATABLE = /^(nudge:|undo$|redo$|zoomIn$|zoomOut$|selectNext$|selectPrevious$)/
+
+const isControlKey = (e: KeyboardEvent): boolean =>
+  CONTROL_KEYS.has(e.key) && isActivatableTarget(e.target)
+
+// 書いている文字へキーを渡す。文字は入力欄へそのまま入り、矢印や Esc は fabric が処理する
+const passToEditor = (editor: fabric.IText, e: KeyboardEvent): void => {
+  if (e.repeat || MODIFIER_KEYS.has(e.key) || isControlKey(e)) return
+  focusEditor(editor)
+  editor.onKeyDown(e)
+}
 
 // キー操作を、対応する操作へつなぐ
 export const useKeyboardShortcuts = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || isModalOpen() || isTypingTarget(e.target)) return
-      if (CONTROL_KEYS.has(e.key) && isActivatableTarget(e.target)) return
-      const action = findShortcutAction(e, useCanvasStore.getState().shortcuts)
-      if (!action || CLIPBOARD_ACTIONS.has(action)) return
+      if (e.defaultPrevented || isModalOpen()) return
+      const { fabricCanvas, shortcuts } = useCanvasStore.getState()
+      const editor = fabricCanvas && getActiveEditor(fabricCanvas)
+      const action = isImeKey(e) ? null : findShortcutAction(e, shortcuts)
+      const isHeld = e.metaKey || e.ctrlKey
+
+      const isTyping = !!editor || isTypingTarget(e.target)
+      if (isTyping && !(action && isHeld && TYPING_ACTIONS.has(action))) {
+        if (editor && !isTypingTarget(e.target)) passToEditor(editor, e)
+        return
+      }
+      if (!action || CLIPBOARD_ACTIONS.has(action) || isControlKey(e)) return
       if (e.repeat && !REPEATABLE.test(action)) {
         e.preventDefault()
         return
       }
       // ⌘D（ブックマーク）や F5 のようにブラウザにも働きのあるキーは、操作できないときも渡さない
       const hasRun = runCommand(action)
-      if (hasRun || e.metaKey || e.ctrlKey || FUNCTION_KEY.test(e.key)) e.preventDefault()
+      if (hasRun || isHeld || FUNCTION_KEY.test(e.key)) e.preventDefault()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
