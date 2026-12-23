@@ -1,7 +1,7 @@
 import type { fabric } from 'fabric'
 import { internalsOf } from '../canvas/internals'
 import { withoutDimming } from '../canvas/renderHooks'
-import { serializeCanvas } from '../canvas/serialize'
+import { serializeCanvas, type SerializedCanvas } from '../canvas/serialize'
 import { boxToScreen } from '../canvas/viewport'
 import { downloadBlob } from '../dom/download'
 import { getFollowers, isFrame } from '../frames/frames'
@@ -31,7 +31,8 @@ interface BoardFile extends Partial<PageContent> {
 const isPageContent = (raw: unknown): raw is PageContent => {
   if (!raw || typeof raw !== 'object') return false
   const { canvas, layers } = raw as Partial<PageContent>
-  return typeof canvas === 'object' && (layers === undefined || Array.isArray(layers))
+  const isBoard = canvas === null || Array.isArray((canvas as Partial<SerializedCanvas>)?.objects)
+  return isBoard && (layers === undefined || Array.isArray(layers))
 }
 
 // 以前の形式は、開いていた1ページの中身だけを持つ
@@ -134,6 +135,15 @@ export const exportSvg = (canvas: fabric.Canvas): Blob | null => {
   return svg ? new Blob([svg], { type: 'image/svg+xml' }) : null
 }
 
+// 開けないページがあっても、ほかのページは書き出せるようにする
+const parseCanvas = (canvasData: string | null): object | null => {
+  try {
+    return canvasData ? JSON.parse(canvasData) : null
+  } catch {
+    return null
+  }
+}
+
 // すべてのページと、部品・トークンを1つのファイルにする
 export const exportJson = (canvas: fabric.Canvas): Blob => {
   stopTextEditing(canvas)
@@ -143,7 +153,7 @@ export const exportJson = (canvas: fabric.Canvas): Blob => {
       const { name, notes, canvasData } = page
       // 開いているページは、まだ保存していない変更も含める
       if (page.id === currentPageId) return { name, notes, canvas: serializeCanvas(canvas), layers }
-      return { name, notes, canvas: canvasData && JSON.parse(canvasData), layers: page.layers }
+      return { name, notes, canvas: parseCanvas(canvasData), layers: page.layers }
     }),
     components,
     tokens: tokensData,

@@ -4,7 +4,7 @@ import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { stringifyCanvas } from '@/lib/canvas/serialize'
 import { isContentOutOfView } from '@/lib/canvas/viewport'
-import { loadPageContent } from '@/lib/editor/pageContent'
+import { parsePage, showPage } from '@/lib/editor/pageContent'
 import { hasSameContent, mergeSavedPages } from '@/lib/editor/pageList'
 import { reconcileLayers } from '@/lib/editor/reconcileLayers'
 import { rememberView, restoreView } from '@/lib/editor/viewMemory'
@@ -13,6 +13,7 @@ import { LOADING_PAGE_ID } from '@/lib/slices/pagesSlice'
 import { getDefaultBackground } from '@/lib/slices/themeSlice'
 import { loadPagesFromDB, onSavedElsewhere } from '@/lib/storage'
 import { useCanvasStore } from '@/lib/store'
+import type { Page } from '@/lib/storeHelpers'
 import { getTextSession } from '@/lib/text/inlineEditor'
 
 const SAVE_DELAY_MS = 500
@@ -25,6 +26,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     let isDisposed = false
     let isLoading = false
     let loadedId: string | null = null
+    const unreadableIds = new Set<string>()
     let saveTimer: ReturnType<typeof setTimeout> | undefined
     let adoptTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -53,11 +55,13 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
         scheduleSave()
         return
       }
-      // 大量の画像があると書き出しに失敗しうる。失敗しても操作は続けられるようにする
       try {
         updatePageData(currentPageId, stringifyCanvas(canvas), layers)
       } catch (e) {
         console.error('Auto-save serialization failed:', e)
+        // 画像が多く、1つの文字列に収まらないときは RangeError になる
+        const saveError = e instanceof RangeError ? 'full' : 'blocked'
+        setState({ saveStatus: 'error', saveError })
       }
     }
     const scheduleSave = () => {
@@ -77,23 +81,20 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       keepView()
     }
 
-    const loadPage = async (pageId: string): Promise<void> => {
-      const page = getState().pages.find((p) => p.id === pageId)
-      if (!page) return
+    const loadPage = async (page: Page): Promise<void> => {
+      const { id: pageId } = page
+      // 読み取れないときは、いまの内容に触れる前にここで例外になる
+      const content = parsePage(page)
       keepView()
+      loadedId = null
       getState().setLoadedPageId(LOADING_PAGE_ID)
       canvas.discardActiveObject()
       dropGroupSessions(canvas)
       setState({ openGroupIds: [] })
       getState().setLayers(page.layers ?? [])
-      try {
-        await loadPageContent(canvas, page)
-      } catch (e) {
-        console.error('Failed to load page canvas:', e)
-        getState().setLayers([])
-        canvas.clear()
-      }
+      const brokenCount = await showPage(canvas, content)
       if (isDisposed) return
+      if (brokenCount > 0) getState().setLoadNotice('brokenObjects')
       // 読み込みで消えたり巻き戻ったりした背景を、いまの設定に戻す
       const { canvasBackground, theme } = getState()
       canvas.backgroundColor = canvasBackground || getDefaultBackground(theme)
@@ -109,12 +110,29 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       getState().setLoadedPageId(pageId)
     }
 
+    // 開けないページは、上書きしないよう残したまま、前にいたページかほかのページへ移る
+    const leavePage = (id: string, previousId: string | null) => {
+      unreadableIds.add(id)
+      const { pages, addPage, setLoadNotice } = getState()
+      const readable = pages.filter((p) => !unreadableIds.has(p.id))
+      const next = readable.find((p) => p.id === previousId) ?? readable[0]
+      setState({ currentPageId: next?.id ?? addPage() })
+      setLoadNotice('brokenPage')
+    }
+
     // 読み込みの途中で別のページに切り替わったら、終わった後に最新のページを読み直す
     const openCurrentPage = async () => {
       while (!isDisposed && loadedId !== getState().currentPageId) {
-        const target = getState().currentPageId
-        await loadPage(target)
-        if (loadedId !== target) break
+        const { pages, currentPageId } = getState()
+        const page = pages.find((p) => p.id === currentPageId)
+        if (!page) return
+        const previousId = loadedId
+        try {
+          await loadPage(page)
+        } catch (e) {
+          console.error('Failed to open a page:', e)
+          leavePage(currentPageId, previousId)
+        }
       }
     }
     const syncPage = async () => {

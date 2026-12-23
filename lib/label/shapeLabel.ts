@@ -92,19 +92,23 @@ export const resolveLabelFill = (obj: fabric.Object): string =>
 
 export const labelTextOptions = (
   obj: fabric.Object,
-  label: ShapeLabel
-): fabric.ITextboxOptions => ({
-  width: getLabelBox(obj).width,
-  fontSize: label.fontSize,
-  fontFamily: LABEL_FONT_FAMILY,
-  fontWeight: label.bold ? 'bold' : 'normal',
-  textAlign: label.align,
-  lineHeight: LABEL_LINE_HEIGHT,
-  fill: resolveLabelFill(obj),
-  originX: 'center',
-  originY: 'center',
-  splitByGrapheme: true,
-})
+  label: Partial<ShapeLabel>
+): fabric.ITextboxOptions => {
+  // 読み込んだデータに書式が欠けていても描けるよう、既定の書式で補う
+  const { fontSize, align, bold } = createLabel(obj, label)
+  return {
+    width: getLabelBox(obj).width,
+    fontSize,
+    fontFamily: LABEL_FONT_FAMILY,
+    fontWeight: bold ? 'bold' : 'normal',
+    textAlign: align,
+    lineHeight: LABEL_LINE_HEIGHT,
+    fill: resolveLabelFill(obj),
+    originX: 'center',
+    originY: 'center',
+    splitByGrapheme: true,
+  }
+}
 
 interface LayoutCache {
   key: string

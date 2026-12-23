@@ -127,7 +127,18 @@ export const cloneLayers = (layers: Layer[], idMap: Map<string, string>): Layer[
   }))
 }
 
+// 文字ごとの書式が無い文字は、fabric では作れても書き出せないため補う
+const fillStyles = (node: SerializedObject): SerializedObject => ({
+  ...node,
+  ...(node.type === 'textbox' && !node.styles && { styles: [] }),
+  ...(node.objects && { objects: node.objects.map(fillStyles) }),
+})
+
 export const enliven = (objects: SerializedObject[]): Promise<fabric.Object[]> =>
   new Promise((resolve) => {
-    fabric.util.enlivenObjects(objects, (result: fabric.Object[]) => resolve(result), 'fabric')
+    fabric.util.enlivenObjects(
+      objects.map(fillStyles),
+      (result: fabric.Object[]) => resolve(result),
+      'fabric'
+    )
   })

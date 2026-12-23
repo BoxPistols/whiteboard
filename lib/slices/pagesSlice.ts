@@ -22,6 +22,9 @@ import { getLastPageId } from '../editor/viewMemory'
 // ページを読み込んでいる間の loadedPageId。どのページとも一致せず、途中の内容が保存されない
 export const LOADING_PAGE_ID = 'loading'
 
+// 読み込みのときに知らせること。壊れた要素を除いた・開けないページがあった・対応していないファイル
+export type LoadNotice = 'brokenObjects' | 'brokenPage' | 'unsupportedFile'
+
 // ファイルから読み込む1ページ分の内容
 export interface PageContent {
   name?: string
@@ -47,6 +50,9 @@ export interface PagesSlice {
   saveStatus: SaveStatus
   // 直っていない失敗。次に保存できるまで残る
   saveError: SaveError | null
+  // 閉じるまで残る
+  loadNotice: LoadNotice | null
+  setLoadNotice: (notice: LoadNotice | null) => void
   // 追加したページの id を返す（名前を省くと「ページ 2」のように付ける）
   addPage: (name?: string) => string
   renamePage: (id: string, name: string) => void
@@ -79,6 +85,8 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
     pagesInitStarted: false,
     saveStatus: 'saved' as SaveStatus,
     saveError: null,
+    loadNotice: null,
+    setLoadNotice: (loadNotice) => set({ loadNotice }),
     addPage: (name) => {
       const { pages } = get()
       const id = createPageId()

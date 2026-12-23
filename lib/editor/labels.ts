@@ -106,7 +106,6 @@ export const FILE_LABELS = {
   exportSvg: 'SVG で書き出す',
   exportPng: 'PNG で書き出す',
   importJson: 'JSON を読み込む',
-  importError: 'ファイルを読み込めませんでした。このツールで書き出した JSON か確認してください。',
   darkMode: 'ダークモード',
   reset: 'すべてのページを消去',
   resetConfirm:
@@ -154,6 +153,21 @@ export const SAVE_LABELS = {
   unreadable: {
     title: '前の内容を読み込めませんでした',
     hint: 'この画面を開き直してください。いま描いたものも、別のページとして残ります。',
+  },
+} as const
+
+export const LOAD_LABELS = {
+  brokenObjects: {
+    title: '読み込めない要素がありました',
+    hint: '壊れていた要素だけを除いて開きました。',
+  },
+  brokenPage: {
+    title: 'ページを開けませんでした',
+    hint: '内容が壊れています。元のデータは消さずに残しています。',
+  },
+  unsupportedFile: {
+    title: 'ファイルを読み込めませんでした',
+    hint: '読み込めるのは、画像と、「全ページを JSON で書き出す」で作ったファイルです。',
   },
 } as const
 

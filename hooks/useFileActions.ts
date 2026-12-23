@@ -1,9 +1,8 @@
 import { useRef } from 'react'
 import { downloadBlob } from '@/lib/dom/download'
-import { exportJson, exportPng, exportSvg, importBoardFile } from '@/lib/editor/exportBoard'
-import { getViewCenter } from '@/lib/canvas/viewport'
-import { insertImageFiles } from '@/lib/editor/images'
+import { exportJson, exportPng, exportSvg } from '@/lib/editor/exportBoard'
 import { FILE_LABELS } from '@/lib/editor/labels'
+import { openFiles } from '@/lib/editor/openFiles'
 import { useCanvasStore } from '@/lib/store'
 
 export type FileAction =
@@ -16,15 +15,6 @@ export type FileAction =
 
 const download = (blob: Blob | null, extension: string) => {
   if (blob) downloadBlob(blob, extension)
-}
-
-const importFile = async (file: File) => {
-  try {
-    await importBoardFile(file)
-  } catch (error) {
-    console.error('Failed to import JSON:', error)
-    window.alert(FILE_LABELS.importError)
-  }
 }
 
 // 書き出し・読み込み・消去。ファイルを選ぶ欄は、返り値の ref を付けて置いておく
@@ -43,21 +33,12 @@ export const useFileActions = () => {
     else if (window.confirm(FILE_LABELS.resetConfirm)) resetAll()
   }
 
-  // 選んだあと欄を空に戻し、同じファイルをもう一度選べるようにする
-  const takeFiles = (input: HTMLInputElement): File[] => {
-    const files = [...(input.files ?? [])]
-    input.value = ''
-    return files
-  }
-  const handleJson = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const [file] = takeFiles(e.target)
-    if (file) void importFile(file)
-  }
-  const handleImages = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = takeFiles(e.target)
-    const { fabricCanvas: canvas } = useCanvasStore.getState()
-    if (canvas && files.length > 0) void insertImageFiles(files, getViewCenter(canvas))
+  const handleFiles = ({ target }: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(target.files ?? [])]
+    // 同じファイルをもう一度選べるようにする
+    target.value = ''
+    if (files.length > 0) void openFiles(files)
   }
 
-  return { run, jsonRef, imageRef, handleJson, handleImages }
+  return { run, jsonRef, imageRef, handleFiles }
 }

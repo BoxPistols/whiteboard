@@ -88,7 +88,7 @@ export default function MainMenu() {
         ref={files.jsonRef}
         accept=".json,application/json"
         aria-label={FILE_LABELS.importJson}
-        onChange={files.handleJson}
+        onChange={files.handleFiles}
         {...HIDDEN_INPUT}
       />
       <input
@@ -96,7 +96,7 @@ export default function MainMenu() {
         accept="image/*"
         multiple
         aria-label={FILE_LABELS.addImage}
-        onChange={files.handleImages}
+        onChange={files.handleFiles}
         {...HIDDEN_INPUT}
       />
     </>
