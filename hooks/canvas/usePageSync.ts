@@ -11,7 +11,7 @@ import { rememberView, restoreView } from '@/lib/editor/viewMemory'
 import { dropGroupSessions } from '@/lib/groups/groupEditing'
 import { LOADING_PAGE_ID } from '@/lib/slices/pagesSlice'
 import { getDefaultBackground } from '@/lib/slices/themeSlice'
-import { loadPagesFromDB, onSavedElsewhere } from '@/lib/storage'
+import { keepUnsaved, loadPagesFromDB, onSavedElsewhere } from '@/lib/storage'
 import { useCanvasStore } from '@/lib/store'
 import type { Page } from '@/lib/storeHelpers'
 import { getTextSession } from '@/lib/text/inlineEditor'
@@ -76,9 +76,11 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
         getState().pages.map((p) => p.id)
       )
     }
-    const flush = () => {
+    // 閉じられてもよい状態にする。まだ残せていない変更があれば false
+    const flush = (): boolean => {
       if (saveTimer) save()
       keepView()
+      return keepUnsaved()
     }
 
     const loadPage = async (page: Page): Promise<void> => {
@@ -211,6 +213,10 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     const handleHidden = () => {
       if (document.visibilityState === 'hidden') flush()
     }
+    // 画像が多くて控えきれないときなどに限り、閉じてよいかをブラウザに確かめてもらう
+    const handleLeave = (e: BeforeUnloadEvent) => {
+      if (!flush()) e.preventDefault()
+    }
 
     const unlisten = listen(canvas, {
       'object:modified': handleChange,
@@ -237,6 +243,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       else adoptWhenIdle()
     })
     document.addEventListener('visibilitychange', handleHidden)
+    window.addEventListener('beforeunload', handleLeave)
     window.addEventListener('pagehide', flush)
     void syncPage()
     return () => {
@@ -247,6 +254,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       unlistenTabs()
       unsubscribe()
       document.removeEventListener('visibilitychange', handleHidden)
+      window.removeEventListener('beforeunload', handleLeave)
       window.removeEventListener('pagehide', flush)
     }
   }, [canvas])

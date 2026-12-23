@@ -20,10 +20,12 @@ interface Place {
 }
 
 const PAGES: Place = { name: 'all', latest: 'twb-pages-latest', extra: 'twb-pages' }
+const LIBRARY_PREFIX = 'twb-library-'
+const LATEST_SUFFIX = '-latest'
 
 const libraryPlace = (name: string): Place => {
-  const key = `twb-library-${name}`
-  return { name: key, latest: `${key}-latest`, extra: key }
+  const key = LIBRARY_PREFIX + name
+  return { name: key, latest: key + LATEST_SUFFIX, extra: key }
 }
 
 // --- 保存の状態 ---
@@ -62,8 +64,18 @@ const getChannel = (): BroadcastChannel | null => {
 export function onSavedElsewhere(listener: (record: SavedRecord) => void): () => void {
   const target = getChannel()
   const handleMessage = (e: MessageEvent<SavedRecord>) => listener(e.data)
+  // 書き終える前に閉じたタブは知らせを送れないため、控えが残ったことで気付く
+  const handleStorage = ({ key, newValue }: StorageEvent) => {
+    if (!key || !newValue) return
+    if (key === PAGES.latest) listener('pages')
+    else if (key.startsWith(LIBRARY_PREFIX) && key.endsWith(LATEST_SUFFIX)) listener('library')
+  }
   target?.addEventListener('message', handleMessage)
-  return () => target?.removeEventListener('message', handleMessage)
+  window.addEventListener('storage', handleStorage)
+  return () => {
+    target?.removeEventListener('message', handleMessage)
+    window.removeEventListener('storage', handleStorage)
+  }
 }
 
 const announce = (record: SavedRecord): void => getChannel()?.postMessage(record)
@@ -100,6 +112,8 @@ const transact = <T>(
     tx.oncomplete = () => resolve(request.result)
     // 容量が足りないときは error が起きず、abort だけが届く
     tx.onabort = () => reject(tx.error ?? request.error)
+    // 続けて頼むことは無いので、すぐに確定させる。閉じる直前の保存が打ち切られにくくなる
+    tx.commit()
   })
 
 const access = async <T>(
@@ -127,6 +141,8 @@ const access = async <T>(
 const isReadable = new Map<string, boolean>()
 // 続けて保存したとき、古い方のやり直しが新しい内容を上書きしないようにするための番号
 const turns = new Map<string, number>()
+// 書き終えていない内容と、localStorage に控えるときの名前
+const unsaved = new Map<string, { key: string; items: unknown[] }>()
 
 const hasDB = (): boolean => typeof indexedDB !== 'undefined'
 
@@ -139,23 +155,28 @@ const readCopy = <T>(key: string): T[] | null => {
   }
 }
 
-// 書き終えたら true。後から始めた保存に任せて、書かずに終えたら false
+// 書き終えたら true。後から始めた保存があれば、結果はそちらに任せて false
 const write = async (place: Place, items: unknown[]): Promise<boolean> => {
   const turn = (turns.get(place.name) ?? 0) + 1
   turns.set(place.name, turn)
   const isOutdated = () => turns.get(place.name) !== turn
   const canUseDB = isReadable.get(place.name) === true
+  const key = canUseDB ? place.latest : place.extra
+  unsaved.set(place.name, { key, items })
   if (canUseDB) {
     try {
       await access('readwrite', (store) => store.put(items, place.name), isOutdated)
+      if (isOutdated()) return false
       localStorage.removeItem(place.latest)
+      unsaved.delete(place.name)
       return true
     } catch (error) {
       if (isOutdated()) return false
       console.warn('IndexedDB save failed, falling back to localStorage:', error)
     }
   }
-  localStorage.setItem(canUseDB ? place.latest : place.extra, JSON.stringify(items))
+  localStorage.setItem(key, JSON.stringify(items))
+  unsaved.delete(place.name)
   return true
 }
 
@@ -188,6 +209,20 @@ const load = async <T>(place: Place, merge: (saved: T[], extra: T[]) => T[]): Pr
 }
 
 // --- 公開API ---
+
+// 閉じる直前に呼ぶ。IndexedDB への書き込みは閉じると途中で打ち切られることがあるため、
+// 書き終えていない内容を localStorage に控える。控えきれないものがあれば false
+export const keepUnsaved = (): boolean =>
+  [...unsaved.values()]
+    .map(({ key, items }) => {
+      try {
+        localStorage.setItem(key, JSON.stringify(items))
+        return true
+      } catch {
+        return false
+      }
+    })
+    .every(Boolean)
 
 export async function savePagesToDB(pages: Page[]): Promise<void> {
   notifyStatus('saving')

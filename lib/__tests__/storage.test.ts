@@ -10,10 +10,12 @@ interface FakeRequest {
   onerror?: () => void
 }
 
-// 保存に使う機能だけを持つ、IndexedDB の代わり。failing に入れた段階を失敗させる
+// 保存に使う機能だけを持つ、IndexedDB の代わり。failing に入れた段階を失敗させ、
+// isStuck の間に始めた読み書きは、終わらせずに残す
 const createFakeDB = () => {
   const records = new Map<string, unknown>()
   const failing = new Map<Step, DOMException>()
+  const stuck: (() => void)[] = []
 
   const transaction = () => {
     const request: FakeRequest = { error: null }
@@ -21,6 +23,7 @@ const createFakeDB = () => {
       error: null as DOMException | null,
       oncomplete: () => {},
       onabort: () => {},
+      commit: () => {},
       objectStore: () => ({
         get: (key: string) => run('get', () => structuredClone(records.get(key))),
         put: (value: unknown, key: string) =>
@@ -29,7 +32,7 @@ const createFakeDB = () => {
     }
     const run = (step: Step, action: () => unknown) => {
       const error = failing.get(step)
-      setTimeout(() => {
+      const finish = () => {
         if (error) {
           tx.error = error
           tx.onabort()
@@ -37,7 +40,9 @@ const createFakeDB = () => {
         }
         request.result = action()
         tx.oncomplete()
-      })
+      }
+      if (fake.isStuck) stuck.push(finish)
+      else setTimeout(finish)
       return request
     }
     return tx
@@ -52,7 +57,8 @@ const createFakeDB = () => {
     })
     return request
   }
-  return { records, failing, api: { open } }
+  const fake = { records, failing, stuck, isStuck: false, api: { open } }
+  return fake
 }
 
 const page = (id: string, name: string, canvasData: string | null = null): Page => ({
@@ -173,6 +179,51 @@ describe('ページの保存', () => {
   })
 })
 
+describe('書き終える前に閉じたとき', () => {
+  // 保存を始めたまま、書き込みが終わっていない状態にする
+  const startSaving = async (...contents: string[]) => {
+    const tab = await openTab()
+    await tab.loadPagesFromDB()
+    db.isStuck = true
+    contents.forEach((content) => void tab.savePagesToDB([page('a', '1', content)]))
+    await vi.waitFor(() => expect(db.stuck).toHaveLength(contents.length))
+    db.isStuck = false
+    return tab
+  }
+
+  it('控えに残し、開き直すとその続きから始まる', async () => {
+    const tab = await startSaving('A')
+    expect(tab.keepUnsaved()).toBe(true)
+    expect(await (await openTab()).loadPagesFromDB()).toEqual([page('a', '1', 'A')])
+  })
+
+  it('閉じずに書き終えたら、控えを消す', async () => {
+    const tab = await startSaving('A')
+    tab.keepUnsaved()
+    db.stuck.forEach((finish) => finish())
+    await vi.waitFor(() => expect(tab.statuses.at(-1)).toBe('saved'))
+    expect(localStorage.length).toBe(0)
+    expect(tab.keepUnsaved()).toBe(true)
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('先に始めた保存が終わっても、後の分の控えは残す', async () => {
+    const tab = await startSaving('古い', '新しい')
+    tab.keepUnsaved()
+    db.stuck[0]()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(await (await openTab()).loadPagesFromDB()).toEqual([page('a', '1', '新しい')])
+  })
+
+  it('控えきれないときは、そのことを返す', async () => {
+    const tab = await startSaving('A')
+    vi.mocked(localStorage.setItem).mockImplementation(() => {
+      throw FULL
+    })
+    expect(tab.keepUnsaved()).toBe(false)
+  })
+})
+
 describe('別のタブとの連絡', () => {
   it('保存したことを、ほかのタブにだけ知らせる', async () => {
     const here = await openTab()
@@ -186,5 +237,21 @@ describe('別のタブとの連絡', () => {
     await vi.waitFor(() => expect(onThere).toHaveBeenCalledTimes(2))
     expect(onThere.mock.calls).toEqual([['pages'], ['library']])
     expect(onHere).not.toHaveBeenCalled()
+  })
+
+  it('書き終える前に閉じたタブが控えを残したことも知らせる', async () => {
+    const onSaved = vi.fn()
+    const unlisten = (await openTab()).onSavedElsewhere(onSaved)
+    const change = (key: string, newValue: string | null) =>
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue }))
+    change('twb-pages-latest', '[]')
+    change('twb-library-components-latest', '[]')
+    // 控えを消したことと、ほかの設定の変更は知らせない
+    change('twb-pages-latest', null)
+    change('twb-theme', 'dark')
+    expect(onSaved.mock.calls).toEqual([['pages'], ['library']])
+    unlisten()
+    change('twb-pages-latest', '[]')
+    expect(onSaved).toHaveBeenCalledTimes(2)
   })
 })
