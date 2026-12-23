@@ -376,8 +376,6 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       drag.copies = copies
       copies.forEach((copy, i) => originals[i] && swapIdentity(originals[i], copy))
       get().syncLayerOrder()
-      // 並びの中で入れ替わった分を、詰め直す
-      get().settleFrames()
       lastDuplicate = {
         ids: idsOf(roots),
         from: { x: data.center.x - moved.x, y: data.center.y - moved.y },
