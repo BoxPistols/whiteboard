@@ -7,7 +7,7 @@ import { applyCurrentStyles } from '@/lib/slices/componentHelpers'
 import { useCanvasStore } from '@/lib/store'
 
 // 画面の明暗・背景色・デザイントークンの変更を、ボードの要素に反映する。
-// 色の見え方だけを変えるため、履歴や自動保存は動かさない
+// 色の見え方だけを変えるため、取り消しの回数は増やさず、自動保存も動かさない
 export const useCanvasTheme = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
@@ -39,6 +39,8 @@ export const useCanvasTheme = (canvas: fabric.Canvas | null) => {
     const unsubscribe = subscribe((state, previous) => {
       const isBoardChanged = getBoardColor(state) !== getBoardColor(previous)
       if (isBoardChanged || state.tokensData !== previous.tokensData) applyStyles()
+      // 記録も合わせておかないと、次に何も変えずに書き終えたときなどに、色の違いが変更として残る
+      if (isBoardChanged && state.history.length > 0) getState().amendHistory()
     })
     return () => {
       unlisten()

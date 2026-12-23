@@ -31,6 +31,7 @@ const HISTORY_ENTRY = {
   tokensData: store().tokensData,
   componentEdit: null,
   selectedIds: [],
+  boardColor: '',
 }
 
 setupCanvasContext()

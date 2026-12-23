@@ -1,6 +1,6 @@
 import type { fabric } from 'fabric'
 import { boxToScreen } from '../canvas/viewport'
-import { SELECTION_COLOR, SELECTION_TEXT_ON_LIGHT } from '../editor/uiColors'
+import { SELECTION_TEXT_ON_DARK, SELECTION_TEXT_ON_LIGHT } from '../editor/uiColors'
 import { getSceneBox, type SceneBox } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { pickReadableTextColor, TEXT_ON_LIGHT } from '../label/shapeLabel'
@@ -62,7 +62,7 @@ export const isOnTitle = (canvas: fabric.Canvas, frame: fabric.Object, p: Point2
 export const drawFrameTitles = (canvas: fabric.Canvas, ctx: CanvasRenderingContext2D): void => {
   const selected = new Set(canvas.getActiveObjects())
   const color = pickReadableTextColor(null, canvas.backgroundColor)
-  const selectedColor = color === TEXT_ON_LIGHT ? SELECTION_TEXT_ON_LIGHT : SELECTION_COLOR
+  const selectedColor = color === TEXT_ON_LIGHT ? SELECTION_TEXT_ON_LIGHT : SELECTION_TEXT_ON_DARK
   canvas
     .getObjects()
     .filter((o) => isFrame(o) && o.visible !== false)

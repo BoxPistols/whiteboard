@@ -40,6 +40,8 @@ interface HistorySnapshot {
   tokensData: TokensData
   componentEdit: ComponentEditSession | null
   selectedIds: string[]
+  // 記録したときのボードの色。要素の色は、これに合わせて決まっている
+  boardColor: string
 }
 
 // Undo/Redo 履歴のスライス。store.ts(モノリス)からの段階的分割（fabric 依存）。
@@ -160,6 +162,8 @@ const applyHistorySnapshot = async (
     unlisten()
     set({ isUndoRedoAction: false })
   }
+  // 明暗を切り替える前の記録は、いまの明暗に合わせて決め直した色に置き換える
+  if (snapshot.boardColor !== getBoardColor(get())) get().amendHistory()
 }
 
 export const createHistorySlice: StateCreator<CanvasStore, [], [], HistorySlice> = (set, get) => {
@@ -177,7 +181,15 @@ export const createHistorySlice: StateCreator<CanvasStore, [], [], HistorySlice>
     try {
       const board = recordBoard(fabricCanvas, previous?.board)
       const selectedIds = readSelectedIds(fabricCanvas)
-      return { board, layers: [...layers], components, tokensData, componentEdit, selectedIds }
+      return {
+        board,
+        layers: [...layers],
+        components,
+        tokensData,
+        componentEdit,
+        selectedIds,
+        boardColor: getBoardColor(get()),
+      }
     } catch (e) {
       console.warn('Failed to snapshot canvas for history:', e)
       return null
