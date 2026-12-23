@@ -1,14 +1,9 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { ChevronRightIcon } from '@/components/icons'
+import { useRowOverflow } from '@/hooks/useRowOverflow'
 import { keepBoardFocus } from '@/lib/dom/focus'
-
-interface Overflow {
-  isScrollable: boolean
-  hasStart: boolean
-  hasEnd: boolean
-}
 
 // 矢印の下になる範囲は見せず、その先で少しずつ現す
 const FADE = { from: '1.75rem', to: '3rem' }
@@ -41,33 +36,7 @@ function ScrollArrow({ side, onScroll }: ScrollArrowProps) {
 // 横に並べた操作。入りきらないときは指で送れ、続きがある側の端に矢印を出す（押しても送れる）
 export default function ScrollRow({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [overflow, setOverflow] = useState<Overflow>({
-    isScrollable: false,
-    hasStart: false,
-    hasEnd: false,
-  })
-
-  const update = () => {
-    const row = ref.current
-    if (!row) return
-    const rest = row.scrollWidth - row.clientWidth
-    const next = {
-      isScrollable: rest > 1,
-      hasStart: row.scrollLeft > 1,
-      hasEnd: rest - row.scrollLeft > 1,
-    }
-    setOverflow((o) =>
-      o.isScrollable === next.isScrollable &&
-      o.hasStart === next.hasStart &&
-      o.hasEnd === next.hasEnd
-        ? o
-        : next
-    )
-  }
-  // 中身が変わるたびに調べ直す
-  useLayoutEffect(update)
-
-  const { isScrollable, hasStart, hasEnd } = overflow
+  const { isScrollable, hasStart, hasEnd, update } = useRowOverflow(ref)
   const mask = `linear-gradient(to right, transparent ${hasStart ? FADE.from : 0}, black ${hasStart ? FADE.to : 0}, black calc(100% - ${hasEnd ? FADE.to : '0rem'}), transparent calc(100% - ${hasEnd ? FADE.from : '0rem'}))`
   const scroll = (direction: 1 | -1) => {
     const row = ref.current
