@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
-import { listen, type CanvasEvent } from '@/lib/canvas/events'
+import { CANVAS_CLOSE_EVENT, listen, type CanvasEvent } from '@/lib/canvas/events'
 import { isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { isContentOutOfView } from '@/lib/canvas/viewport'
 import { parsePage, showPage } from '@/lib/editor/pageContent'
@@ -258,7 +258,26 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       if (!flush()) e.preventDefault()
     }
 
+    // 保存を済ませて、以後は何もしない。画面が例外で外れたときなど、フックの片付けの順番では
+    // キャンバスが先に空になるため、その前の知らせ（CANVAS_CLOSE_EVENT）で行う
+    const close = () => {
+      if (isDisposed) return
+      flush()
+      isDisposed = true
+      // 作り直された空のキャンバスを、開いているページの内容とみなさないようにする
+      getState().setLoadedPageId(LOADING_PAGE_ID)
+      clearTimeout(pagesTimer)
+      clearTimeout(instancesTimer)
+      unlisten()
+      unlistenTabs()
+      unsubscribe()
+      document.removeEventListener('visibilitychange', handleHidden)
+      window.removeEventListener('beforeunload', handleLeave)
+      window.removeEventListener('pagehide', handleClose)
+    }
+
     const unlisten = listen(canvas, {
+      [CANVAS_CLOSE_EVENT]: close,
       'object:modified': handleChange,
       'object:added': handleChange,
       'object:removed': handleChange,
@@ -289,17 +308,6 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     window.addEventListener('beforeunload', handleLeave)
     window.addEventListener('pagehide', handleClose)
     void syncPage()
-    return () => {
-      flush()
-      isDisposed = true
-      clearTimeout(pagesTimer)
-      clearTimeout(instancesTimer)
-      unlisten()
-      unlistenTabs()
-      unsubscribe()
-      document.removeEventListener('visibilitychange', handleHidden)
-      window.removeEventListener('beforeunload', handleLeave)
-      window.removeEventListener('pagehide', handleClose)
-    }
+    return close
   }, [canvas])
 }

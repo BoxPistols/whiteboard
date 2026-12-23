@@ -9,6 +9,8 @@ export type CanvasEvent = fabric.IEvent & {
 export const ENDPOINT_MOVE_EVENT = 'object:endpoint'
 // フレームの見出しを書き換えるときに出すイベント
 export const FRAME_RENAME_EVENT = 'frame:rename'
+// キャンバスを片付ける直前に出すイベント。片付けると中身が消えるため、保存はここで済ませる
+export const CANVAS_CLOSE_EVENT = 'canvas:close'
 
 type Handlers = Record<string, (event: CanvasEvent) => void>
 

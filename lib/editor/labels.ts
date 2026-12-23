@@ -227,5 +227,13 @@ export const LOAD_LABELS = {
   },
 } as const
 
+// 画面の表示で例外が起きたとき
+export const CRASH_LABELS = {
+  title: '画面を表示できませんでした',
+  kept: '描いた内容は、このブラウザに残っています',
+  partlyKept: '最後に保存できた所までの内容が、このブラウザに残っています',
+  reopen: '開き直す',
+} as const
+
 export const SCALE_LABEL = '線や文字も一緒に拡大縮小'
 export const SCALE_HINT = 'オンの間は、角をつまむと線の太さや文字も含めて比例で変わります'

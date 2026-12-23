@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { fabric } from 'fabric'
-import { listen } from '@/lib/canvas/events'
+import { CANVAS_CLOSE_EVENT, listen } from '@/lib/canvas/events'
 import { installInteractionPolicy } from '@/lib/canvas/interaction'
 import { installRenderHooks } from '@/lib/canvas/renderHooks'
 import { installFractionDigits } from '@/lib/canvas/serialize'
@@ -67,11 +67,14 @@ export const useFabricCanvas = (ref: RefObject<HTMLCanvasElement | null>): fabri
     useCanvasStore.getState().setFabricCanvas(next)
     setCanvas(next)
     return () => {
+      next.fire(CANVAS_CLOSE_EVENT)
       observer.disconnect()
       unlisten()
       setCanvas(null)
       useCanvasStore.getState().setFabricCanvas(null)
       next.dispose()
+      // この後に動くほかのフックの片付けから描画を頼まれても、描く先が無い
+      next.requestRenderAll = () => next
     }
   }, [ref])
 
