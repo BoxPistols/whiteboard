@@ -20,6 +20,7 @@ import {
 } from '@/lib/editor/shapeFactory'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
+import { getActiveEditor } from '@/lib/text/writing'
 
 interface Draft {
   tool: BoxTool
@@ -50,6 +51,8 @@ export const useShapeTools = (canvas: fabric.Canvas | null) => {
     const handleDown = (event: CanvasEvent) => {
       const { selectedTool } = useCanvasStore.getState()
       if (!isBoxTool(selectedTool) || !isPrimaryDown(event)) return
+      // 道具を固定したまま、書いている付箋の中を押したときは、重ねて置かずに書き続ける
+      if (getActiveEditor(canvas)) return
       draft = { tool: selectedTool, start: getDrawPoint(canvas, event.e), obj: null }
       setCustomAction(canvas, true)
     }

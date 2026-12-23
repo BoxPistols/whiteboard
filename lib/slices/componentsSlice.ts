@@ -9,16 +9,15 @@ import type {
 import { captureNodes } from '../components/captureNodes'
 import { COMPONENTS_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
 import {
-  applyOverrides,
   buildContent,
   buildInstance,
+  changesText,
+  overrideNodes,
   readPlacement,
-  rebuildInstance,
   resolveVariant,
   syncInstances,
 } from '../components/instance'
-import { hasInstanceChanges, mergeOverride } from '../components/instanceChanges'
-import { hasLayout, layoutPlaced } from '../components/instanceLayout'
+import { hasInstanceChanges } from '../components/instanceChanges'
 import { findRenames, isNamedAfter, renameLayersOnCanvas } from '../components/instanceNames'
 import { dependsOn, mergeDefinitions, readDefinitions } from '../components/library'
 import { isInstance } from '../components/nodePaths'
@@ -31,12 +30,14 @@ import { withFrameMembers } from '../frames/frames'
 import { getSceneBox, getSceneCenter, unionBoxes } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { loadLibraryRecord, saveLibraryRecord } from '../storage'
-import { getActiveTarget, getEditingOwner } from '../text/editingOwner'
+import { getActiveTarget } from '../text/editingOwner'
 import {
   applyCurrentStyles,
   commitComponents,
   isStillOnBoard,
+  needsRelayout,
   placementAt,
+  relayoutInstances,
   rebuildSelected,
   renameOnOtherPages,
   swapForInstance,
@@ -212,19 +213,9 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
       ? canvas?.getObjects().find((o) => o.data?.id === instanceId)
       : getActiveTarget(canvas)
     if (!canvas || !isInstance(target) || !target.data) return
-    const overrides = mergeOverride(target.data.overrides, nodeKey, patch)
-    target.data = { ...target.data, overrides }
-    applyOverrides(target, { [nodeKey]: patch })
-    if (patch.text !== undefined) {
-      const definition = get().components.find((c) => c.id === target.data?.componentId)
-      const isWriting = getEditingOwner(canvas.getActiveObject()) === target
-      if (!target.data.size) layoutPlaced(target)
-      // 大きさを決めて置いたものは、元の部品から並べ直した後に、その大きさに合わせる。
-      // 書いている間は、書いている要素が入れ替わらないよう、終わるまで待つ
-      else if (definition && hasLayout(target) && !isWriting) {
-        await rebuildInstance(target, definition)
-        applyCurrentStyles(get, canvas)
-      }
+    overrideNodes(target, { [nodeKey]: patch })
+    if (changesText(patch) && needsRelayout(canvas, target)) {
+      await relayoutInstances(get, canvas, [target])
     }
     target.setCoords()
     canvas.requestRenderAll()

@@ -15,8 +15,10 @@ import { DEFAULT_LAYOUT, isFrame } from '../frames/frames'
 import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
 import type { AlignMode } from '../slices/editSlice'
+import { toggleBoldCommand } from './bold'
 import type { Command, CommandContext, CommandTable, MenuOrigin } from './commandTypes'
 import { connectCommand } from './connect'
+import { redoCommand, undoCommand } from './history'
 import { lockCommand, hideCommand } from './lockHide'
 import { addToSelectionCommand, removeFromSelectionCommand } from './pressSelection'
 import {
@@ -28,6 +30,7 @@ import {
   selectAll,
   selectSibling,
 } from './selection'
+import { writingCommands } from './writing'
 
 const TOOLS: Tool[] = [
   'select',
@@ -107,14 +110,9 @@ const restack = (mode: StackMode): Command => ({
 })
 
 const editCommands: CommandTable = {
-  undo: {
-    isEnabled: ({ state }) => state.canUndo(),
-    run: ({ state }) => state.undo(),
-  },
-  redo: {
-    isEnabled: ({ state }) => state.canRedo(),
-    run: ({ state }) => state.redo(),
-  },
+  undo: undoCommand,
+  redo: redoCommand,
+  toggleBold: toggleBoldCommand,
   copy: {
     isEnabled: hasSelection,
     run: ({ state }) => {
@@ -243,6 +241,7 @@ const COMMANDS: CommandTable = {
   ...nudgeCommands,
   ...alignCommands,
   ...editCommands,
+  ...writingCommands,
   ...structureCommands,
   ...viewCommands,
 }

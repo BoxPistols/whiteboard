@@ -1,14 +1,18 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
+import { isInFloating } from '@/lib/dom/floating'
+import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
+import { isImeKey } from '@/lib/dom/ime'
 import { isModalOpen } from '@/lib/editor/modals'
-import { openTarget } from '@/lib/editor/openTarget'
+import { openAt } from '@/lib/editor/openTarget'
 import { writeNextSticky } from '@/lib/editor/stickyNeighbor'
 import { isSticky } from '@/lib/label/shapeLabel'
 import { useCanvasStore } from '@/lib/store'
 import { getEditingOwner } from '@/lib/text/editingOwner'
 import { getTextSession } from '@/lib/text/inlineEditor'
-import { fitTextWidth } from '@/lib/text/textObject'
+import { recordStyleStep, trackInputHistory } from '@/lib/text/inputHistory'
+import { fitTypedText } from '@/lib/text/textObject'
 import { isTextObject } from '@/lib/text/textTypes'
 import { getActiveEditor, stopTextEditing } from '@/lib/text/writing'
 
@@ -25,22 +29,22 @@ interface FrameRenderer {
 export const useInlineText = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
-    // ダブルクリックの1回目より前から、文字を入力していたか
+    // ダブルクリックの1回目より前から、文字を入力していたか（外を押したのなら、もう確定している）
     let wasEditing = false
 
     const handleDownBefore = (event: CanvasEvent) => {
       if ((event.e as MouseEvent).detail > 1) return
-      const editor = getActiveEditor(canvas)
-      wasEditing = !!editor && canvas.findTarget(event.e, false) === editor
+      wasEditing = !!getActiveEditor(canvas)
     }
 
     const handleDoubleClick = (event: CanvasEvent) => {
       if (useCanvasStore.getState().selectedTool !== 'select') return
-      // 入力中のダブルクリックは、単語の選択として扱う
-      if (wasEditing) return
+      // 入力中のダブルクリックは、単語の選択として扱う。
+      // 書き始めたばかりの文字のすぐそばを続けて押したときは、そのまま書き続ける
+      if (wasEditing || (!event.target && getActiveEditor(canvas))) return
       const target =
         event.target?.type === 'activeSelection' ? canvas.findTarget(event.e, true) : event.target
-      openTarget(canvas, target, canvas.getPointer(event.e))
+      openAt(canvas, target, canvas.getPointer(event.e))
       // fabric がこの後に単語を選択し直すため、最後に全体を選択する
       queueMicrotask(() => {
         getActiveEditor(canvas)?.selectAll()
@@ -50,14 +54,16 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
 
     const handleTextChanged = ({ target }: CanvasEvent) => {
       if (!target || getEditingOwner(target)) return
-      fitTextWidth(target)
+      fitTypedText(target)
       canvas.requestRenderAll()
     }
 
     // 何も書かずに終えた文字は、ボードに残さない。
     // fabric が続けて出すイベントは、ボードにあることを前提にしているため、その前に取り除く
     const handleEditingEntered = ({ target }: CanvasEvent) => {
-      if (!isTextObject(target) || getEditingOwner(target)) return
+      if (!isTextObject(target)) return
+      trackInputHistory(canvas, target)
+      if (getEditingOwner(target)) return
       const handleExit = () => {
         target.off('editing:exited', handleExit)
         if (target.text?.trim()) return
@@ -81,10 +87,16 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || isModalOpen() || (e.key !== 'Enter' && e.key !== 'Tab')) return
+      if (isImeKey(e) || isModalOpen() || (e.key !== 'Enter' && e.key !== 'Tab')) return
       const editor = getActiveEditor(canvas)
       const isCommit = e.key === 'Enter' && (e.metaKey || e.ctrlKey)
       if (!editor || (e.key === 'Enter' && !isCommit)) return
+      // パネルの欄やボタン、メニューを使っている間は、次の欄へ移るなど、そこでの働きに任せる
+      const isElsewhere =
+        isTypingTarget(e.target) ||
+        isInFloating(e.target) ||
+        (!isCommit && isActivatableTarget(e.target))
+      if (isElsewhere && e.target !== editor.hiddenTextarea) return
       e.preventDefault()
       e.stopPropagation()
       const owner = getEditingOwner(editor)
@@ -99,6 +111,7 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
       'mouse:dblclick': handleDoubleClick,
       'text:changed': handleTextChanged,
       'text:editing:entered': handleEditingEntered,
+      'object:modified': () => recordStyleStep(canvas),
       'after:render': handleAfterRender,
     })
     document.addEventListener('keydown', handleKeyDown, true)

@@ -112,7 +112,9 @@ export default function SelectionBar({ isFloating }: SelectionBarProps) {
   if (!canvas || !box || !props?.kind) return null
 
   const getTarget = () => toClientRect(canvas, box)
-  const actions = <SelectionActions props={props} isWriting={isWriting} isDocked={!isFloating} />
+  const actions = (
+    <SelectionActions canvas={canvas} props={props} isWriting={isWriting} isDocked={!isFloating} />
+  )
   if (!isFloating) return <DockedBar getTarget={getTarget}>{actions}</DockedBar>
   return (
     <FloatingBar

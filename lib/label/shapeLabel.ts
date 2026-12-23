@@ -13,6 +13,8 @@ export const TEXT_ON_DARK = '#ffffff'
 
 const SHAPE_PADDING = 10
 const STICKY_PADDING = 16
+// 図形を手で縮めるときは、文字の上下の余白をここまで詰められる（付箋は詰めない）
+const TIGHT_PADDING = 2
 const LUMINANCE_THRESHOLD = 0.5
 const DEFAULT_SURFACE = '#ffffff'
 const LABEL_TYPES = new Set(['rect', 'ellipse', 'circle', 'polygon'])
@@ -187,12 +189,26 @@ export const getLabelSize = (obj: fabric.Object): TextSize | null => {
   return textbox && { width: textbox.width ?? 0, height: textbox.height ?? 0 }
 }
 
-// 文字を収めるのに必要な図形の高さ（拡大率を掛けた後の値）
-export const getRequiredHeight = (obj: fabric.Object, textHeight?: number): number => {
-  if (!hasLabelText(obj) && textHeight === undefined) return 0
+// 文字を収めるのに必要な図形の高さ（拡大率を掛けた後の値）。roomy は余白を取ったとき、tight は詰めたとき
+const getRequiredHeights = (
+  obj: fabric.Object,
+  textHeight = hasLabelText(obj) ? layoutLabel(obj).height : undefined
+): { roomy: number; tight: number } => {
+  if (textHeight === undefined) return { roomy: 0, tight: 0 }
   const { heightRatio, padding } = getLabelBox(obj)
-  const height = textHeight ?? layoutLabel(obj as LabelledObject).height ?? 0
-  return Math.ceil((height + padding * 2) / heightRatio)
+  const heightWith = (space: number) => Math.ceil((textHeight + space * 2) / heightRatio)
+  const tightPadding = isSticky(obj) ? padding : Math.min(TIGHT_PADDING, padding)
+  return { roomy: heightWith(padding), tight: heightWith(tightPadding) }
+}
+
+// 手で決めた高さを控える。文字の余白より低くしたときは、詰めたまま保つ
+export const keepHeight = (obj: fabric.Object, height: number): void => {
+  const { isTight: _removed, ...data } = obj.data ?? {}
+  const { roomy, tight } = getRequiredHeights(obj)
+  const isTight = height < roomy && tight < roomy
+  obj.data = isTight
+    ? { ...data, isTight, minHeight: Math.max(height, tight) }
+    : { ...data, minHeight: height }
 }
 
 // 文字がはみ出さないよう図形の高さを合わせる。上端は動かさず、手で決めた高さより小さくはしない
@@ -200,7 +216,8 @@ export const fitLabel = (obj: fabric.Object, textHeight?: number): boolean => {
   if (!obj.data || !canHaveLabel(obj) || isLinearObject(obj)) return false
   const current = (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1)
   const minimum = obj.data.minHeight ?? current
-  const next = Math.max(minimum, getRequiredHeight(obj, textHeight))
+  const { roomy, tight } = getRequiredHeights(obj, textHeight)
+  const next = obj.data.isTight && tight <= minimum ? minimum : Math.max(minimum, roomy)
   if (Math.abs(next - current) < 0.5) return false
   // 広げる前の高さを控えておき、文字が減ったら戻せるようにする
   if (obj.data.minHeight === undefined) obj.data = { ...obj.data, minHeight: current }

@@ -8,6 +8,7 @@ import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
 import type { Point2D } from '@/lib/geometry/linear'
 import { isModalOpen } from '@/lib/editor/modals'
 import { useCanvasStore } from '@/lib/store'
+import { getActiveEditor } from '@/lib/text/writing'
 
 const LEFT_BUTTON = 0
 const MIDDLE_BUTTON = 1
@@ -110,6 +111,8 @@ export const useViewportControls = (canvas: fabric.Canvas | null) => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.isComposing || isModalOpen()) return
       if (isTypingTarget(e.target) || isActivatableTarget(e.target)) return
+      // 書いている途中の空白は、文字として入れる
+      if (getActiveEditor(canvas)) return
       e.preventDefault()
       if (isSpaceDown) return
       isSpaceDown = true

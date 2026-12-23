@@ -149,13 +149,14 @@ describe('求めた大きさに合わせる', () => {
     expect(getObjectSize(group).height).toBeCloseTo(200, 1)
   })
 
-  it('文字に押されて届かない図形も、文字を消せば入れた高さになる', () => {
+  it('文字に押されて届かない図形は、文字が収まる高さで止まり、文字を消しても変わらない', () => {
     const shape = new fabric.Rect({ width: 200, height: 100, strokeWidth: 0, data: { id: 'a' } })
     setLabel(shape, { text: '一二三四五\n六七八九十\n十一' })
     resizeObjectTo(shape, { height: 30 })
-    expect(getObjectSize(shape).height).toBeGreaterThan(30)
+    const { height } = getObjectSize(shape)
+    expect(height).toBeGreaterThan(30)
     setLabel(shape, { text: '' })
-    expect(getObjectSize(shape).height).toBeCloseTo(30)
+    expect(getObjectSize(shape).height).toBeCloseTo(height)
   })
 
   it('文字だけの要素は、高さを入れると文字の大きさごと変わる', () => {

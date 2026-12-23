@@ -1,11 +1,11 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import type { fabric } from 'fabric'
 import AlignmentPanel from '@/components/AlignmentPanel'
 import CommandButton from '@/components/board/CommandButton'
 import {
   AlignLeftIcon,
-  CheckIcon,
   ComponentIcon,
   CopyIcon,
   EditIcon,
@@ -18,7 +18,6 @@ import {
 } from '@/components/icons'
 import LayoutControl from '@/components/controls/LayoutControl'
 import VariantControl from '@/components/controls/VariantControl'
-import IconButton from '@/components/ui/IconButton'
 import MenuButton from '@/components/ui/MenuButton'
 import PopoverButton from '@/components/ui/PopoverButton'
 import ScrollRow from '@/components/ui/ScrollRow'
@@ -28,16 +27,11 @@ import { COMPONENT_LABELS } from '@/lib/components/componentConstants'
 import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
 import { togglePanel } from '@/lib/editor/panels'
 import { useCanvasStore, type ObjectProperties } from '@/lib/store'
-import { stopTextEditing } from '@/lib/text/writing'
 import StyleActions from './StyleActions'
+import WritingActions from './WritingActions'
 
 const MIN_DISTRIBUTE = 3
 const PANEL_ID = 'properties'
-
-const finishWriting = () => {
-  const { fabricCanvas: canvas } = useCanvasStore.getState()
-  if (canvas) stopTextEditing(canvas)
-}
 
 // 並んだ操作のまとまり。中身があるときだけ、後ろに区切りを入れる
 const Section = ({ children }: { children: ReactNode }) => (
@@ -48,6 +42,7 @@ const Section = ({ children }: { children: ReactNode }) => (
 )
 
 interface SelectionActionsProps {
+  canvas: fabric.Canvas
   props: ObjectProperties
   // 文字を書いている途中
   isWriting: boolean
@@ -132,22 +127,13 @@ function StructureActions({ props }: StructureActionsProps) {
 }
 
 // 選んだ要素の種類に合わせて、よく使う操作だけを並べる。残りは「その他」と右のパネルにある
-export default function SelectionActions({ props, isWriting, isDocked }: SelectionActionsProps) {
-  if (isWriting) {
-    return (
-      <>
-        <StyleActions props={props} isWriting />
-        {/* 指で操作する端末には Esc が無いため、書き終えるボタンを出す */}
-        <IconButton
-          label={PANEL_LABELS.done}
-          onClick={finishWriting}
-          className="hidden text-accent-ink touch:inline-flex"
-        >
-          <CheckIcon />
-        </IconButton>
-      </>
-    )
-  }
+export default function SelectionActions({
+  canvas,
+  props,
+  isWriting,
+  isDocked,
+}: SelectionActionsProps) {
+  if (isWriting) return <WritingActions canvas={canvas} props={props} isDocked={isDocked} />
 
   const actions = (
     <>

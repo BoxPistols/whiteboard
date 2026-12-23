@@ -3,7 +3,6 @@ import type { fabric } from 'fabric'
 import { CANVAS_CLOSE_EVENT, listen, type CanvasEvent } from '@/lib/canvas/events'
 import { internalsOf } from '@/lib/canvas/internals'
 import { ACTION_CANCEL_EVENT, isPointerActionActive } from '@/lib/canvas/pointerAction'
-import { stringifyCanvas } from '@/lib/canvas/serialize'
 import { isContentOutOfView } from '@/lib/canvas/viewport'
 import { parsePage, showPage } from '@/lib/editor/pageContent'
 import { hasSameContent, mergeSavedPages } from '@/lib/editor/pageList'
@@ -16,7 +15,7 @@ import { keepUnsaved, loadPagesFromDB, onSavedElsewhere } from '@/lib/storage'
 import { useCanvasStore, type CanvasStore } from '@/lib/store'
 import type { Page } from '@/lib/storeHelpers'
 import { getActiveEditor, stopTextEditing } from '@/lib/text/writing'
-import { readWritingPlace, resumeWriting } from '@/lib/text/writingPlace'
+import { readWritingPlace, resumeWriting } from '@/lib/text/resumeWriting'
 
 const SAVE_DELAY_MS = 500
 

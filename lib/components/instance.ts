@@ -22,7 +22,8 @@ import type {
   InstancePlacement,
   NodeOverride,
 } from './componentTypes'
-import { layoutGroup } from './instanceLayout'
+import { mergeOverride } from './instanceChanges'
+import { layoutGroup, layoutPlaced } from './instanceLayout'
 import { foldLegacyKeys } from './legacyOverrides'
 import { findNode, isInstance, normalizeNodes } from './nodePaths'
 
@@ -58,8 +59,12 @@ export const buildContent = async (objects: SerializedObject[]): Promise<Compone
   return describeGroup((only ?? new fabric.Group(items)) as fabric.Group)
 }
 
-// 文字の差し替えで幅が変わっても、中央揃えのラベルは中央に保つ
-const setNodeText = (obj: fabric.IText, text: string, siblings: fabric.Object[]) => {
+// 文字の差し替えや太字で幅が変わっても、中央揃えのラベルは中央に保つ
+const setNodeText = (
+  obj: fabric.IText,
+  { text, bold }: NodeOverride,
+  siblings: fabric.Object[]
+): void => {
   const before = getParentPlaneBox(obj)
   const centerX = (before.left + before.right) / 2
   const isCentered = siblings.some((s) => {
@@ -71,7 +76,10 @@ const setNodeText = (obj: fabric.IText, text: string, siblings: fabric.Object[])
       Math.abs((box.left + box.right) / 2 - centerX) <= CENTER_TOLERANCE
     )
   })
-  obj.set({ text })
+  obj.set({
+    ...(text !== undefined && { text }),
+    ...(bold !== undefined && { fontWeight: bold ? 'bold' : 'normal' }),
+  })
   fitTextWidth(obj)
   if (isCentered) {
     obj.setPositionByOrigin(new fabric.Point(centerX, obj.getCenterPoint().y), 'center', 'center')
@@ -101,20 +109,42 @@ const paintNode = (target: fabric.Object, { fill, stroke, textFill }: NodeOverri
 const applyNodeOverride = (group: fabric.Object, key: string, override: NodeOverride): void => {
   const target = findNode(group, key)
   if (!target) return
-  const { text } = override
   const parent = (target.group ?? group) as fabric.Group
-  if (text !== undefined) {
-    if (isTextObject(target)) setNodeText(target, text, parent.getObjects())
-    else if (canHaveLabel(target)) setLabel(target, { text })
+  const { text, bold } = override
+  const isTextChanged = changesText(override)
+  if (isTextChanged) {
+    if (isTextObject(target)) setNodeText(target, override, parent.getObjects())
+    else if (canHaveLabel(target)) {
+      setLabel(target, {
+        ...(text !== undefined && { text }),
+        ...(bold !== undefined && { bold }),
+      })
+    }
   }
   paintNode(target, override)
   markDirty(target)
   // 文字がはみ出した場合も、外側のグループの描画範囲に収める
-  if (text !== undefined) refitAncestors(parent)
+  if (isTextChanged) refitAncestors(parent)
 }
 
-export const applyOverrides = (group: fabric.Object, overrides: InstanceOverrides): void =>
+const applyOverrides = (group: fabric.Object, overrides: InstanceOverrides): void =>
   Object.entries(overrides).forEach(([key, o]) => applyNodeOverride(group, key, o))
+
+// 文字の幅が変わる変更か
+export const changesText = ({ text, bold }: NodeOverride): boolean =>
+  text !== undefined || bold !== undefined
+
+// 部品の中の要素を、置いた先でだけ変える。前の変更は、同じ項目だけを置き換える
+export const overrideNodes = (instance: fabric.Object, patches: InstanceOverrides): void => {
+  const overrides = Object.entries(patches).reduce<InstanceOverrides | undefined>(
+    (merged, [key, patch]) => mergeOverride(merged, key, patch),
+    instance.data?.overrides
+  )
+  instance.data = { ...instance.data, overrides }
+  applyOverrides(instance, patches)
+  // 文字の幅が変わったら、中身を並べ直す。大きさを決めて置いたものは、作り直して合わせる（relayoutInstances）
+  if (!instance.data.size && Object.values(patches).some(changesText)) layoutPlaced(instance)
+}
 
 // 表示する見た目を選ぶ。バリアントが消えていたら、最初の見た目に戻す
 export const resolveVariant = (

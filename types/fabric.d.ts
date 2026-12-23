@@ -14,6 +14,7 @@ declare module 'fabric' {
         type?: 'arrow' | 'sticky' | 'instance' | 'frame' | 'diamond' | 'triangle'
         label?: ShapeLabel // 図形の中の文字
         minHeight?: number // 文字に合わせて伸びた図形が、文字が減ったときに戻る高さ
+        isTight?: boolean // 文字の上下の余白を詰めて、手で低くした図形
         connect?: ConnectorEnds // 線・矢印の両端がつながっている相手
         name?: string // フレームの見出し。部品の中では、利用者が付けた名前
         layout?: FrameLayout // フレーム内の自動配置
@@ -21,6 +22,7 @@ declare module 'fabric' {
         heads?: LineHeads // 矢じりを付ける端（未指定は終点のみ）
         isDashed?: boolean // 破線（間隔は線の太さに合わせて決める）
         isAutoWidth?: boolean // 文字の長さに合わせて幅が伸びる文字
+        wrapWidth?: number // 狭い画面で折り返した幅（文字の大きさ 20px のとき。未指定は既定の幅）
         headScale?: number // 矢じりの倍率（K ツールでの拡大時のみ変化する）
         lockAspect?: boolean // 縦横比を固定してリサイズする
         nodeId?: string // コンポーネント内の要素を版をまたいで対応付けるID

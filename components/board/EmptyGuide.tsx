@@ -2,6 +2,7 @@
 
 import type { ComponentType } from 'react'
 import { ArrowIcon, RectangleIcon, StickyIcon, TextIcon, type IconProps } from '@/components/icons'
+import { useIsGuideVisible } from '@/hooks/useIsGuideVisible'
 import { useShortcutText } from '@/hooks/useShortcutText'
 import { keepBoardFocus } from '@/lib/dom/focus'
 import { GUIDE_LABELS } from '@/lib/editor/labels'
@@ -22,12 +23,9 @@ const Key = ({ children }: { children: string }) => (
 // 何も置いていないボードの中央に出す案内。押すと、その場に最初の要素が置かれる
 export default function EmptyGuide() {
   const canvas = useCanvasStore((s) => s.fabricCanvas)
-  const isEmpty = useCanvasStore(
-    (s) =>
-      s.pagesInitialized && !s.componentEdit && s.layers.length === 0 && s.selectedTool === 'select'
-  )
+  const isVisible = useIsGuideVisible()
   const textOf = useShortcutText()
-  if (!canvas || !isEmpty) return null
+  if (!canvas || !isVisible) return null
 
   return (
     <section

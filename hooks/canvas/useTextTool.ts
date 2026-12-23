@@ -5,26 +5,32 @@ import { ACTION_CANCEL_EVENT, isActionCancelled, setCustomAction } from '@/lib/c
 import { addDraft } from '@/lib/editor/drafts'
 import { finishTool, getDrawPoint, isPrimaryDown } from '@/lib/editor/drawing'
 import { SELECTION_COLOR } from '@/lib/editor/uiColors'
+import { findWritingPlace, getTextMargin, startWritingIn } from '@/lib/editor/writingPlace'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
 import { createTextAt } from '@/lib/text/createText'
 import { startTextEditing } from '@/lib/text/inlineEditor'
-import { stopTextEditing } from '@/lib/text/writing'
+import { getActiveEditor } from '@/lib/text/writing'
 
 // これより横に広くドラッグしたら、その幅で折り返す文字にする（画面上の px）
 const MIN_DRAG_WIDTH_PX = 24
 const GUIDE_DASH = 4
 
 interface Draft {
+  // 押した位置と、それをグリッドに合わせた、文字を置く位置
+  pressed: Point2D
   start: Point2D
   guide: fabric.Rect | null
 }
 
-// 文字を置く。クリックならその場から、ドラッグなら描いた幅で折り返す文字として書き始める
+// 文字を書く。クリックなら、そこにある文字や図形に書き足し、無ければその場に新しく置く。
+// ドラッグなら、描いた幅で折り返す新しい文字にする
 export const useTextTool = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
     let draft: Draft | null = null
+    // 中の文字を書くために、この道具で開いたグループ
+    let openedIds: string[] | null = null
 
     const discard = () => {
       const guide = draft?.guide
@@ -35,8 +41,10 @@ export const useTextTool = (canvas: fabric.Canvas | null) => {
 
     const handleDown = (event: CanvasEvent) => {
       if (useCanvasStore.getState().selectedTool !== 'text' || !isPrimaryDown(event)) return
-      stopTextEditing(canvas)
-      draft = { start: getDrawPoint(canvas, event.e), guide: null }
+      // 道具を固定したまま、書いている文字を押したときは、そのまま書き続ける
+      if (getActiveEditor(canvas)) return
+      const pressed = canvas.getPointer(event.e)
+      draft = { pressed, start: getDrawPoint(canvas, event.e), guide: null }
       setCustomAction(canvas, true)
     }
 
@@ -65,13 +73,33 @@ export const useTextTool = (canvas: fabric.Canvas | null) => {
       canvas.requestRenderAll()
     }
 
-    const handleUp = () => {
+    // 開いたままのグループには、次に置く文字まで入ってしまうため、先に閉じる
+    const closeOpened = () => {
+      const { openGroupIds, exitAllGroups } = useCanvasStore.getState()
+      if (openedIds === openGroupIds) exitAllGroups()
+      openedIds = null
+    }
+
+    const writeInPlace = (point: Point2D, e: Event): boolean => {
+      const place = findWritingPlace(canvas, point, getTextMargin(e))
+      const before = useCanvasStore.getState().openGroupIds
+      if (!place || !startWritingIn(canvas, place, false)) return false
+      const { openGroupIds } = useCanvasStore.getState()
+      if (openGroupIds !== before) openedIds = openGroupIds
+      // 押した所から書き足す
+      getActiveEditor(canvas)?.setCursorByClick(e)
+      return true
+    }
+
+    const handleUp = (event: CanvasEvent) => {
       if (!draft || isActionCancelled(canvas)) return
-      const { start, guide } = draft
+      const { pressed, start, guide } = draft
       const width = guide?.width
       const point = guide ? { x: guide.left ?? start.x, y: guide.top ?? start.y } : start
       discard()
       finishTool()
+      closeOpened()
+      if (!guide && writeInPlace(pressed, event.e)) return
       const text = createTextAt(point, { width })
       useCanvasStore.getState().insertObjects([text], { record: false })
       startTextEditing(canvas, text)

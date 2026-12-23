@@ -4,6 +4,7 @@ import type { FrameLayout } from '../frames/frameTypes'
 // インスタンスごとの上書き。要素の nodeId をキーに持つ
 export interface NodeOverride {
   text?: string
+  bold?: boolean
   // 塗り。文字だけの要素では、文字の色
   fill?: string
   stroke?: string

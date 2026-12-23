@@ -280,3 +280,7 @@ export const CopyIcon = createPath(
   'CopyIcon',
   'M10 8h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM5 16a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1'
 )
+export const PasteIcon = createPath(
+  'PasteIcon',
+  'M9 4H6a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3M9 3h6v3H9zM12 10.5V17M9 14l3 3 3-3'
+)

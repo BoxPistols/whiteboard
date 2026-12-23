@@ -11,7 +11,7 @@ interface TextOptions {
   width?: number
 }
 
-// 前回選んだ色と大きさで文字を作る。色をまだ選んでいなければ、背景に合う色にする
+// 前回選んだ色・大きさ・太字で文字を作る。色をまだ選んでいなければ、背景に合う色にする
 export const createTextAt = (point: Point2D, options: TextOptions = {}): fabric.Textbox => {
   const { styleDefaults, theme, fabricCanvas } = useCanvasStore.getState()
   const fontSize = styleDefaults.fontSize ?? DEFAULT_FONT_SIZE
@@ -19,5 +19,9 @@ export const createTextAt = (point: Point2D, options: TextOptions = {}): fabric.
     styleDefaults.textFill || pickReadableTextColor(null, fabricCanvas?.backgroundColor ?? null)
   // クリックで置くときは、1行目の中央がクリックした高さにくるようにする
   const top = options.width === undefined ? point.y - (fontSize * LABEL_LINE_HEIGHT) / 2 : point.y
-  return createTextObject({ x: point.x, y: top }, { fill, fontSize, theme }, options)
+  return createTextObject(
+    { x: point.x, y: top },
+    { fill, fontSize, bold: styleDefaults.bold, theme },
+    { ...options, canvas: fabricCanvas }
+  )
 }

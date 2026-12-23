@@ -8,9 +8,28 @@ export const getActiveEditor = (canvas: fabric.Canvas): fabric.IText | null => {
   return isTextObject(active) && active.isEditing ? active : null
 }
 
+// 書いている文字の入力欄へ、フォーカスを戻す
+export const focusEditor = (editor: fabric.IText): void =>
+  editor.hiddenTextarea?.focus({ preventScroll: true })
+
 // 入力を終えて、内容を確定する
 export const stopTextEditing = (canvas: fabric.Canvas): void => {
-  getActiveEditor(canvas)?.exitEditing()
+  const editor = getActiveEditor(canvas)
+  if (!editor) return
+  editor.exitEditing()
+  // 選択の枠とつまみを、すぐに出す
+  canvas.requestRenderAll()
+}
+
+// カーソルの位置と選択範囲を控えて、元に戻すための関数を返す
+export const holdCaret = (canvas: fabric.Canvas): (() => void) => {
+  const editor = getActiveEditor(canvas)
+  const { selectionStart = 0, selectionEnd = 0 } = editor ?? {}
+  return () => {
+    if (!editor?.isEditing) return
+    editor.setSelectionStart(selectionStart)
+    editor.setSelectionEnd(selectionEnd)
+  }
 }
 
 // 文字を書き始めたときと、書き終えたときに知らせる。
@@ -19,7 +38,7 @@ export const listenWriting = (
   canvas: fabric.Canvas,
   onChange: (isWriting: boolean) => void
 ): (() => void) => {
-  let isWriting = false
+  let isWriting = !!getActiveEditor(canvas)
   const update = () => {
     const next = !!getActiveEditor(canvas)
     if (next === isWriting) return

@@ -14,11 +14,17 @@ interface ClearArea {
   bottom: number
 }
 
-// 上に浮かせた道具のうち、上下の端に付けたもの（data-overlay="top" か "bottom"）に隠れていない範囲。
+// 端末のキーボードにも、上に浮かせた道具のうち上下の端に付けたもの（data-overlay="top" か "bottom"）にも
+// 隠れていない範囲。
 // キャンバスの左上から測った、画面上の位置で表す
 export const getClearArea = (canvas: fabric.Canvas): ClearArea => {
   const board = canvas.getElement().getBoundingClientRect()
   const area = { left: 0, top: 0, right: canvas.getWidth(), bottom: canvas.getHeight() }
+  const viewport = window.visualViewport
+  if (viewport) {
+    area.top = Math.max(area.top, viewport.offsetTop - board.top)
+    area.bottom = Math.min(area.bottom, viewport.offsetTop + viewport.height - board.top)
+  }
   document.querySelectorAll<HTMLElement>(EDGE_SELECTOR).forEach((el) => {
     const box = el.getBoundingClientRect()
     // 開いているパネルの上にある道具は、ボードを隠していない

@@ -6,11 +6,11 @@ import { cancelPointerAction, startMarquee } from '@/lib/canvas/pointerAction'
 import { panBy, zoomAt } from '@/lib/canvas/viewport'
 import { TOUCH_DRAG_SLOP } from '@/lib/dom/pointer'
 import { selectedObjectsOf } from '@/lib/editor/objectProps'
-import { openTarget } from '@/lib/editor/openTarget'
+import { openAt } from '@/lib/editor/openTarget'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
 import { getActiveTarget } from '@/lib/text/editingOwner'
-import { getActiveEditor } from '@/lib/text/writing'
+import { getActiveEditor, holdCaret } from '@/lib/text/writing'
 
 const LONG_PRESS_MS = 500
 const DOUBLE_TAP_MS = 300
@@ -45,6 +45,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
     let wasEditing = false
     // 触れる前に選んでいた要素
     let selected: fabric.Object[] = []
+    let restoreCaret = () => {}
 
     const stopPress = () => {
       if (pressTimer) clearTimeout(pressTimer)
@@ -67,6 +68,8 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
     const startPinch = (touches: TouchList) => {
       const [a, b] = [pointOf(touches[0]), pointOf(touches[1])]
       cancelPointerAction(canvas)
+      // 1本目の指で動いたカーソルを、触れる前の位置へ戻す
+      restoreCaret()
       gesture = 'pinch'
       last = middleOf(a, b)
       spread = distance(a, b)
@@ -95,6 +98,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       wasEditing = !!getActiveEditor(canvas)
       const active = getActiveTarget(canvas)
       selected = active ? selectedObjectsOf(active) : []
+      restoreCaret = holdCaret(canvas)
       pressTimer = setTimeout(handlePress, LONG_PRESS_MS)
     }
 
@@ -164,7 +168,9 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       const isTap = gesture === 'touch' && !isMoved && !isCancelled
       if (gesture === 'hold' && !isCancelled) openMenu()
       gesture = 'none'
-      if (!isTap || wasEditing || useCanvasStore.getState().selectedTool !== 'select') return
+      // 書いている文字の中のタップは、カーソルを動かすだけ。外を押して書き終えたのなら、1回目のタップに数える
+      const isMovingCaret = wasEditing && !!getActiveEditor(canvas)
+      if (!isTap || isMovingCaret || useCanvasStore.getState().selectedTool !== 'select') return
       const at = pointOf(e.changedTouches[0])
       const time = Date.now()
       const isDouble =
@@ -174,7 +180,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       lastTap = isDouble ? null : { at, time }
       if (!isDouble) return
       const target = canvas.findTarget(e, true) as fabric.Object | undefined
-      openTarget(canvas, target, canvas.getPointer(e))
+      openAt(canvas, target, canvas.getPointer(e))
     }
 
     const options = { capture: true, passive: false }

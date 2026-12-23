@@ -6,12 +6,18 @@ import { readLongPress } from '@/lib/canvas/longPress'
 import { cancelPointerAction, isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { toScene } from '@/lib/canvas/viewport'
 import { runCommand } from '@/lib/commands/commands'
-import { getBoardMenu, UNLOCK_ID, type BoardMenuItem } from '@/lib/commands/boardMenu'
+import {
+  getBoardMenu,
+  getWritingMenu,
+  UNLOCK_ID,
+  type BoardMenuItem,
+} from '@/lib/commands/boardMenu'
 import type { MenuOrigin } from '@/lib/commands/commandTypes'
 import type { AnchorRect } from '@/lib/dom/placement'
 import { revealSelection } from '@/lib/editor/reveal'
 import { getSelectionRect } from '@/lib/editor/selectionRect'
 import { useCanvasStore } from '@/lib/store'
+import { isPressingEditor } from '@/lib/text/inlineEditor'
 import { stopTextEditing } from '@/lib/text/writing'
 
 // 選んだ要素にちょうど重ねて貼ると、貼れたことが分からないため、ずらす幅
@@ -47,6 +53,13 @@ export const useBoardMenu = (canvas: fabric.Canvas | null) => {
     if (!canvas) return
     if (isPointerActionActive(canvas)) {
       cancelPointerAction(canvas)
+      return
+    }
+    // 書いている文字の上では、書き終えずに、その文字に使う操作を並べる
+    if (isPressingEditor(canvas, e.nativeEvent)) {
+      const origin = { at: canvas.getPointer(e.nativeEvent) }
+      const groups = getWritingMenu()
+      if (groups.length > 0) setMenu({ x: e.clientX, y: e.clientY, origin, groups })
       return
     }
     stopTextEditing(canvas)

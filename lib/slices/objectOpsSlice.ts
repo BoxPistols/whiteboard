@@ -1,7 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { fabric } from 'fabric'
 import type { CanvasStore, ObjectProperties } from '../store'
-import { recordInstanceResize } from '../components/instanceChanges'
 import { isInstance } from '../components/nodePaths'
 import { disconnect } from '../connectors/connectors'
 import { readItem, writeItem } from '../dom/safeStorage'
@@ -9,7 +8,6 @@ import { applyProperty, styleToRemember, type PropertyValue } from '../editor/ap
 import { adjustDefaultTextColors } from '../editor/autoTextColor'
 import {
   getPaintedColorKeys,
-  isAspectLocked,
   kindOfObject,
   readSelectionProps,
   selectedObjectsOf,
@@ -24,6 +22,7 @@ import { getActiveTarget } from '../text/editingOwner'
 import { dropTokenRefs, refKeysFor } from '../tokens/refKeys'
 import type { BindableProp } from '../tokens/tokenConstants'
 import { applyResolvedValue, coerceForProp, resolveToken } from '../tokens/tokenResolver'
+import { needsRelayout, relayoutInstances } from './componentHelpers'
 import { getDefaultBackground } from './themeSlice'
 
 const AUTO_INVERT_KEY = 'twb-auto-invert-text'
@@ -79,6 +78,17 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
     set({ selectedObjectProps: readSelectionProps(active) })
   }
 
+  // 太さが変わると文字の幅も変わるため、部品の中を並べ直す
+  const relayoutBold = async (canvas: fabric.Canvas, active: fabric.Object) => {
+    const instances: fabric.Object[] = []
+    walkObjects(active, (o) => {
+      if (isInstance(o) && needsRelayout(canvas, o)) instances.push(o)
+    })
+    if (instances.length === 0) return
+    await relayoutInstances(get, canvas, instances)
+    commit(canvas, active)
+  }
+
   return {
     // デフォルト ON（既定色テキストのみ背景に応じて自動反転）
     autoInvertText: true,
@@ -103,6 +113,7 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       const style = Object.assign({}, ...targets.map((o) => styleToRemember(o, key, value)))
       if (Object.keys(style).length > 0) get().setStyleDefaults(style)
       commit(canvas, active)
+      if (key === 'bold') void relayoutBold(canvas, active)
     },
     replaceGroupColor: (from, to) => {
       const { fabricCanvas: canvas, theme } = get()

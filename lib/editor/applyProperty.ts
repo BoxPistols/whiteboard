@@ -11,6 +11,7 @@ import {
   setStrokeWidth,
 } from '../geometry/resize'
 import { isSticky, markDirty } from '../label/shapeLabel'
+import { setInstanceBold } from '../text/bold'
 import { writeTextStyle, type TextStyle } from '../text/textStyle'
 import { isTextObject } from '../text/textTypes'
 import { dropTokenRefs } from '../tokens/refKeys'
@@ -98,7 +99,10 @@ export const applyProperty = (
 ): void => {
   if (obj.type === 'group' && STYLE_KEYS.has(key)) {
     // インスタンスの見た目は、部品の側か上書きで変える
-    if (obj.data?.type === 'instance') return
+    if (obj.data?.type === 'instance') {
+      if (key === 'bold') setInstanceBold(obj, value === true)
+      return
+    }
     ;(obj as fabric.Group).getObjects().forEach((o) => applyProperty(o, key, value, theme))
     // 線の太さや文字の大きさで、中の要素の大きさが変わることがある
     refitGroupInPlace(obj)
@@ -137,6 +141,7 @@ export const styleToRemember = (
   if (kind === 'sticky') return key === 'fill' ? { stickyColor: color } : {}
   if (kind === 'text') {
     if (key === 'textFill') return { textFill: color }
+    if (key === 'bold') return { bold: value === true }
     return key === 'fontSize' ? { fontSize: size } : {}
   }
   if (kind === 'linear') {

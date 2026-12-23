@@ -7,6 +7,7 @@ import { SELECTION_COLOR } from '@/lib/editor/uiColors'
 import { getSceneBox, unionBoxes } from '@/lib/geometry/absolute'
 import { getGroupMembers } from '@/lib/groups/groupEditing'
 import { useCanvasStore } from '@/lib/store'
+import { getActiveEditor } from '@/lib/text/writing'
 
 const OUTLINE_MARGIN = 6
 const OUTLINE_DASH = [4, 4]
@@ -19,6 +20,8 @@ export const useGroupEditing = (canvas: fabric.Canvas | null) => {
     const handleDownBefore = ({ e }: CanvasEvent) => {
       const store = useCanvasStore.getState()
       if (store.openGroupIds.length === 0 || store.selectedTool !== 'select') return
+      // ここまで書き続けているなら、押したのは書いている文字
+      if (getActiveEditor(canvas)) return
       let target = canvas.findTarget(e, false) as fabric.Object | undefined
       while (!target && useCanvasStore.getState().openGroupIds.length > 0) {
         store.exitGroup()

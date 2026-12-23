@@ -5,10 +5,11 @@ import { toScreen } from '../canvas/viewport'
 import { isInstance } from '../components/nodePaths'
 import { isFrame } from '../frames/frames'
 import { isOnTitle } from '../frames/frameTitle'
-import type { Point2D } from '../geometry/linear'
+import { isLinearObject, type Point2D } from '../geometry/linear'
 import { useCanvasStore } from '../store'
 import { createTextAt } from '../text/createText'
 import { isTextEditable, startTextEditing } from '../text/inlineEditor'
+import { findWritingPlace, isHollow, isInsideHollow, startWritingIn } from './writingPlace'
 
 // 部品の中から、文字を書き換えられる要素を探す（point の下にあるものを優先する）
 const findTextIn = (
@@ -44,19 +45,33 @@ export const writeTextAt = (canvas: fabric.Canvas, point: Point2D): void => {
   startTextEditing(canvas, text)
 }
 
-// 要素の中を開く。グループなら中へ入り、文字を持てるものなら書き始める。
-// フレームの見出しでは名前を変え、何もない場所（フレームの内側を含む）では、新しい文字を書き始める
-export const openTarget = (
-  canvas: fabric.Canvas,
-  target: fabric.Object | null | undefined,
-  point: Point2D
-): void => {
-  if (target && isFrame(target) && isOnTitle(canvas, target, toScreen(canvas, point))) {
-    canvas.fire(FRAME_RENAME_EVENT, { target })
-  } else if (!target || isFrame(target)) writeTextAt(canvas, point)
-  else if (isInstance(target)) {
+// 要素の中を開く。グループなら中へ入り、文字を持てるものなら書き始める
+export const openTarget = (canvas: fabric.Canvas, target: fabric.Object, point: Point2D): void => {
+  if (isInstance(target)) {
     const node = findTextIn(canvas, target, point)
     if (node) startTextEditing(canvas, node, { instance: target })
   } else if (target.type === 'group') enterGroupAt(canvas, target, point)
   else startTextEditing(canvas, target)
+}
+
+// ダブルクリックやダブルタップで押した所を開く。フレームの見出しでは名前を変え、
+// 何もない所（フレームと、塗りの無い図形の内側を含む）では、そこを囲む図形の文字か、新しい文字を書き始める
+export const openAt = (
+  canvas: fabric.Canvas,
+  target: fabric.Object | null | undefined,
+  point: Point2D
+): void => {
+  if (isFrame(target) && isOnTitle(canvas, target, toScreen(canvas, point))) {
+    canvas.fire(FRAME_RENAME_EVENT, { target })
+    return
+  }
+  const place = findWritingPlace(canvas, point)
+  if (!target || isFrame(target) || isInsideHollow(canvas, target, point)) {
+    if (!place || !startWritingIn(canvas, place)) writeTextAt(canvas, point)
+    return
+  }
+  // 塗りの無い図形の下にあるものを押したことになっていても、見えている手前の図形に書く
+  const isBehind = !isHollow(target) && !isLinearObject(target)
+  if (isBehind && place && isHollow(place.node) && !place.node.group) startWritingIn(canvas, place)
+  else openTarget(canvas, target, point)
 }

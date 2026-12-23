@@ -22,6 +22,7 @@ export interface StyleDefaults {
   penWidth?: number
   // 文字
   fontSize?: number
+  bold?: boolean
 }
 
 // スタイル既定値のスライス。store.ts(モノリス)からの段階的分割。
@@ -50,6 +51,7 @@ const STRING_KEYS = [
   'penStroke',
 ] as const
 const NUMBER_KEYS = ['strokeWidth', 'lineWidth', 'penWidth', 'fontSize'] as const
+const BOOLEAN_KEYS = ['bold'] as const
 
 // 汚染された localStorage を弾くため、各フィールドを明示的に型検証する
 const sanitize = (raw: unknown): Partial<StyleDefaults> => {
@@ -67,6 +69,10 @@ const sanitize = (raw: unknown): Partial<StyleDefaults> => {
   NUMBER_KEYS.forEach((key) => {
     const value = source[key]
     if (typeof value === 'number' && Number.isFinite(value)) result[key] = value
+  })
+  BOOLEAN_KEYS.forEach((key) => {
+    const value = source[key]
+    if (typeof value === 'boolean') result[key] = value
   })
   if (!isLegacy) return result
   const { fill: _fill, stroke: _stroke, strokeWidth: _width, ...rest } = result

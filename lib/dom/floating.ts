@@ -8,6 +8,10 @@ export const isTopFloating = (element: HTMLElement | null): boolean => {
   return all[all.length - 1] === element
 }
 
+// 開いているメニューや小窓の中にあるか
+export const isInFloating = (target: EventTarget | null): boolean =>
+  target instanceof Element && !!target.closest(SELECTOR)
+
 // target が、element より後から開いたもののうち、selector に合うものの中にあるか
 const isInLater = (
   element: HTMLElement | null,

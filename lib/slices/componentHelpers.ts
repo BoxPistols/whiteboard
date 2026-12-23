@@ -5,6 +5,7 @@ import type { ComponentContent, ComponentDefinition } from '../components/compon
 import type { InstancePlacement } from '../components/componentTypes'
 import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
 import { rebuildInstance } from '../components/instance'
+import { hasLayout } from '../components/instanceLayout'
 import { renameLayersInPage, type ComponentRename } from '../components/instanceNames'
 import { getSameInstances } from '../components/selectedInstances'
 import { isConnector, relinkConnectors } from '../connectors/connectors'
@@ -14,9 +15,10 @@ import { refitSelection, selectObjects } from '../editor/objectGraph'
 import { applyThemeColors } from '../editor/themeColors'
 import type { Point2D } from '../geometry/linear'
 import { walkObjects } from '../geometry/resize'
+import { refitAncestors } from '../groups/containers'
 import { saveLibraryRecord, savePagesToDB } from '../storage'
 import { getDescendantIds } from '../storeHelpers'
-import { getActiveTarget } from '../text/editingOwner'
+import { getActiveTarget, getEditingOwner } from '../text/editingOwner'
 import { resolveTokensOnCanvas } from '../tokens/tokenResolver'
 import { getDefaultBackground } from './themeSlice'
 
@@ -62,6 +64,28 @@ export const applyCurrentStyles = (get: GetStore, canvas: fabric.Canvas): void =
   // 文字の大きさなどが変わると、選択の枠と、自動で並べるフレームの中の間隔がずれる
   refitSelection(canvas)
   get().settleFrames()
+}
+
+// 文字が変わったとき、元の部品から並べ直す必要があるもの。大きさを決めて置いた、中身を並べる部品が当たる。
+// 書いている間は、書いている要素が入れ替わらないよう、終わるまで待つ
+export const needsRelayout = (canvas: fabric.Canvas, instance: fabric.Object): boolean =>
+  !!instance.data?.size &&
+  instance !== getEditingOwner(canvas.getActiveObject()) &&
+  hasLayout(instance)
+
+// 部品の中を元の部品から並べ直し、決めた大きさに合わせる
+export const relayoutInstances = async (
+  get: GetStore,
+  canvas: fabric.Canvas,
+  instances: fabric.Object[]
+): Promise<void> => {
+  for (const instance of instances) {
+    const definition = get().components.find((c) => c.id === instance.data?.componentId)
+    if (!definition) continue
+    await rebuildInstance(instance, definition)
+    refitAncestors(instance.group?.type === 'group' ? instance.group : null)
+  }
+  applyCurrentStyles(get, canvas)
 }
 
 // 選んでいる部品（同じ部品なら、いくつでも）を、置き方を変えて組み直す

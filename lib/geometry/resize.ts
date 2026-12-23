@@ -11,7 +11,7 @@ import {
 import { createDial, fitFactors, MAX_FIT_STEPS, type Dial } from './fitFactors'
 import { fitFrameBox, shiftInFrame, type Box } from './frameFit'
 import { setPolygonSize } from './polygon'
-import { fitLabel, setLabel } from '../label/shapeLabel'
+import { fitLabel, keepHeight, setLabel } from '../label/shapeLabel'
 import { fitTextWidth } from '../text/textObject'
 import { dashFor } from '../editor/dash'
 
@@ -44,6 +44,7 @@ export interface GeometrySnapshot {
   headScale: number
   labelFontSize: number
   minHeight?: number
+  isTight?: boolean
   endpoints?: [Point2D, Point2D]
   children: GeometrySnapshot[]
   // 文字を囲む図形
@@ -152,6 +153,7 @@ export const captureGeometry = (obj: fabric.Object): GeometrySnapshot => {
     headScale: obj.data?.headScale ?? 1,
     labelFontSize: obj.data?.label?.fontSize ?? 0,
     minHeight: obj.data?.minHeight,
+    isTight: obj.data?.isTight,
     endpoints: kind === 'linear' ? getLinearEndpoints(obj) : undefined,
     children,
     containerIndex: -1,
@@ -222,12 +224,16 @@ const applyLabel = (snap: GeometrySnapshot, ay: number, styleScale: number): voi
   const { obj } = snap
   const { data } = obj
   if (!data || (!data.label && data.minHeight === undefined)) return
-  const isHeightKept = ay === 1 && styleScale === 1
+  // 引いて元へ戻したときや、途中でやめたときに、途中の高さを残さない
+  const { minHeight, isTight, labelFontSize } = snap
   obj.data = {
     ...data,
-    minHeight: isHeightKept ? snap.minHeight : (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1),
-    ...(data.label && { label: { ...data.label, fontSize: snap.labelFontSize * styleScale } }),
+    minHeight,
+    isTight,
+    ...(data.label && { label: { ...data.label, fontSize: labelFontSize * styleScale } }),
   }
+  const isHeightKept = ay === 1 && styleScale === 1
+  if (!isHeightKept) keepHeight(obj, (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1))
   fitLabel(obj)
 }
 

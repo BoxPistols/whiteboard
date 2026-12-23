@@ -3,6 +3,7 @@ import { getSceneBox, type SceneBox } from '../geometry/absolute'
 import { isSticky } from '../label/shapeLabel'
 import { useCanvasStore } from '../store'
 import { startTextEditing } from '../text/inlineEditor'
+import { revealBox } from './reveal'
 import { createSticky, STICKY_SIZE } from './sticky'
 
 export type StickyDirection = 'left' | 'right' | 'down'
@@ -22,22 +23,19 @@ const neighborBox = (box: SceneBox, direction: StickyDirection): SceneBox => {
   return { left: box.left, top: box.top + box.height + GAP, width: size, height: size }
 }
 
-// 付箋を続けて書く。隣に付箋があればそこへ移り、無ければ同じ色の付箋を足す
-export const writeNextSticky = (
-  canvas: fabric.Canvas,
-  current: fabric.Object,
-  direction: StickyDirection
-): void => {
-  const place = neighborBox(getSceneBox(current), direction)
-  const existing = canvas.getObjects().find((obj) => {
-    if (obj === current || !isSticky(obj) || !obj.selectable) return false
+const findStickyAt = (canvas: fabric.Canvas, place: SceneBox): fabric.Object | undefined =>
+  canvas.getObjects().find((obj) => {
+    if (!isSticky(obj) || !obj.selectable || obj.visible === false) return false
     const box = getSceneBox(obj)
     return Math.hypot(box.left - place.left, box.top - place.top) < SAME_PLACE
   })
-  if (existing) {
-    startTextEditing(canvas, existing)
-    return
-  }
+
+// current と同じ色の付箋を、place に足す
+const addStickyAt = (
+  canvas: fabric.Canvas,
+  current: fabric.Object,
+  place: SceneBox
+): fabric.Object => {
   const { layers, insertObjects } = useCanvasStore.getState()
   const center = { x: place.left + place.width / 2, y: place.top + place.height / 2 }
   const sticky = createSticky(center, current.data?.stickyColor ?? String(current.fill))
@@ -46,5 +44,17 @@ export const writeNextSticky = (
   const parent = layers.find((l) => l.id === parentId)
   const frame = canvas.getObjects().find((o) => o.data?.id === parent?.objectId)
   insertObjects([sticky], frame?.data?.layout ? { parentId } : {})
-  startTextEditing(canvas, sticky)
+  return sticky
+}
+
+// 付箋を続けて書く。隣に付箋があればそこへ移り、無ければ足す。画面の外なら、見える所まで動かす
+export const writeNextSticky = (
+  canvas: fabric.Canvas,
+  current: fabric.Object,
+  direction: StickyDirection
+): void => {
+  const place = neighborBox(getSceneBox(current), direction)
+  const next = findStickyAt(canvas, place) ?? addStickyAt(canvas, current, place)
+  revealBox(canvas, getSceneBox(next))
+  startTextEditing(canvas, next)
 }
