@@ -3,6 +3,7 @@
 import Toolbar from '@/components/Toolbar'
 import { useIsWriting } from '@/hooks/canvas/useIsWriting'
 import { useCanvasStore } from '@/lib/store'
+import BackToContent from './BackToContent'
 import SelectionBar from './SelectionBar'
 import ViewControls from './ViewControls'
 
@@ -23,6 +24,7 @@ export default function Dock({ isWide }: DockProps) {
       // 端末のキーボードが出ている間は、その上に出す
       style={{ bottom: 'var(--keyboard, 0px)' }}
     >
+      <BackToContent />
       {isWide ? (
         <div className="flex items-end gap-2 p-3 [@container_(max-width:740px)]:flex-col-reverse [@container_(max-width:740px)]:items-center">
           <span className="min-w-0 flex-[1_1_272px] [@container_(max-width:740px)]:hidden" />

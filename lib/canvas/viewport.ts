@@ -108,12 +108,11 @@ export const fitToBox = (
   return percent
 }
 
-// ボードに置いたもののうち、1つでも画面に入っているか
-export const isContentVisible = (canvas: fabric.StaticCanvas): boolean => {
+// ボードに置いたものが、1つも画面に入っていないか（何も置いていなければ false）
+export const isContentOutOfView = (canvas: fabric.StaticCanvas): boolean => {
   const view = getVisibleBox(canvas)
-  return canvas
-    .getObjects()
-    .some((o) => o.visible !== false && !o.excludeFromExport && boxesOverlap(getSceneBox(o), view))
+  const objects = canvas.getObjects().filter((o) => o.visible !== false && !o.excludeFromExport)
+  return objects.length > 0 && !objects.some((o) => boxesOverlap(getSceneBox(o), view))
 }
 
 // 範囲が見えていなければ、画面の中央に来るように動かす（拡大率は変えない）

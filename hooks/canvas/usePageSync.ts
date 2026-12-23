@@ -3,7 +3,7 @@ import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import type { SerializedCanvas } from '@/lib/canvas/serialize'
 import { stringifyCanvas } from '@/lib/canvas/serialize'
-import { isContentVisible } from '@/lib/canvas/viewport'
+import { isContentOutOfView } from '@/lib/canvas/viewport'
 import { reconcileLayers } from '@/lib/editor/reconcileLayers'
 import { rememberView, restoreView } from '@/lib/editor/viewMemory'
 import { dropGroupSessions } from '@/lib/groups/groupEditing'
@@ -103,7 +103,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       // 初めて開くページや、前に見ていた場所に何も無いときは、全体が入るようにする
       const isRestored = restoreView(canvas, pageId)
       getState().setZoomValue(Math.round(canvas.getZoom() * 100))
-      if (!isRestored || !isContentVisible(canvas)) getState().zoomToFit()
+      if (!isRestored || isContentOutOfView(canvas)) getState().zoomToFit()
       loadedId = pageId
       getState().setLoadedPageId(pageId)
     }

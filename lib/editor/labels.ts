@@ -125,6 +125,7 @@ export const PAGE_LABELS = {
 export const ZOOM_LABELS = {
   menu: '表示の大きさ',
   percent: '倍率',
+  back: '描いたところへ戻る',
 } as const
 
 export const HELP_LABELS = {
