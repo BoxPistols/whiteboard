@@ -1,10 +1,15 @@
 import type { fabric } from 'fabric'
+import { getViewCenter } from '../canvas/viewport'
 import type { Point2D } from '../geometry/linear'
 import { useCanvasStore } from '../store'
 import { createTextAt } from '../text/createText'
 import { readClipboardHtml, toClipboardHtml, toClipboardText } from './clipboardHtml'
 import { insertImageFiles, isImageFile } from './images'
+import { EDITOR_LABELS, NOTICE_LABELS } from './labels'
 import type { ClipboardData as BoardClipboard } from './objectGraph'
+import { moveToOpenSpot } from './openSpot'
+import { isPlaceable, readTable, type TableData } from './pasteTable'
+import { createTable } from './tableObject'
 
 // クリップボードに入っていたもの。何が入っていたかで、貼り付け方を変える
 export interface ClipboardContent {
@@ -60,18 +65,32 @@ const readSystemClipboard = async (): Promise<ClipboardContent | null> => {
   }
 }
 
+const placeTable = (canvas: fabric.Canvas, data: TableData, at: Point2D | null): void => {
+  const { theme, insertObjects, toggleLayerExpanded } = useCanvasStore.getState()
+  const table = createTable(data, at ?? getViewCenter(canvas), theme)
+  moveToOpenSpot(canvas, [table])
+  insertObjects([table], { name: EDITOR_LABELS.table })
+  // セルが並ぶと、一覧のほかのレイヤーが見えなくなるため、畳んでおく
+  const layer = useCanvasStore.getState().layers.find((l) => l.objectId === table.data?.id)
+  if (layer?.expanded) toggleLayerExpanded(layer.id)
+}
+
 // クリップボードの中身をボードに置く。置けるものが無ければ false
 export const pasteContent = (
   canvas: fabric.Canvas,
   { html, text, files }: ClipboardContent,
   at: Point2D | null
 ): boolean => {
-  const { clipboard, pasteClipboard, insertObjects } = useCanvasStore.getState()
+  const { clipboard, pasteClipboard, insertObjects, showNotice } = useCanvasStore.getState()
   const mark = readClipboardHtml(html)
   // 読み取り方によっては目印が消えるため、本文が同じなら控えから貼り付ける
   const isOwn = !!clipboard && !!text && text === toClipboardText(clipboard)
   if (mark && mark.id !== clipboard?.id) {
-    if (!mark.data) return false
+    // コピーしたタブの外では中身が読めない。何も起きないと、壊れたように見える
+    if (!mark.data) {
+      showNotice(NOTICE_LABELS.tooLargeToPaste)
+      return true
+    }
     void pasteClipboard({ at, data: mark.data })
     return true
   }
@@ -79,13 +98,21 @@ export const pasteContent = (
     void pasteClipboard({ at })
     return true
   }
+  // 表計算ソフトは、表と一緒にその絵も入れてくる。中身を直せるよう、絵より表を選ぶ
+  const table = readTable(html, text)
+  if (table && isPlaceable(table)) {
+    placeTable(canvas, table, at)
+    return true
+  }
   const images = files.filter(isImageFile)
-  if (images.length > 0) {
+  if (images.length > 0 && !(table && text.trim())) {
     void insertImageFiles(images, at)
     return true
   }
   if (text.trim()) {
-    insertObjects([createTextAt(at ?? canvas.getVpCenter(), { text: text.trim() })])
+    const pasted = createTextAt(at ?? getViewCenter(canvas), { text: text.trim() })
+    moveToOpenSpot(canvas, [pasted])
+    insertObjects([pasted])
     return true
   }
   if (!clipboard) return false

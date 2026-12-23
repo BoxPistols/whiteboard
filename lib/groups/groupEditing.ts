@@ -52,6 +52,10 @@ export const isInOpenGroup = (canvas: fabric.StaticCanvas, obj: fabric.Object): 
 const membersOf = (objects: fabric.Object[], session: GroupSession): fabric.Object[] =>
   objects.filter((o) => !session.outside.has(o) && !o.excludeFromExport)
 
+// 開いている、いちばん内側のグループ
+export const getOpenGroup = (canvas: fabric.StaticCanvas): fabric.Group | null =>
+  currentSession(canvas)?.group ?? null
+
 export const getGroupMembers = (canvas: fabric.StaticCanvas): fabric.Object[] => {
   const session = currentSession(canvas)
   return session ? membersOf(canvas.getObjects(), session) : []

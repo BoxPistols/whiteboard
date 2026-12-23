@@ -35,6 +35,8 @@ const enterGroupAt = (canvas: fabric.Canvas, group: fabric.Object, point: Point2
   const children = new Set(useCanvasStore.getState().enterGroup(group))
   const child = objectAt(canvas, point, (obj) => children.has(obj) && !!obj.selectable)
   if (child) canvas.setActiveObject(child)
+  // 表は、押したセルの文字をすぐに直せるようにする
+  if (child && group.data?.isTable) startTextEditing(canvas, child)
   canvas.requestRenderAll()
 }
 
