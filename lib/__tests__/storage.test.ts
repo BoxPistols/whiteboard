@@ -284,6 +284,60 @@ describe('書き終える前に閉じたとき', () => {
   })
 })
 
+describe('控えた後に、控えを知らない所で保存されたとき', () => {
+  const names = (pages: Page[] | null) => pages?.map((p) => `${p.name}:${p.canvasData}`)
+  // A を保存した後に B を描き、書き終える前に閉じる
+  const closeWhileSaving = async (isWritten: boolean) => {
+    const tab = await openTab()
+    await tab.loadPagesFromDB()
+    await tab.savePagesToDB([page('a', '1', 'A'), page('b', '2', '-')])
+    db.isStuck = true
+    void tab.savePagesToDB([page('a', '1', 'B'), page('b', '2', '-')])
+    await vi.waitFor(() => expect(db.stuck).toHaveLength(1))
+    db.isStuck = false
+    tab.keepUnsaved()
+    const copy = localStorage.getItem('twb-pages-latest')!
+    if (!isWritten) return
+    // 書き終えたが、控えを消す前に閉じた
+    db.stuck[0]()
+    await vi.waitFor(() => expect(localStorage.getItem('twb-pages-latest')).toBeNull())
+    localStorage.setItem('twb-pages-latest', copy)
+  }
+  const open = async () => names(await (await openTab()).loadPagesFromDB())
+
+  it.each([true, false])(
+    'ほかで保存されていなければ、ページは増えない（%s）',
+    async (isWritten) => {
+      await closeWhileSaving(isWritten)
+      expect(await open()).toEqual(['1:B', '2:-'])
+      expect(await open()).toEqual(['1:B', '2:-'])
+    }
+  )
+
+  it.each([true, false])('同じページが変わっていたら、両方を残す（%s）', async (isWritten) => {
+    await closeWhileSaving(isWritten)
+    db.records.set('all', [page('a', '1', 'C'), page('b', '2', '-')])
+    const opened = await open()
+    expect(opened?.slice(0, 2)).toEqual(['1:C', '2:-'])
+    expect(opened?.slice(2).map((name) => name.split(':')[1])).toEqual(['B'])
+    // 合わせた内容を書き終えたので、もう増えない
+    expect(await open()).toEqual(opened)
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('別のページが変わっていたら、それぞれの新しい方をそろえる', async () => {
+    await closeWhileSaving(false)
+    db.records.set('all', [page('a', '1', 'A'), page('b', '2', 'C'), page('c', '3', 'D')])
+    expect(await open()).toEqual(['1:B', '2:C', '3:D'])
+  })
+
+  it('印の無い、以前の形の控えも読める', async () => {
+    db.records.set('all', [page('a', '1', 'A')])
+    localStorage.setItem('twb-pages-latest', JSON.stringify([page('a', '1', 'B')]))
+    expect(await open()).toEqual(['1:B'])
+  })
+})
+
 describe('別のタブとの連絡', () => {
   it('保存したことを、ほかのタブにだけ知らせる', async () => {
     const here = await openTab()

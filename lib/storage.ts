@@ -9,6 +9,7 @@ import {
   type WriteError,
 } from './dom/safeStorage'
 import { appendPages } from './editor/pageList'
+import { mergeCopy, readCopy, writeCopy, type Append, type Item, type Known } from './savedCopy'
 import type { Page } from './storeHelpers'
 
 const DB_NAME = 'twb-whiteboard'
@@ -152,48 +153,74 @@ const access = async <T>(
 const isReadable = new Map<string, boolean>()
 // 続けて保存したとき、古い方のやり直しが新しい内容を上書きしないようにするための番号
 const turns = new Map<string, number>()
-// 書き終えていない内容と、localStorage に控えるときの名前
-const unsaved = new Map<string, { key: string; items: unknown[] }>()
+// 書き終えていない内容。控えるときは keep を呼ぶ
+const unsaved = new Map<string, { keep: () => Error | null }>()
+// この画面が知っている、IndexedDB の内容
+const knowns = new Map<string, Known>()
 // 控え（extra）を合わせた内容を、まだ書き終えていないもの。書けたら、もとの控えを消す
 const merged = new Set<string>()
 
 const hasDB = (): boolean => typeof indexedDB !== 'undefined'
 
-const readCopy = <T>(key: string): T[] | null => {
-  const items = readJson(key)
+const knownOf = ({ name }: Place): Known => {
+  const known = knowns.get(name) ?? { started: new Map<number, Item[]>() }
+  knowns.set(name, known)
+  return known
+}
+
+// 書き終えた内容を覚える。それより前に始めた保存は、もう残っていない
+const rememberSaved = (place: Place, turn: number, items: Item[]): void => {
+  const { started } = knownOf(place)
+  if (!started.has(turn)) return
+  knownOf(place).saved = items
+  ;[...started.keys()].filter((t) => t <= turn).forEach((t) => started.delete(t))
+}
+
+// 前の内容を読めないまま描いた分。以前の版も読み書きするため、一覧のまま残す
+const readExtra = <T>({ extra }: Place): T[] | null => {
+  const items = readJson(extra)
   return Array.isArray(items) && items.length > 0 ? (items as T[]) : null
 }
 
 // 書き終えたら true。後から始めた保存があれば、結果はそちらに任せて false
-const write = async (place: Place, items: unknown[]): Promise<boolean> => {
+const write = async (place: Place, items: Item[]): Promise<boolean> => {
   const turn = (turns.get(place.name) ?? 0) + 1
   turns.set(place.name, turn)
   const isOutdated = () => turns.get(place.name) !== turn
   const canUseDB = isReadable.get(place.name) === true
-  const key = canUseDB ? place.latest : place.extra
-  unsaved.set(place.name, { key, items })
+  const keep = () =>
+    canUseDB ? writeCopy(place.latest, items, knownOf(place)) : writeJson(place.extra, items)
+  unsaved.set(place.name, { keep })
   const finish = (): true => {
     unsaved.delete(place.name)
     if (merged.delete(place.name)) removeItem(place.extra)
     return true
   }
   if (canUseDB) {
+    const { started } = knownOf(place)
+    started.set(turn, items)
     try {
       await access('readwrite', (store) => store.put(items, place.name), isOutdated)
+      rememberSaved(place, turn, items)
       if (isOutdated()) return false
       removeItem(place.latest)
       return finish()
     } catch (error) {
+      started.delete(turn)
       if (isOutdated()) return false
       console.warn('IndexedDB save failed, falling back to localStorage:', error)
     }
   }
-  const error = writeJson(key, items)
+  const error = keep()
   if (error) throw error
   return finish()
 }
 
-const readSaved = async <T>(place: Place): Promise<T[]> => {
+// 保存してある内容と、控えの続きに、控えの後にほかで保存された内容を合わせたか
+const readSaved = async <T extends Item>(
+  place: Place,
+  append: Append<T>
+): Promise<{ items: T[]; isMerged: boolean }> => {
   const latest = readCopy<T>(place.latest)
   let saved: T[] | null = null
   let isRead = false
@@ -201,6 +228,7 @@ const readSaved = async <T>(place: Place): Promise<T[]> => {
     if (hasDB()) {
       saved = (await access<T[] | undefined>('readonly', (store) => store.get(place.name))) ?? null
       isRead = true
+      knownOf(place).saved = saved ?? []
     }
   } catch (error) {
     console.warn('IndexedDB load failed:', error)
@@ -208,20 +236,21 @@ const readSaved = async <T>(place: Place): Promise<T[]> => {
     if (isReadable.get(place.name) && !latest) throw error
   }
   if (!isReadable.has(place.name)) isReadable.set(place.name, isRead || !!latest)
-  return latest ?? saved ?? []
+  const items = latest ? mergeCopy(latest, saved ?? [], append) : (saved ?? [])
+  return { items, isMerged: !!latest && items !== latest.items }
 }
 
-const load = async <T>(
+const load = async <T extends Item>(
   record: SavedRecord,
   place: Place,
-  merge: (saved: T[], extra: T[]) => T[]
+  append: Append<T>
 ): Promise<T[]> => {
-  const saved = await readSaved<T>(place)
-  const extra = readCopy<T>(place.extra)
-  if (!extra) return saved
-  const items = merge(saved, extra)
+  const { items: saved, isMerged } = await readSaved<T>(place, append)
+  const extra = readExtra<T>(place)
+  if (!extra && !isMerged) return saved
+  const items = extra ? append(saved, extra) : saved
   if (isReadable.get(place.name)) {
-    merged.add(place.name)
+    if (extra) merged.add(place.name)
     // 容量が足りずに書けなくても、読めた内容は返す（空のボードで上書きさせないため）
     await write(place, items).catch((error) => notifyStatus(record, toWriteError(error)))
   }
@@ -233,11 +262,11 @@ const load = async <T>(
 // 閉じる直前に呼ぶ。IndexedDB への書き込みは閉じると途中で打ち切られることがあるため、
 // 書き終えていない内容を localStorage に控える。控えきれないものがあれば false
 export const keepUnsaved = (): boolean =>
-  [...unsaved.values()].map(({ key, items }) => !writeJson(key, items)).every(Boolean)
+  [...unsaved.values()].map(({ keep }) => !keep()).every(Boolean)
 
 const isUnreadable = (place: Place): boolean => hasDB() && isReadable.get(place.name) === false
 
-const save = async (record: SavedRecord, place: Place, items: unknown[]): Promise<void> => {
+const save = async (record: SavedRecord, place: Place, items: Item[]): Promise<void> => {
   try {
     if (!(await write(place, items))) return
   } catch (error) {
@@ -264,8 +293,8 @@ export async function loadPagesFromDB(): Promise<Page[] | null> {
   return pages.length > 0 ? pages : null
 }
 
-export const saveLibraryRecord = (name: string, items: unknown[]): Promise<void> =>
+export const saveLibraryRecord = (name: string, items: Item[]): Promise<void> =>
   save('library', libraryPlace(name), items)
 
 export const loadLibraryRecord = (name: string): Promise<unknown[]> =>
-  load<unknown>('library', libraryPlace(name), (saved, extra) => [...saved, ...extra])
+  load<Item>('library', libraryPlace(name), (saved, extra) => [...saved, ...extra])
