@@ -19,6 +19,7 @@ export const APP_LABELS = {
 
 // キャンバス編集まわりの i18n 対象文言
 export const EDITOR_LABELS = {
+  separator: '、',
   board: 'ボード',
   copySuffix: 'のコピー',
   group: 'Group',

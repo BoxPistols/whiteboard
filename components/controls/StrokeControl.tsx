@@ -4,7 +4,7 @@ import { DashedLineIcon, SolidLineIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import PopoverButton from '@/components/ui/PopoverButton'
 import Segmented from '@/components/ui/Segmented'
-import { STYLE_LABELS } from '@/lib/editor/labels'
+import { EDITOR_LABELS, PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
 
 // よく使う太さ。右の数値は、ボタンに描く見本の太さ
 const WIDTHS = [
@@ -55,8 +55,18 @@ export default function StrokeControl({
 }: StrokeControlProps) {
   const Icon = isDashed ? DashedLineIcon : SolidLineIcon
   const dash = isDashed === undefined ? undefined : isDashed ? 'dashed' : 'solid'
+  const names = [
+    value && Math.round(value * 10) / 10,
+    DASH_OPTIONS.find((option) => option.value === dash)?.label,
+  ].map((name) => name ?? PANEL_LABELS.mixed)
   return (
-    <PopoverButton label={STYLE_LABELS.lineStyle} side="top" gap={12} face={<Icon size={18} />}>
+    <PopoverButton
+      label={STYLE_LABELS.lineStyle}
+      value={[...new Set(names)].join(EDITOR_LABELS.separator)}
+      side="top"
+      gap={12}
+      face={<Icon size={18} />}
+    >
       <div className="flex items-center gap-2">
         <StrokeWidthButtons value={value} onChange={onChange} />
         <span className="h-5 w-px bg-line" />

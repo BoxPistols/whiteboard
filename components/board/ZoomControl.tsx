@@ -24,6 +24,7 @@ export default function ZoomControl() {
       <CommandButton id="zoomOut" Icon={MinusIcon} />
       <PopoverButton
         label={ZOOM_LABELS.menu}
+        value={`${zoom}%`}
         side="top"
         gap={12}
         className="px-1 text-sm tabular-nums"

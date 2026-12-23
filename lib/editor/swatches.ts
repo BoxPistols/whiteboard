@@ -1,3 +1,6 @@
+import { parseColor } from '../colorUtils'
+import { COLOR_LABELS, PANEL_LABELS } from './labels'
+
 export interface Swatch {
   name: string
   value: string
@@ -38,3 +41,15 @@ export const BASIC_SWATCHES: Swatch[] = [
 ]
 
 export const SWATCH_COLUMNS = 7
+
+// 色を言葉で表す。見本にある色は見本の名前、無ければ番号。透けているときは不透明度を添える
+export const describeColor = (
+  color: string | undefined,
+  swatches: readonly Swatch[] = BASIC_SWATCHES
+): string => {
+  if (color === undefined) return PANEL_LABELS.mixed
+  const { hex, alpha } = parseColor(color)
+  if (alpha === 0) return COLOR_LABELS.transparent
+  const name = swatches.find((s) => s.value === hex)?.name ?? hex
+  return alpha === 1 ? name : `${name} ${Math.round(alpha * 100)}%`
+}

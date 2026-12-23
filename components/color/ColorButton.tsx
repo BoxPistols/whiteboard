@@ -3,7 +3,8 @@
 import PopoverButton from '@/components/ui/PopoverButton'
 import { COLOR_EDGE_CLASS } from '@/components/ui/styles'
 import type { Placement } from '@/lib/dom/placement'
-import { TRANSPARENT } from '@/lib/editor/swatches'
+import { STICKY_COLORS } from '@/lib/editor/sticky'
+import { describeColor, TRANSPARENT } from '@/lib/editor/swatches'
 import ColorPicker, { type ColorPickerProps } from './ColorPicker'
 import { MIXED_STYLE } from './mixedStyle'
 
@@ -63,6 +64,7 @@ export default function ColorButton({
   return (
     <PopoverButton
       label={label}
+      value={describeColor(value, picker.variant === 'sticky' ? STICKY_COLORS : undefined)}
       size={size}
       side={side}
       align={align}

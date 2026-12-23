@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { named } from '@/tests/buttonName'
 import Toolbar from '../Toolbar'
 import { useCanvasStore } from '@/lib/store'
 
-const button = (name: string) => screen.getByRole('button', { name })
+const button = (name: string) => screen.getByRole('button', { name: named(name) })
 
 describe('Toolbar', () => {
   beforeEach(() => {
@@ -26,8 +27,8 @@ describe('Toolbar', () => {
       '手のひら',
       '拡大縮小',
       '付箋',
-      '図形',
-      '線・矢印',
+      '図形: 四角',
+      '線・矢印: 矢印',
       '文字',
       'ペン',
       '消しゴム',
@@ -60,6 +61,7 @@ describe('Toolbar', () => {
     expect(useCanvasStore.getState().isToolLocked).toBe(false)
     await user.click(button('付箋'))
     expect(useCanvasStore.getState().isToolLocked).toBe(true)
+    expect(button('付箋')).toHaveAccessibleName('付箋: 続けて使う')
     await user.click(button('付箋'))
     expect(useCanvasStore.getState().isToolLocked).toBe(false)
   })
@@ -81,6 +83,7 @@ describe('Toolbar', () => {
     await user.click(button('図形'))
     await user.click(within(screen.getByRole('dialog', { name: '図形' })).getByLabelText('ひし形'))
     await user.click(button('選択'))
+    expect(button('図形')).toHaveAccessibleName('図形: ひし形')
     await user.click(button('図形'))
     expect(useCanvasStore.getState().selectedTool).toBe('diamond')
   })

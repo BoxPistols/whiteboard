@@ -7,6 +7,7 @@ import { useSelectionSync } from '@/hooks/canvas/useSelectionSync'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { createBoxShape, type DrawStyle } from '@/lib/editor/shapeFactory'
 import { useCanvasStore } from '@/lib/store'
+import { named } from '@/tests/buttonName'
 import { setupCanvasContext } from '@/tests/canvasContext'
 
 vi.mock('@/lib/storage', () => ({
@@ -37,7 +38,7 @@ const draw = (left: number) =>
     canvas.fire('after:render', { ctx: canvas.getContext() })
   })
 const bar = () => screen.getByRole('toolbar', { name: '選択中の要素の操作' })
-const button = (name: string) => within(bar()).getByRole('button', { name })
+const button = (name: string) => within(bar()).getByRole('button', { name: named(name) })
 
 setupCanvasContext()
 beforeEach(() => {

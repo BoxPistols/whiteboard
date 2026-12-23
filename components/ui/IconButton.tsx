@@ -1,5 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { keepBoardFocus } from '@/lib/dom/focus'
+import { PANEL_LABELS } from '@/lib/editor/labels'
 import { tipProps, type TipAlign, type TipSide } from './tip'
 
 type IconButtonProps = Omit<
@@ -33,7 +34,7 @@ const ACTIVE_CLASS = {
   soft: 'bg-accent/15 text-accent-ink',
 }
 
-export const nameWithValue = (label: string, value?: string): string =>
+const nameWithValue = (label: string, value?: string): string =>
   value ? `${label}: ${value}` : label
 
 // アイコンのボタン。マウスを重ねると、名前とキーを出す。
@@ -55,14 +56,17 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
   },
   ref
 ) {
+  const name = nameWithValue(label, value)
+  // 値がそろっていないことは「–」だけでは伝わらないため、説明にも書く
+  const tip = value === PANEL_LABELS.mixed ? name : label
   return (
     <button
       ref={ref}
       type="button"
-      aria-label={nameWithValue(label, value)}
+      aria-label={name}
       aria-pressed={isActive}
       onMouseDown={keepBoardFocus}
-      {...(hasTip && tipProps({ label, shortcut, side: tipSide, align: tipAlign }))}
+      {...(hasTip && tipProps({ label: tip, shortcut, side: tipSide, align: tipAlign }))}
       className={`relative inline-flex flex-shrink-0 touch-manipulation select-none items-center justify-center disabled:cursor-default disabled:opacity-40 touch:h-11 touch:min-w-11 ${SIZE_CLASS[size]} ${
         isActive ? ACTIVE_CLASS[tone] : 'text-ink enabled:hover:bg-hover'
       } ${className}`}

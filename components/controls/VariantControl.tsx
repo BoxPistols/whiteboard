@@ -98,7 +98,7 @@ export default function VariantControl({ componentId, variantId, isMixed }: Vari
   return (
     <div ref={ref} className="flex flex-shrink-0">
       {current && current.id === renamingId ? (
-        <div className="w-[120px]">
+        <div className="w-[7.5rem]">
           <TextInput
             label={COMPONENT_LABELS.variantName}
             value={current.name}
@@ -110,12 +110,13 @@ export default function VariantControl({ componentId, variantId, isMixed }: Vari
       ) : (
         <MenuButton
           label={COMPONENT_LABELS.variant}
+          value={currentName}
           getGroups={getGroups}
           onSelect={select}
           side="top"
           className="gap-1 px-2 text-sm"
         >
-          <span className="max-w-[120px] truncate">{currentName}</span>
+          <span className="max-w-[7.5rem] truncate">{currentName}</span>
           <ChevronDownIcon size={16} className="text-sub" />
         </MenuButton>
       )}

@@ -6,7 +6,7 @@ import NumberInput from '@/components/ui/NumberInput'
 import PopoverButton from '@/components/ui/PopoverButton'
 import Segmented from '@/components/ui/Segmented'
 import { useShortcutText } from '@/hooks/useShortcutText'
-import { STYLE_LABELS } from '@/lib/editor/labels'
+import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
 import { hasValue, sharedValue } from '@/lib/editor/selectionValues'
 import type { ObjectProperties } from '@/lib/store'
 
@@ -38,13 +38,14 @@ export default function TextControls({ props, onChange }: TextControlsProps) {
   const align = sharedValue(props, 'textAlign')
   const isBold = sharedValue(props, 'bold')
   const textOf = useShortcutText()
-  const { Icon: AlignIcon } =
+  const { Icon: AlignIcon, label: alignName } =
     TEXT_ALIGN_OPTIONS.find((option) => option.value === align) ?? TEXT_ALIGN_OPTIONS[0]
 
   return (
     <>
       <PopoverButton
         label={STYLE_LABELS.textSize}
+        value={size === undefined ? PANEL_LABELS.mixed : String(Math.round(size))}
         side="top"
         gap={12}
         className="px-1.5 text-sm tabular-nums"
@@ -80,6 +81,7 @@ export default function TextControls({ props, onChange }: TextControlsProps) {
       {hasValue(props, 'textAlign') && (
         <PopoverButton
           label={STYLE_LABELS.textAlign}
+          value={align === undefined ? PANEL_LABELS.mixed : alignName}
           side="top"
           gap={12}
           face={<AlignIcon size={18} />}

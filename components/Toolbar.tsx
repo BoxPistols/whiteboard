@@ -76,6 +76,7 @@ function ToolButton({ tool, Icon }: ToolItem) {
   return (
     <IconButton
       label={label}
+      value={isSingleUse && isActive && isLocked ? EDITOR_LABELS.lockTool : undefined}
       shortcut={keys}
       size="lg"
       tone="solid"
@@ -103,7 +104,11 @@ function ToolGroup({ label, items }: ToolGroupProps) {
   const [last, setLast] = useState(items[0])
   const [opener, setOpener] = useState<HTMLElement | null>(null)
   const active = items.find((item) => item.tool === selectedTool)
-  const { Icon } = active ?? last
+  const { tool: shownTool, Icon } = active ?? last
+  const value = [
+    textOf(`setTool:${shownTool}`).label,
+    ...(active && isLocked ? [EDITOR_LABELS.lockTool] : []),
+  ].join(EDITOR_LABELS.separator)
 
   // キーで選んだときも、次に押したときに同じツールが出るようにする
   useEffect(() => {
@@ -125,6 +130,7 @@ function ToolGroup({ label, items }: ToolGroupProps) {
     <>
       <IconButton
         label={label}
+        value={value}
         size="lg"
         tone="solid"
         isActive={!!active}

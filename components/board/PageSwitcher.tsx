@@ -57,6 +57,7 @@ export default function PageSwitcher() {
   return (
     <PopoverButton
       label={PAGE_LABELS.switcher}
+      value={name}
       align="start"
       tipSide="bottom"
       isDisabled={isEditing}

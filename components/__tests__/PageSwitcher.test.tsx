@@ -27,7 +27,7 @@ beforeEach(async () => {
     currentPageId: 'A',
   })
   render(<PageSwitcher />)
-  await userEvent.click(screen.getByRole('button', { name: PAGE_LABELS.switcher }))
+  await userEvent.click(screen.getByRole('button', { name: `${PAGE_LABELS.switcher}: A` }))
 })
 afterEach(() => vi.restoreAllMocks())
 
