@@ -74,14 +74,6 @@ describe('PanelSlice', () => {
     })
   })
 
-  it('toggleLeftPanel / toggleRightPanel は表示状態を反転する', () => {
-    useCanvasStore.getState().toggleLeftPanel()
-    expect(useCanvasStore.getState().showLeftPanel).toBe(false)
-
-    useCanvasStore.getState().toggleRightPanel()
-    expect(useCanvasStore.getState().showRightPanel).toBe(false)
-  })
-
   it('setLeftPanelWidth は 232〜400 にクランプする', () => {
     useCanvasStore.getState().setLeftPanelWidth(100)
     expect(useCanvasStore.getState().leftPanelWidth).toBe(232)

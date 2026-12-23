@@ -51,44 +51,6 @@ export const createArrowObject = (
 }
 
 /**
- * クライアント座標をキャンバス座標に変換する
- */
-export const getCanvasPointer = (e: MouseEvent | TouchEvent, canvas: fabric.Canvas) => {
-  let clientX: number, clientY: number
-
-  if ('touches' in e) {
-    // 指を離したときは touches が空になるため、離れた指の位置を使う
-    const touch = e.touches[0] ?? e.changedTouches[0]
-    if (!touch) return { x: 0, y: 0 }
-    clientX = touch.clientX
-    clientY = touch.clientY
-  } else if ('clientX' in e) {
-    clientX = e.clientX
-    clientY = e.clientY
-  } else {
-    return { x: 0, y: 0 }
-  }
-
-  const canvasElement = canvas.getElement()
-  const rect = canvasElement.getBoundingClientRect()
-  const vpt = canvas.viewportTransform || [1, 0, 0, 1, 0, 0]
-  const zoom = canvas.getZoom()
-
-  return {
-    x: (clientX - rect.left - vpt[4]) / zoom,
-    y: (clientY - rect.top - vpt[5]) / zoom,
-  }
-}
-
-/**
- * オブジェクトの中心座標を取得
- */
-export const getObjectCenter = (obj: fabric.Object) => {
-  const center = obj.getCenterPoint()
-  return { x: center.x, y: center.y }
-}
-
-/**
  * 画像 dataURL を最大寸法に収まるよう縮小して再エンコードする。
  * 巨大画像をそのまま canvas に持たせると IndexedDB 保存や履歴スナップショットで
  * メモリ枯渇を起こすため、ペースト/ドロップ時にダウンスケールしてから配置する目的で使用する。

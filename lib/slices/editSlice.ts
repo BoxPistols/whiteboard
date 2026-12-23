@@ -71,7 +71,6 @@ interface CopyOptions {
 // 単体/複数/グループ/付箋/インスタンス/フレームを同じ経路で処理し、ID とレイヤーの整合を保つ。
 export interface EditSlice {
   clipboard: ClipboardData | null
-  setClipboard: (data: ClipboardData | null) => void
   // 新しい要素をボードに置き、レイヤー・所属・選択・履歴までそろえる
   insertObjects: (objects: fabric.Object[], options?: InsertOptions) => void
   copySelection: () => ClipboardData | null
@@ -188,7 +187,6 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
 
   return {
     clipboard: null,
-    setClipboard: (data) => set({ clipboard: data }),
     insertObjects: (
       objects,
       { name, parentId, members = [], select = true, record = true } = {}

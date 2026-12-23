@@ -64,7 +64,7 @@ describe('Canvas Store', () => {
     })
 
     it('should remove a layer', () => {
-      const { addLayer, removeLayer } = useCanvasStore.getState()
+      const { addLayer, removeLayers } = useCanvasStore.getState()
 
       const layer1: Layer = {
         id: 'layer-1',
@@ -87,7 +87,7 @@ describe('Canvas Store', () => {
       addLayer(layer1)
       addLayer(layer2)
 
-      removeLayer('layer-1')
+      removeLayers(['layer-1'])
       const { layers } = useCanvasStore.getState()
 
       expect(layers).toHaveLength(1)
@@ -223,25 +223,6 @@ describe('Canvas Store', () => {
 
       setSelectedObjectProps(props)
       expect(useCanvasStore.getState().selectedObjectProps).toEqual(props)
-    })
-  })
-
-  describe('Clipboard', () => {
-    it('should set clipboard', () => {
-      const { setClipboard } = useCanvasStore.getState()
-
-      const copied = {
-        id: 'copy-1',
-        objects: [{ type: 'rect' }],
-        layers: [],
-        center: { x: 0, y: 0 },
-      }
-      setClipboard(copied)
-
-      expect(useCanvasStore.getState().clipboard).toEqual(copied)
-
-      setClipboard(null)
-      expect(useCanvasStore.getState().clipboard).toBeNull()
     })
   })
 
@@ -468,10 +449,10 @@ describe('Canvas Store', () => {
       expect(page.canvasData).not.toBe('STALE')
     })
 
-    it('reorderLayers refreshes canvasData (z-order persisted)', () => {
+    it('moveLayers refreshes canvasData (z-order persisted)', () => {
       const obj = { data: { id: 'obj-1' }, visible: true }
       seedStore(makeMockCanvas(obj))
-      useCanvasStore.getState().reorderLayers(0, 0)
+      useCanvasStore.getState().moveLayers(['l1'], null, 0)
 
       const page = useCanvasStore.getState().pages.find((p) => p.id === 'page-1')!
       expect(page.canvasData).not.toBe('STALE')
@@ -491,6 +472,8 @@ describe('Canvas Store', () => {
           arr.splice(index, 0, obj)
         },
         renderAll: () => {},
+        getActiveObject: () => null,
+        discardActiveObject: () => {},
         toJSON: () => ({ objects: arr.map((o) => ({ id: o.data.id })) }),
       } as unknown as fabric.Canvas
 
@@ -508,7 +491,7 @@ describe('Canvas Store', () => {
         currentPageId: 'page-1',
       })
 
-      useCanvasStore.getState().reorderLayers(0, 0)
+      useCanvasStore.getState().moveLayers(['la'], null, 0)
 
       // canvas index0 = 最背面。パネル先頭 A が最前面なので [d, c, b, a] が正しい順序。
       expect(arr.map((o) => o.data.id)).toEqual(['d', 'c', 'b', 'a'])

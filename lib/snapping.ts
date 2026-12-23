@@ -19,14 +19,6 @@ export interface SnapGuide {
   end: number
 }
 
-// 画面座標に変換済みのガイド線（オーバーレイ SVG 用）
-export interface ScreenGuide {
-  x1: number
-  y1: number
-  x2: number
-  y2: number
-}
-
 export interface SnapResult {
   dx: number
   dy: number
@@ -101,23 +93,4 @@ export function computeSnap(active: SnapBox, others: SnapBox[], threshold: numbe
   }
 
   return { dx, dy, guides }
-}
-
-/**
- * シーン座標のガイド線を、ビューポート（zoom + パン量）を使って画面座標の線分へ変換する。
- */
-export function toScreenGuides(
-  guides: SnapGuide[],
-  zoom: number,
-  panX: number,
-  panY: number
-): ScreenGuide[] {
-  return guides.map((g) => {
-    if (g.orientation === 'v') {
-      const x = g.pos * zoom + panX
-      return { x1: x, y1: g.start * zoom + panY, x2: x, y2: g.end * zoom + panY }
-    }
-    const y = g.pos * zoom + panY
-    return { x1: g.start * zoom + panX, y1: y, x2: g.end * zoom + panX, y2: y }
-  })
 }

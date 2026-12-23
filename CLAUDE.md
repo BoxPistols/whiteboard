@@ -195,6 +195,7 @@
 - **DB_VERSION=2 は上げない**。`onupgradeneeded` がストアを作り直すため、保存済みの内容が消える
 - 保存は非同期。zustand の set() は同期で、永続化はバックグラウンド。ページ切り替え・タブを隠したときは待たずに保存する
 - IndexedDB に書けなかったときは localStorage に控える。`twb-pages-latest` は次に開いたとき最優先、`twb-pages`（前の内容を読めないまま描いた分と、以前の版の保存先）は別ページとして合流
+- 閉じる直前の変更は、IndexedDB への書き込みが間に合わない。`keepUnsaved` が `twb-pages-latest` に控え、保存できたら消す
 - 最初の読み込みに失敗したら、開き直すまで IndexedDB に書かない（空のボードで上書きしないため）。`pagesInitialized` が true になるまで自動保存もしない
 - 容量不足は request の `error` ではなく、transaction の `abort` だけに届く
 - 2つのタブで開いたときは BroadcastChannel で保存を知らせ合い、このタブで触っていないページを読み直す。同じページをほぼ同時に変えたときは、後から保存した方が残る
@@ -213,6 +214,7 @@
 
 - レイヤーの配列は**先頭が最前面**。`FRAME` はレイヤーだけのフォルダ、`SECTION` がボード上のフレーム（所属は `parentId`）
 - ハンドルでの変形は寸法だけを変え、線の太さ・角丸・文字の大きさを保つ（`lib/geometry/resize.ts`）。`K` の拡大縮小だけが全部を比例させる
+- 自動で並べるフレームの中は `settleFrames` が並べ直す。要素の大きさ・並び・表示を変える処理は、最後に呼ぶ
 - 部品は、定義（node と版）と、置いたもの（`data.type: 'instance'`）に分かれる。置いた先の変更は上書きとして別に持ち、定義を直したときに当て直す
 - グループの中の編集は、子をいったんキャンバス直下へ出し、閉じるときに組み直す（`lib/groups/groupEditing.ts`）。保存と履歴は `withClosedGroups` で閉じた形にして書き出す
 - 図形・線の文字は `data.label`、線のつながりは `data.connect`、トークンの参照は `data.tokenRefs`

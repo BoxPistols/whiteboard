@@ -35,7 +35,6 @@ export interface LayersSlice {
   selectedLayerIds: string[]
   setSelectedLayerIds: (ids: string[]) => void
   addLayer: (layer: Layer) => void
-  removeLayer: (id: string) => void
   // 複数レイヤーを一括削除（子孫含む）
   removeLayers: (ids: string[]) => void
   // 選択中レイヤーを新規フォルダにまとめる
@@ -48,10 +47,8 @@ export interface LayersSlice {
   setLayersVisible: (ids: string[], visible: boolean) => void
   setLayersLocked: (ids: string[], locked: boolean) => void
   updateLayerName: (id: string, name: string) => void
-  reorderLayers: (startIndex: number, endIndex: number) => void
+  // 複数のレイヤーを、いまの並びのまま続けて置く。1つでも入れられなければ何もしない。
   // targetIndex は、動かすレイヤーを除いた兄弟の中での位置（負の値は末尾）
-  moveLayer: (layerId: string, targetParentId: string | null, targetIndex: number) => void
-  // 複数のレイヤーを、いまの並びのまま続けて置く。1つでも入れられなければ何もしない
   moveLayers: (ids: string[], targetParentId: string | null, targetIndex: number) => void
   toggleLayerExpanded: (id: string) => void
   setLayersExpanded: (ids: string[], expanded: boolean) => void
@@ -159,7 +156,6 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     setSelectedLayerIds: (ids) => set({ selectedLayerIds: ids }),
     // 新規オブジェクトは最前面に置かれるため、パネルでも先頭に追加する
     addLayer: (layer) => commit([layer, ...get().layers], 'layer addition'),
-    removeLayer: (id) => get().removeLayers([id]),
     removeLayers: (ids) => {
       const { fabricCanvas: canvas, layers, selectedObjectId } = get()
       if (ids.length === 0) return
@@ -237,15 +233,6 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
         'layer name change'
       )
     },
-    reorderLayers: (startIndex, endIndex) => {
-      const next = [...get().layers]
-      const [moved] = next.splice(startIndex, 1)
-      if (!moved) return
-      next.splice(endIndex, 0, moved)
-      rearrange(next, 'layer reorder')
-    },
-    moveLayer: (layerId, targetParentId, targetIndex) =>
-      get().moveLayers([layerId], targetParentId, targetIndex),
     moveLayers: (ids, targetParentId, targetIndex) => {
       get().exitAllGroups()
       // 複数選択の枠の中では位置が枠からの相対になるため、外してから出し入れする

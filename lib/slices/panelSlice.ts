@@ -11,8 +11,6 @@ export interface PanelSlice {
   leftTab: LeftTab
   setLeftTab: (tab: LeftTab) => void
   rightPanelWidth: number
-  toggleLeftPanel: () => void
-  toggleRightPanel: () => void
   setLeftPanelWidth: (width: number) => void
   setRightPanelWidth: (width: number) => void
 }
@@ -32,8 +30,6 @@ export const createPanelSlice: StateCreator<CanvasStore, [], [], PanelSlice> = (
   leftTab: 'layers',
   setLeftTab: (tab) => set({ leftTab: tab }),
   rightPanelWidth: 288, // 72 * 4 = w-72
-  toggleLeftPanel: () => set((state) => ({ showLeftPanel: !state.showLeftPanel })),
-  toggleRightPanel: () => set((state) => ({ showRightPanel: !state.showRightPanel })),
   setLeftPanelWidth: (width) =>
     set({ leftPanelWidth: Math.max(LEFT_PANEL_MIN, Math.min(width, LEFT_PANEL_MAX)) }),
   setRightPanelWidth: (width) =>

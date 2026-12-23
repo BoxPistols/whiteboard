@@ -120,8 +120,6 @@ export const ComponentIcon = createPath(
   'ComponentIcon',
   'M12 2l3.5 3.5L12 9 8.5 5.5zM12 15l3.5 3.5L12 22l-3.5-3.5zM5.5 8.5L9 12l-3.5 3.5L2 12zM18.5 8.5L22 12l-3.5 3.5L15 12z'
 )
-export const InstanceIcon = createPath('InstanceIcon', 'M12 3l9 9-9 9-9-9z')
-export const PolygonIcon = DiamondIcon
 export const GroupIcon = createPath(
   'GroupIcon',
   'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z'
@@ -131,7 +129,6 @@ export const FolderIcon = createPath(
   'FolderIcon',
   'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'
 )
-export const LayersIcon = createPath('LayersIcon', 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5')
 export const TokenIcon = createPath(
   'TokenIcon',
   'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2 0-1.5-1-1.5-1-2.5 0-1 .8-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01'
@@ -208,8 +205,6 @@ export const SunIcon = createIcon(
   </>
 )
 export const MoonIcon = createPath('MoonIcon', 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z')
-export const ArrowUpIcon = createPath('ArrowUpIcon', 'M18 15l-6-6-6 6')
-export const ArrowDownIcon = createPath('ArrowDownIcon', 'M6 9l6 6 6-6')
 export const ChevronRightIcon = createPath('ChevronRightIcon', 'M9 18l6-6-6-6')
 export const ChevronDownIcon = createPath('ChevronDownIcon', 'M6 9l6 6 6-6')
 export const PanelLeftIcon = createPath(
