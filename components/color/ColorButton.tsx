@@ -27,7 +27,7 @@ function Face({ color, kind }: FaceProps) {
         <span className="text-sm font-semibold">A</span>
         <span
           className="h-1 w-4 rounded-sm ring-1 ring-inset ring-ink/20"
-          style={color === undefined ? MIXED_STYLE : { backgroundColor: paint }}
+          style={color === undefined ? MIXED_STYLE : { background: paint }}
         />
       </span>
     )
@@ -35,7 +35,7 @@ function Face({ color, kind }: FaceProps) {
   return (
     <span
       className="relative flex h-5 w-5 items-center justify-center overflow-hidden rounded-full ring-1 ring-inset ring-ink/20"
-      style={color === undefined ? MIXED_STYLE : { backgroundColor: paint }}
+      style={color === undefined ? MIXED_STYLE : { background: paint }}
     >
       {kind === 'stroke' && color !== undefined && !isEmpty && (
         <span className="h-2.5 w-2.5 rounded-full bg-raised ring-1 ring-ink/20" />
