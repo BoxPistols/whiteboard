@@ -9,7 +9,14 @@ import type {
 import { captureNodes } from '../components/captureNodes'
 import { COMPONENT_EDIT_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
 import { editScopeOf } from '../components/editScope'
-import { buildContent, buildInstance, readPlacement, resolveVariant } from '../components/instance'
+import {
+  buildContent,
+  buildInstance,
+  readPlacement,
+  rebuildInstance,
+  resolveVariant,
+} from '../components/instance'
+import { indexObjects, parentGroupOf, refitAncestors } from '../groups/containers'
 import {
   dependsOn,
   mergeDefinitions,
@@ -110,6 +117,23 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
   const collectEdited = (canvas: fabric.Canvas, session: ComponentEditSession) =>
     canvas.getObjects().filter(editScopeOf(session))
 
+  const applyVariant = async (
+    canvas: fabric.Canvas,
+    definition: ComponentDefinition,
+    variantId: string | undefined,
+    ids: string[] = []
+  ) => {
+    const index = indexObjects(canvas)
+    for (const id of ids) {
+      const instance = index.get(id)
+      if (!instance || instance.data?.componentId !== definition.id) continue
+      if (instance.data.variantId === variantId) continue
+      await rebuildInstance(instance, definition, { variantId })
+      refitAncestors(parentGroupOf(instance))
+    }
+    applyCurrentStyles(get, canvas)
+  }
+
   // 展開していた要素を片付けて元の場所にインスタンスを置き、編集全体を1回分の取り消しにまとめる
   const closeSession = async (
     session: ComponentEditSession,
@@ -136,6 +160,10 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
     }
     setEditSession(null)
     await get().syncCanvasInstances()
+    // 新しい見た目は、選んでいた同じ部品のすべてに当てる
+    if (session.newVariantName && variantId === session.variantId) {
+      await applyVariant(canvas, definition, variantId, session.selectedIds)
+    }
     // まとめて選んで始めた編集なら、続けて操作できるよう、選んでいたものを選び直す
     const { selectedIds } = session
     if (selectedIds) {
@@ -214,8 +242,9 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       variantId: isNewVariant ? crypto.randomUUID() : placement.variantId,
       ...(isNewVariant && { newVariantName: nextVariantName(definition) }),
       ...(!target && { isTemporary: true }),
-      ...(target &&
-        instances.length > 1 && { selectedIds: instances.flatMap((o) => o.data?.id ?? []) }),
+      ...((target ? instances.length > 1 : isNewVariant) && {
+        selectedIds: instances.flatMap((o) => o.data?.id ?? []),
+      }),
     })
     get().syncLayerOrder()
     applyCurrentStyles(get, canvas)

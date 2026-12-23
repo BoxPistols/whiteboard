@@ -112,3 +112,19 @@ describe('図形につながる線と、部品にする操作', () => {
     expect(endsOf(line)).toEqual(before)
   })
 })
+
+describe('同じ部品をいくつもまとめたとき', () => {
+  it('中の線は、それぞれの部品の中の図形につながったまま動かない', async () => {
+    addBox('a', 0)
+    addBox('b', 300)
+    addArrow('line', 'a', 'b')
+    const definition = await board.create('a', 'b')
+    await store().insertInstance(definition.id, { x: 200, y: 325 })
+    const lineOf = (instance: fabric.Object) => childrenOf(instance).find((o) => !!o.data?.connect)!
+    const before = board.instances().map((o) => endsOf(lineOf(o)))
+    expect(before[0]).not.toEqual(before[1])
+    board.select(...board.instances().map((o) => o.data!.id!))
+    store().groupSelection()
+    expect(childrenOf(board.active()).map((o) => endsOf(lineOf(o)))).toEqual(before)
+  })
+})

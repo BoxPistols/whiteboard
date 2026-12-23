@@ -1,7 +1,7 @@
 import type { fabric } from 'fabric'
 import { useCanvasStore } from '../store'
 import { getEditingOwner } from '../text/editingOwner'
-import { getInputSteps, stepInput } from '../text/inputHistory'
+import { applyLatestInput, getInputSteps, stepInput } from '../text/inputHistory'
 import { getActiveEditor } from '../text/writing'
 import type { Command } from './commandTypes'
 
@@ -20,6 +20,18 @@ export const undoCommand: Command = {
   run: ({ canvas, state }) => {
     if (stepInput(canvas, 'undo')) return
     const isBlank = isWritingBlank(canvas)
+    // 打った分を戻し終えて、さらに戻すときも、打った文をやり直せるように、書いた後の状態を記録しておく。
+    // 書く前の変更とは別の回にするため、先に区切る
+    if (getInputSteps(canvas).redo) {
+      if (!isBlank) state.flushHistory()
+      const { historyIndex } = useCanvasStore.getState()
+      applyLatestInput(canvas)
+      state.commitEdits()
+      const after = useCanvasStore.getState()
+      if (after.historyIndex > historyIndex) after.undo()
+      if (!isBlank) useCanvasStore.getState().undo()
+      return
+    }
     state.commitEdits()
     // 置いただけの文字は、確定すると無くなる。その前の操作まで、一度に戻さない
     if (!isBlank) useCanvasStore.getState().undo()

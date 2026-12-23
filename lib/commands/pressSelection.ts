@@ -1,6 +1,7 @@
 import type { fabric } from 'fabric'
 import { isReachable } from '../canvas/hitTest'
 import { selectObjects } from '../editor/objectGraph'
+import { setSelectionOrder } from '../editor/selectionOrder'
 import type { Command, CommandContext } from './commandTypes'
 
 const isAvailable = (canvas: fabric.Canvas, obj: fabric.Object): boolean =>
@@ -24,7 +25,11 @@ export const addToSelectionCommand: Command = {
   },
   run: (context) => {
     const { canvas, press } = context
-    if (press) selectObjects(canvas, [...getKept(context), press.target])
+    if (!press) return
+    const kept = getKept(context)
+    // 長押しした時点で、選択はいったん押したものだけになり、前に選んだ順が消えている
+    setSelectionOrder(canvas, [...kept, press.target])
+    selectObjects(canvas, [...kept, press.target])
   },
 }
 

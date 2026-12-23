@@ -47,16 +47,6 @@ export const canConnectTo = (obj: fabric.Object): boolean =>
 const childrenOf = (obj: fabric.Object): fabric.Object[] =>
   obj.type === 'group' ? (obj as fabric.Group).getObjects() : []
 
-const rootGroupOf = (obj: fabric.Object): fabric.Object | null => {
-  let root: fabric.Object | null = null
-  let current = obj.group
-  while (current && current.type === 'group') {
-    root = current
-    current = current.group
-  }
-  return root
-}
-
 const isAncestor = (group: fabric.Object, obj: fabric.Object): boolean =>
   !!obj.group && (obj.group === group || isAncestor(group, obj.group))
 
@@ -82,15 +72,26 @@ export const indexTargets = (canvas: fabric.StaticCanvas): TargetIndex => {
   return index
 }
 
-// コンポーネントの中の線は、同じコンポーネント内の要素（nodeId）を先に探す
+// 線に近いグループから外側へ順に探す。同じ部品をいくつもまとめると、中の nodeId がどれも同じになり、
+// 外側から探すと、別の部品の図形につながってしまう
+const findNearest = (obj: fabric.Object, nodeId: string): fabric.Object | null => {
+  let group = obj.group
+  while (group?.type === 'group') {
+    const found = findNodeIn(group, nodeId)
+    if (found) return found
+    group = group.group
+  }
+  return null
+}
+
+// 部品の中の線は、同じ部品の中の要素（nodeId）を先に探す
 const resolveTarget = (
   obj: fabric.Object,
   end: ConnectorEnd | undefined,
   index: TargetIndex
 ): fabric.Object | null => {
   if (!end) return null
-  const root = rootGroupOf(obj)
-  const target = (root && findNodeIn(root, end.id)) || index.get(end.id)
+  const target = findNearest(obj, end.id) ?? index.get(end.id)
   // 自分を囲むグループを相手にすると、線が枠を広げ、広がった枠が線を動かして、止まらなくなる
   return target && !isAncestor(target, obj) ? target : null
 }

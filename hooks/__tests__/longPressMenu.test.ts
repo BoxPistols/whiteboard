@@ -7,6 +7,7 @@ import { useTouchGestures } from '@/hooks/canvas/useTouchGestures'
 import { installInteractionPolicy } from '@/lib/canvas/interaction'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
 import { selectObjects } from '@/lib/editor/objectGraph'
+import { sortBySelectionOrder, updateSelectionOrder } from '@/lib/editor/selectionOrder'
 import { useCanvasStore } from '@/lib/store'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import { createFinger, type Point } from '@/tests/pointer'
@@ -90,6 +91,17 @@ describe('指の長押しで、選択に足す・外す', () => {
     longPress(centerOf(c))
     choose(EDITOR_LABELS.addToSelection)
     expect(isSame(canvas.getActiveObjects(), [a, b, c])).toBe(true)
+  })
+
+  it('足したものは、前から選んでいたものより後に選んだことになる（矢印でつなぐ向きになる）', () => {
+    const update = () => updateSelectionOrder(canvas)
+    canvas.on('selection:created', update)
+    canvas.on('selection:updated', update)
+    const [a, b] = [put(10), put(110)]
+    selectObjects(canvas, [b])
+    longPress(centerOf(a))
+    choose(EDITOR_LABELS.addToSelection)
+    expect(sortBySelectionOrder(canvas, [a, b])).toEqual([b, a])
   })
 
   it('まとめて選んでいるものの1つを長押しすると、それだけを外せる', () => {

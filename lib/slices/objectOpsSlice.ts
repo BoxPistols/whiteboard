@@ -28,7 +28,7 @@ import { isTextObject } from '../text/textTypes'
 import { dropTokenRefs, refKeysFor } from '../tokens/refKeys'
 import type { BindableProp } from '../tokens/tokenConstants'
 import { applyResolvedValue, coerceForProp, resolveToken } from '../tokens/tokenResolver'
-import { needsRelayout, relayoutInstances, settleColors } from './componentHelpers'
+import { hasResizedText, needsRelayout, relayoutInstances, settleColors } from './componentHelpers'
 
 const AUTO_INVERT_KEY = 'twb-auto-invert-text'
 const WHOLE_KEYS = new Set<keyof ObjectProperties>(['left', 'top', 'width', 'height'])
@@ -51,6 +51,8 @@ export interface ObjectOpsSlice {
   loadSavedAutoInvertText: () => void
   // 要素の色を、ボードの明るさと、後ろにあるものに合わせて決め直す
   settleColors: () => void
+  // 大きさを変えた部品のうち、中の文字を変えてあるものを、元の部品から組み直す
+  settleResized: (obj: fabric.Object) => void
 }
 
 export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSlice> = (
@@ -68,11 +70,15 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
     set({ selectedObjectProps: readSelectionProps(active) })
   }
 
-  // 太さが変わると文字の幅も変わるため、部品の中を並べ直す
-  const relayoutBold = async (canvas: fabric.Canvas, active: fabric.Object) => {
+  // 中にある部品のうち、isTarget に合うものを、元の部品から並べ直す
+  const relayoutWithin = async (
+    canvas: fabric.Canvas,
+    active: fabric.Object,
+    isTarget: (instance: fabric.Object) => boolean
+  ) => {
     const instances: fabric.Object[] = []
     walkObjects(active, (o) => {
-      if (isInstance(o) && needsRelayout(canvas, o)) instances.push(o)
+      if (isInstance(o) && isTarget(o)) instances.push(o)
     })
     if (instances.length === 0) return
     await relayoutInstances(get, canvas, instances)
@@ -124,7 +130,13 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
         if (Object.keys(style).length > 0) get().setStyleDefaults(style)
       }
       commit(canvas, active)
-      if (key === 'bold') void relayoutBold(canvas, active)
+      // 太さが変わると文字の幅も変わるため、部品の中を並べ直す
+      if (key === 'bold') void relayoutWithin(canvas, active, (o) => needsRelayout(canvas, o))
+      if (key === 'width' || key === 'height') get().settleResized(active)
+    },
+    settleResized: (obj) => {
+      const canvas = get().fabricCanvas
+      if (canvas) void relayoutWithin(canvas, obj, hasResizedText)
     },
     replaceGroupColor: (from, to) => {
       const canvas = get().fabricCanvas

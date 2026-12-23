@@ -66,6 +66,20 @@ const type = (text: string) => {
   canvas.fire('text:changed', { target: editor })
 }
 
+// 打った文字を、ブラウザと同じ順で入力欄へ入れる
+const typeByKeys = (text: string) => {
+  const input = getActiveEditor(canvas)!.hiddenTextarea!
+  input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText' }))
+  input.value = text
+  input.setSelectionRange(text.length, text.length)
+  input.dispatchEvent(new InputEvent('input', { inputType: 'insertText' }))
+}
+
+const redo = async () => {
+  runCommand('redo')
+  await wait(SETTLED_MS)
+}
+
 const undo = async () => {
   runCommand('undo')
   await wait(SETTLED_MS)
@@ -147,6 +161,21 @@ describe('書いている途中で次の操作をする', () => {
     await undo()
     expect(ids()).toEqual(['a'])
     expect(labelOf('a')).toBeFalsy()
+  })
+
+  it('書いた分より前まで取り消しても、やり直すと、書いた文が戻る', async () => {
+    addShape('box')
+    await wait(SETTLED_MS)
+    startTextEditing(canvas, objectOf('box'))
+    typeByKeys('大事な文')
+    expect(labelOf('box')).toBe('大事な文')
+    await undo()
+    await undo()
+    await undo()
+    expect(ids()).toEqual([])
+    await redo()
+    await redo()
+    expect(labelOf('box')).toBe('大事な文')
   })
 
   it('消した後に取り消すと、書いた文字も一緒に戻る', async () => {

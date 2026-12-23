@@ -4,7 +4,7 @@ import type { CanvasStore } from '../store'
 import type { ComponentContent, ComponentDefinition } from '../components/componentTypes'
 import type { InstancePlacement } from '../components/componentTypes'
 import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
-import { rebuildInstance } from '../components/instance'
+import { changesText, rebuildInstance } from '../components/instance'
 import { hasLayout } from '../components/instanceLayout'
 import { renameLayersInPage, type ComponentRename } from '../components/instanceNames'
 import { getSameInstances } from '../components/selectedInstances'
@@ -86,6 +86,12 @@ export const needsRelayout = (canvas: fabric.Canvas, instance: fabric.Object): b
   !!instance.data?.size &&
   instance !== getEditingOwner(canvas.getActiveObject()) &&
   hasLayout(instance)
+
+// 文字を変えた部品の大きさを変えたとき、元の部品から組み直す必要があるもの
+export const hasResizedText = (instance: fabric.Object): boolean => {
+  const { size, overrides } = instance.data ?? {}
+  return !!size && Object.values(overrides ?? {}).some(changesText) && !hasLayout(instance)
+}
 
 // 部品の中を元の部品から並べ直し、決めた大きさに合わせる
 export const relayoutInstances = async (

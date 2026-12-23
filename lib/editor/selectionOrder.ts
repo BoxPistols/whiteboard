@@ -16,6 +16,11 @@ export const forgetSelectionOrder = (canvas: fabric.Canvas): void => {
   ranks.delete(canvas)
 }
 
+// 選んだ順を、並んでいるとおりに決め直す。順は、続けて同じものを選び直しても残る
+export const setSelectionOrder = (canvas: fabric.Canvas, objects: fabric.Object[]): void => {
+  ranks.set(canvas, new Map(objects.map((o, i) => [o, i + 1])))
+}
+
 // 2つを、先に選んだ順に並べる。囲んでまとめて選んだときは、左から右、上から下の順にする
 export const sortBySelectionOrder = (
   canvas: fabric.Canvas,

@@ -24,7 +24,7 @@ import type {
   NodeOverride,
 } from './componentTypes'
 import { mergeOverride } from './instanceChanges'
-import { layoutGroup, layoutPlaced } from './instanceLayout'
+import { hasLayout, layoutGroup, layoutPlaced } from './instanceLayout'
 import { foldLegacyKeys } from './legacyOverrides'
 import { findNode, isInstance, normalizeNodes } from './nodePaths'
 
@@ -187,7 +187,10 @@ export const buildInstance = async (
     selectable: true,
     evented: true,
   })
-  if (overrides) applyOverrides(group, overrides)
+  // 文字で高さが伸びた中身を広げると、まわりとの間隔が崩れるため、大きさを決めたものは先に合わせる。
+  // 中を自動で並べるものは、並べ終えてからでないと大きさを合わせられない
+  const isSizedFirst = !!size && !hasLayout(group)
+  if (overrides && !isSizedFirst) applyOverrides(group, overrides)
   if (styleScale && styleScale !== 1) {
     applyResize(captureGeometry(group), styleScale, styleScale, 'scale', {
       point: { x: 0, y: 0 },
@@ -197,6 +200,7 @@ export const buildInstance = async (
   }
   layoutGroup(group, styleScale)
   if (size) resizeObjectTo(group, size)
+  if (overrides && isSizedFirst) applyOverrides(group, overrides)
   group.set({ angle, opacity, flipX, flipY })
   group.setPositionByOrigin(new fabric.Point(left, top), 'left', 'top')
   group.setCoords()

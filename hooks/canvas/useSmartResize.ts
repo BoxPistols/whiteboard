@@ -109,6 +109,7 @@ export const useSmartResize = (canvas: fabric.Canvas | null) => {
       if (isScaleAction(e.transform.action)) {
         recordInstanceResize(snapshot.obj, isScale ? factor : undefined, axis && [axis])
         releaseScaledRefs(snapshot)
+        useCanvasStore.getState().settleResized(snapshot.obj)
       }
       session = null
     }

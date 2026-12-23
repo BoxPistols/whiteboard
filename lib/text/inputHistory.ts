@@ -20,6 +20,7 @@ interface InputState extends TextState {
 interface InputHistory {
   getSteps: () => InputSteps
   apply: (step: HistoryStep) => boolean
+  applyLatest: () => boolean
   recordStyle: () => void
 }
 
@@ -104,28 +105,33 @@ const createHistory = (
     true
   )
 
+  const show = (nextIndex: number): boolean => {
+    textarea.focus({ preventScroll: true })
+    const current = states[index]
+    const next = states[nextIndex]
+    if (!next) return false
+    index = nextIndex
+    lastType = ''
+    isApplying = true
+    // 書式だけを戻すときは、カーソルを動かさない
+    if (next.value !== current.value) {
+      textarea.value = next.value
+      textarea.setSelectionRange(next.start, next.end)
+      textarea.dispatchEvent(new Event('input'))
+    }
+    if (next.style.key !== current.style.key) next.style.restore()
+    isApplying = false
+    return true
+  }
+
   return {
     getSteps: () => ({ undo: index > 0, redo: index < states.length - 1 }),
     apply: (step) => {
       // 変換の途中なら、確定してから戻す
       if (isComposing) textarea.blur()
-      textarea.focus({ preventScroll: true })
-      const current = states[index]
-      const next = states[index + OFFSETS[step]]
-      if (!next) return false
-      index += OFFSETS[step]
-      lastType = ''
-      isApplying = true
-      // 書式だけを戻すときは、カーソルを動かさない
-      if (next.value !== current.value) {
-        textarea.value = next.value
-        textarea.setSelectionRange(next.start, next.end)
-        textarea.dispatchEvent(new Event('input'))
-      }
-      if (next.style.key !== current.style.key) next.style.restore()
-      isApplying = false
-      return true
+      return show(index + OFFSETS[step])
     },
+    applyLatest: () => index < states.length - 1 && show(states.length - 1),
     recordStyle: () => record(STYLE_TYPE, readStyle()),
   }
 }
@@ -153,3 +159,7 @@ export const recordStyleStep = (canvas: fabric.Canvas): void => getHistory(canva
 // 書いている文字を、入力を続けたまま1つ戻す・やり直す。戻すものが無ければ false を返す
 export const stepInput = (canvas: fabric.Canvas, step: HistoryStep): boolean =>
   getHistory(canvas)?.apply(step) ?? false
+
+// 戻した分をすべてやり直し、最後に打った内容にする。やり直す分が無ければ false を返す
+export const applyLatestInput = (canvas: fabric.Canvas): boolean =>
+  getHistory(canvas)?.applyLatest() ?? false

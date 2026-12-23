@@ -95,22 +95,42 @@ describe('同じ部品をまとめて選んだとき', () => {
     expect(new Set(selectedIds())).toEqual(new Set(ids))
   })
 
-  it('見た目を足すと手前の1つだけが変わり、切り替えると、位置と選択を保って3つともそろう', async () => {
+  it('見た目を足すと3つともそれになり、切り替えても、位置と選択を保って3つともそろう', async () => {
     const definition = await placeThree()
     const boxes = placedBoxes()
     await store().startComponentEdit(undefined, { isNewVariant: true })
     await store().finishComponentEdit()
     const [variant] = board.definition(definition.id).variants!
     const variants = () => board.instances().map((o) => o.data?.variantId)
-    expect(variants()).toEqual([undefined, undefined, variant.id])
-    expect(readSelectionProps(board.active())).toMatchObject({ count: 3, mixed: ['variantId'] })
-
-    await store().setInstanceVariant(variant.id)
     expect(variants()).toEqual([variant.id, variant.id, variant.id])
     expect(readSelectionProps(board.active())).toMatchObject({ variantId: variant.id, mixed: [] })
+
+    await store().setInstanceVariant()
+    expect(variants()).toEqual([undefined, undefined, undefined])
     expect(selectedObjectsOf(board.active())).toHaveLength(3)
     board.canvas.discardActiveObject()
     expect(placedBoxes()).toEqual(boxes)
+  })
+
+  it('見た目を足すのをやめると、どれも変わらない', async () => {
+    await placeThree()
+    await store().startComponentEdit(undefined, { isNewVariant: true })
+    await store().cancelComponentEdit()
+    expect(board.instances().map((o) => o.data?.variantId)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ])
+  })
+
+  it('何も変えずに編集を終えても、取り消しは空振りしない', async () => {
+    await placeThree()
+    store().commitEdits()
+    const { historyIndex } = store()
+    await store().startComponentEdit()
+    await store().cancelComponentEdit()
+    store().commitEdits()
+    expect(store().historyIndex).toBe(historyIndex)
   })
 
   it('元の部品に合わせると、変えていたものがすべて戻る', async () => {

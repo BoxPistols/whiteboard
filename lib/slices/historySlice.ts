@@ -75,8 +75,15 @@ export interface HistorySlice {
 let timer: ReturnType<typeof setTimeout> | null = null
 let queue: Promise<void> = Promise.resolve()
 
+const isSameLayer = (a: Layer, b: Layer): boolean => {
+  if (a === b) return true
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Layer>
+  return [...keys].every((key) => a[key] === b[key])
+}
+
+// 部品の編集をやめたときなど、同じ内容のレイヤーを作り直すことがあるため、中身で比べる
 const isSameLayers = (a: Layer[], b: Layer[]): boolean =>
-  a.length === b.length && a.every((l, i) => l === b[i])
+  a.length === b.length && a.every((l, i) => isSameLayer(l, b[i]))
 
 const isOverLimit = (history: HistorySnapshot[]): boolean =>
   history.length > MAX_HISTORY_LENGTH ||
@@ -85,7 +92,6 @@ const isOverLimit = (history: HistorySnapshot[]): boolean =>
 const isSameLibrary = (a: HistorySnapshot, b: HistorySnapshot): boolean =>
   a.components === b.components && a.tokensData === b.tokensData
 
-// layers はストア全体でイミュータブルに更新されるため、文字列にせず、参照だけで比べられる
 const isSameSnapshot = (a: HistorySnapshot, b: HistorySnapshot): boolean =>
   isSameLibrary(a, b) && isSameLayers(a.layers, b.layers) && isSameBoard(a.board, b.board)
 
