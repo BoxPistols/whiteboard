@@ -8,7 +8,6 @@ import { getSceneBox, getSceneCenter } from '../geometry/absolute'
 import { isInOpenGroup } from '../groups/groupEditing'
 import { selectObjects } from '../editor/objectGraph'
 import { openTarget } from '../editor/openTarget'
-import { useCanvasStore } from '../store'
 import type { CommandContext } from './commandTypes'
 
 const layerOf = (layers: Layer[], obj: fabric.Object | null): Layer | undefined =>
@@ -113,19 +112,14 @@ export const escape = ({ canvas, state, active }: CommandContext): void => {
   else if (state.scaleMode) state.setScaleMode(false)
   else if (state.openGroupIds.length > 0) state.exitGroup({ select: true })
   else if (active) canvas.discardActiveObject()
+  // 空のフォルダなど、一覧でだけ選んでいるもの
+  else state.setSelectedLayerIds([])
   canvas.requestRenderAll()
 }
 
-const selectedLayers = (state = useCanvasStore.getState()): Layer[] =>
-  state.layers.filter((l) => state.selectedLayerIds.includes(l.id))
-
 // 選択中の要素をまとめてロックする（ロックした要素は、ボード上では選べなくなる）
 export const lockSelection = ({ state }: CommandContext): void =>
-  selectedLayers(state)
-    .filter((l) => !l.locked)
-    .forEach((l) => state.toggleLayerLock(l.id))
+  state.setLayersLocked(state.selectedLayerIds, true)
 
 export const hideSelection = ({ state }: CommandContext): void =>
-  selectedLayers(state)
-    .filter((l) => l.visible)
-    .forEach((l) => state.toggleLayerVisibility(l.id))
+  state.setLayersVisible(state.selectedLayerIds, false)

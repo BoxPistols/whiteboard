@@ -54,6 +54,36 @@ export const PANEL_LABELS = {
   autoTextColor: '背景に合わせて文字色を変える',
 } as const
 
+// レイヤーの一覧
+export const LAYER_LABELS = {
+  empty: 'レイヤーがありません',
+  emptyHint: 'ボードに置いたものが、ここに並びます',
+  name: 'レイヤーの名前',
+  open: '中を開く',
+  close: '中を閉じる',
+  show: 'レイヤーを表示する',
+  hide: 'レイヤーを非表示にする',
+  lock: 'レイヤーをロックする',
+  unlock: 'レイヤーのロックを解除する',
+  menu: 'レイヤーの操作',
+} as const
+
+// レイヤーの右クリックメニュー
+export const LAYER_MENU_LABELS = {
+  rename: '名前を変更',
+  group: 'フォルダにまとめる',
+  dissolve: 'フォルダをほどく',
+  forward: '前面へ',
+  backward: '背面へ',
+  show: '表示する',
+  hide: '隠す',
+  lock: 'ロックする',
+  unlock: 'ロックを解除',
+  duplicate: '複製',
+  remove: '削除',
+  createFolder: '空のフォルダを作る',
+} as const
+
 // 色・線・文字など、見た目の設定
 export const STYLE_LABELS = {
   color: '色',

@@ -229,7 +229,10 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     },
     cutSelection: () => {
       const clipboard = get().copySelection()
-      if (clipboard) get().deleteSelection()
+      if (!clipboard) return null
+      // 一覧でだけ選んでいるものは写せていないため、消さずに残す
+      get().setSelectedLayerIds([])
+      get().deleteSelection()
       return clipboard
     },
     pasteClipboard: async ({ inPlace, at, data } = {}) => {
@@ -292,12 +295,13 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       get().syncLayerOrder()
     },
     deleteSelection: () => {
-      const canvas = get().fabricCanvas
+      const { fabricCanvas: canvas, layers, selectedLayerIds } = get()
       const roots = canvas ? getSelectedRoots(canvas) : []
-      if (!canvas || roots.length === 0) return
-      canvas.discardActiveObject()
       const ids = new Set(idsOf(roots))
-      const targets = get().layers.filter((l) => ids.has(l.objectId))
+      // フォルダのように、一覧でだけ選べるものも一緒に消す
+      const targets = layers.filter((l) => ids.has(l.objectId) || selectedLayerIds.includes(l.id))
+      if (!canvas || roots.length + targets.length === 0) return
+      canvas.discardActiveObject()
       if (targets.length > 0) get().removeLayers(targets.map((l) => l.id))
       // レイヤーを失っている古い要素も、残さず取り除く
       const remaining = new Set(canvas.getObjects())

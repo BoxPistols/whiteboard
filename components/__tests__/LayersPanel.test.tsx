@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { fabric } from 'fabric'
 import LayersPanel from '../LayersPanel'
+import { LAYER_LABELS, LAYER_MENU_LABELS } from '@/lib/editor/labels'
 import { useCanvasStore } from '@/lib/store'
 import type { Layer } from '@/types'
 
@@ -21,9 +23,9 @@ describe('LayersPanel', () => {
     })
   })
 
-  it('renders layers panel with title', () => {
+  it('renders the layer tree with its name', () => {
     render(<LayersPanel />)
-    expect(screen.getByText('レイヤー')).toBeInTheDocument()
+    expect(screen.getByRole('tree', { name: 'レイヤー' })).toBeInTheDocument()
   })
 
   it('displays "No layers" when empty', () => {
@@ -129,5 +131,379 @@ describe('LayersPanel', () => {
 
     // Just verify the layer name is rendered
     expect(screen.getByText('Rectangle 1')).toBeInTheDocument()
+  })
+})
+
+const createLayer = (name: string, type: Layer['type'], rest: Partial<Layer> = {}): Layer => ({
+  id: name,
+  name,
+  visible: true,
+  locked: false,
+  objectId: `obj-${name}`,
+  type,
+  ...rest,
+})
+
+const LAYERS: Layer[] = [
+  createLayer('円', 'ELLIPSE'),
+  createLayer('グループ', 'GROUP'),
+  createLayer('四角A', 'RECTANGLE', { parentId: 'グループ' }),
+  createLayer('四角B', 'RECTANGLE', { parentId: 'グループ' }),
+  createLayer('フォルダ', 'FRAME'),
+  createLayer('線', 'LINE', { parentId: 'フォルダ' }),
+  createLayer('文字', 'TEXT'),
+]
+
+const store = () => useCanvasStore.getState()
+const row = (name: string) => screen.getByRole('treeitem', { name })
+const names = () => screen.getAllByRole('treeitem').map((e) => e.getAttribute('aria-label'))
+const blank = () => screen.getByRole('tree').parentElement!
+const nameInput = () => screen.queryByRole('textbox', { name: LAYER_LABELS.name })
+const setup = () => {
+  render(<LayersPanel />)
+  return userEvent.setup()
+}
+
+describe('レイヤーの一覧', () => {
+  beforeEach(() =>
+    useCanvasStore.setState({
+      fabricCanvas: null,
+      layers: LAYERS,
+      selectedLayerIds: [],
+      componentEdit: null,
+      openGroupIds: [],
+    })
+  )
+
+  describe('選択', () => {
+    it('押した行だけを選び、余白を押すと選択をやめる', async () => {
+      const user = setup()
+      await user.click(row('円'))
+      await user.click(row('文字'))
+      expect(store().selectedLayerIds).toEqual(['文字'])
+      expect(row('文字')).toHaveAttribute('aria-selected', 'true')
+      expect(row('円')).toHaveAttribute('aria-selected', 'false')
+      await user.click(blank())
+      expect(store().selectedLayerIds).toEqual([])
+    })
+
+    it('Ctrl で足し引きし、Shift で続けて選ぶ', async () => {
+      const user = setup()
+      await user.click(row('文字'))
+      await user.keyboard('{Control>}')
+      await user.click(row('円'))
+      await user.click(row('四角A'))
+      expect(store().selectedLayerIds).toEqual(['円', '四角A', '文字'])
+      await user.click(row('円'))
+      expect(store().selectedLayerIds).toEqual(['四角A', '文字'])
+      await user.keyboard('{/Control}')
+
+      await user.click(row('四角B'))
+      await user.keyboard('{Shift>}')
+      await user.click(row('文字'))
+      expect(store().selectedLayerIds).toEqual(['四角B', 'フォルダ', '文字'])
+      await user.click(row('円'))
+      expect(store().selectedLayerIds).toEqual(['円', 'グループ'])
+      await user.keyboard('{/Shift}')
+    })
+
+    it('マウスで選んだ後は、続けて押すキーがボードに届くよう、行にフォーカスを残さない', async () => {
+      const user = setup()
+      await user.click(row('円'))
+      expect(document.activeElement).toBe(document.body)
+    })
+  })
+
+  describe('開閉', () => {
+    it('入れ物を閉じると中の行が消え、開くと戻る。選択は変わらない', async () => {
+      const user = setup()
+      const [closeGroup] = screen.getAllByRole('button', { name: LAYER_LABELS.close })
+      await user.click(closeGroup)
+      expect(names()).toEqual(['円', 'グループ', 'フォルダ', '線', '文字'])
+      expect(row('グループ')).toHaveAttribute('aria-expanded', 'false')
+      expect(store().selectedLayerIds).toEqual([])
+      await user.click(screen.getByRole('button', { name: LAYER_LABELS.open }))
+      expect(names()).toHaveLength(LAYERS.length)
+    })
+
+    it('ボードで選んだものが閉じた入れ物の中なら開く。その後に閉じても、開き直さない', async () => {
+      const user = setup()
+      const closeGroup = () =>
+        user.click(screen.getAllByRole('button', { name: LAYER_LABELS.close })[0])
+      await closeGroup()
+      act(() => store().setSelectedLayerIds(['四角B']))
+      expect(row('四角B')).toHaveAttribute('aria-selected', 'true')
+      await closeGroup()
+      expect(names()).not.toContain('四角B')
+      expect(store().selectedLayerIds).toEqual(['四角B'])
+    })
+
+    it('取り消しで同じものが選び直されても、閉じた入れ物を開かない', async () => {
+      const user = setup()
+      act(() => store().setSelectedLayerIds(['四角B']))
+      await user.click(screen.getAllByRole('button', { name: LAYER_LABELS.close })[0])
+      // 取り消しは、選択をいったん空にしてから元に戻す
+      act(() => useCanvasStore.setState({ isUndoRedoAction: true, selectedLayerIds: [] }))
+      act(() => store().setSelectedLayerIds(['四角B']))
+      act(() => useCanvasStore.setState({ isUndoRedoAction: false }))
+      expect(names()).not.toContain('四角B')
+      act(() => store().setSelectedLayerIds([]))
+      act(() => store().setSelectedLayerIds(['四角B']))
+      expect(names()).toContain('四角B')
+    })
+  })
+
+  describe('名前の変更', () => {
+    it('ダブルクリックで入力欄に変わり、Enter で決まる', async () => {
+      const user = setup()
+      await user.dblClick(screen.getByText('円'))
+      await user.keyboard('太陽{Enter}')
+      expect(names()[0]).toBe('太陽')
+      expect(nameInput()).toBeNull()
+    })
+
+    it('Esc でやめたときと、空にしたときは変えない', async () => {
+      const user = setup()
+      await user.dblClick(screen.getByText('円'))
+      await user.keyboard('太陽{Escape}')
+      expect(names()[0]).toBe('円')
+      await user.dblClick(screen.getByText('円'))
+      await user.clear(nameInput()!)
+      await user.keyboard('{Enter}')
+      expect(names()[0]).toBe('円')
+      expect(nameInput()).toBeNull()
+    })
+
+    it('前後に空白を足しただけなら、取り消しの記録が増えないよう、何も変えない', async () => {
+      const user = setup()
+      await user.dblClick(screen.getByText('円'))
+      await user.type(nameInput()!, ' ')
+      expect(nameInput()).toHaveValue('円 ')
+      await user.keyboard('{Enter}')
+      expect(nameInput()).toBeNull()
+      expect(store().layers).toBe(LAYERS)
+    })
+
+    it('日本語の変換を決める Enter では、入力を終えない', async () => {
+      const user = setup()
+      await user.dblClick(screen.getByText('円'))
+      fireEvent.keyDown(nameInput()!, { key: 'Enter', isComposing: true })
+      expect(nameInput()).toBeInTheDocument()
+    })
+
+    it('F2 で始めると、終えた後は行にフォーカスが戻る', async () => {
+      const user = setup()
+      await user.tab()
+      await user.keyboard('{F2}太陽{Enter}')
+      expect(row('太陽')).toHaveFocus()
+      await user.keyboard('{F2}月{Escape}')
+      expect(row('太陽')).toHaveFocus()
+    })
+
+    it('マウスで選んだ後も、F2 で始められる', async () => {
+      const user = setup()
+      await user.click(row('文字'))
+      await user.keyboard('{F2}')
+      expect(nameInput()).toHaveValue('文字')
+    })
+  })
+
+  describe('メニュー', () => {
+    const labels = () =>
+      screen
+        .getAllByRole('menuitem')
+        .map((e) => Object.values(LAYER_MENU_LABELS).find((l) => e.textContent?.startsWith(l)))
+    const openMenu = (user: ReturnType<typeof userEvent.setup>, target: HTMLElement) =>
+      user.pointer({ keys: '[MouseRight]', target })
+    const item = (name: string) => screen.getByRole('menuitem', { name: new RegExp(`^${name}`) })
+
+    beforeEach(() => {
+      const canvas = new fabric.Canvas(null, { width: 800, height: 600 })
+      // jsdom には 2D 描画が無いため、描画だけを無効にする
+      canvas.renderAll = () => canvas
+      canvas.requestRenderAll = () => canvas
+      const shapeOf = (name: string) => {
+        const rect = new fabric.Rect({ width: 10, height: 10 })
+        rect.data = { id: `obj-${name}` }
+        return rect
+      }
+      const group = new fabric.Group([shapeOf('四角B'), shapeOf('四角A')])
+      group.data = { id: 'obj-グループ' }
+      canvas.add(shapeOf('文字'), shapeOf('線'), group, shapeOf('円'))
+      useCanvasStore.setState({ fabricCanvas: canvas })
+    })
+
+    it('選んでいない行の上では、その行だけを選んでから開く', async () => {
+      const user = setup()
+      await user.click(row('円'))
+      await openMenu(user, row('文字'))
+      expect(store().selectedLayerIds).toEqual(['文字'])
+      expect(labels()).toEqual([
+        '名前を変更',
+        'フォルダにまとめる',
+        '前面へ',
+        '背面へ',
+        '隠す',
+        'ロックする',
+        '複製',
+        '削除',
+      ])
+      expect(item('前面へ')).toBeEnabled()
+      expect(item('背面へ')).toBeDisabled()
+    })
+
+    it('複数を選んでいるときは、1つにだけ使える項目を出さない', async () => {
+      const user = setup()
+      await user.click(row('円'))
+      await user.keyboard('{Control>}')
+      await user.click(row('文字'))
+      await user.keyboard('{/Control}')
+      await openMenu(user, row('文字'))
+      expect(labels()).toEqual(['フォルダにまとめる', '隠す', 'ロックする', '複製', '削除'])
+      await user.click(item('フォルダにまとめる'))
+      const folder = store().layers.find((l) => l.name === 'フォルダ 1')
+      expect(store().selectedLayerIds).toEqual([folder?.id])
+      expect(names().slice(0, 3)).toEqual(['フォルダ 1', '円', '文字'])
+    })
+
+    it('フォルダでは、ほどく項目が出て、複製は出ない', async () => {
+      const user = setup()
+      await openMenu(user, row('フォルダ'))
+      expect(labels()).toContain('フォルダをほどく')
+      expect(labels()).not.toContain('フォルダにまとめる')
+      expect(labels()).not.toContain('複製')
+      await user.click(item('フォルダをほどく'))
+      expect(names().slice(-2)).toEqual(['線', '文字'])
+      expect(row('線')).toHaveAttribute('aria-level', '1')
+    })
+
+    it('隠しているもの・ロック中のものには、元に戻す項目を出す', async () => {
+      const user = setup()
+      act(() => store().setLayersVisible(['文字'], false))
+      act(() => store().setLayersLocked(['文字'], true))
+      await openMenu(user, row('文字'))
+      expect(labels()).toEqual(expect.arrayContaining(['表示する', 'ロックを解除']))
+      await user.click(item('表示する'))
+      expect(store().layers.find((l) => l.id === '文字')?.visible).toBe(true)
+    })
+
+    it('部品の編集中は、一覧に出ている行の中で前後へ動かす', async () => {
+      useCanvasStore.setState({
+        fabricCanvas: null,
+        layers: [
+          createLayer('中身A', 'RECTANGLE'),
+          createLayer('外側', 'ELLIPSE'),
+          createLayer('中身B', 'RECTANGLE'),
+        ],
+        componentEdit: {
+          componentId: 'c',
+          baselineIds: ['obj-外側'],
+        } as ReturnType<typeof store>['componentEdit'],
+      })
+      const user = setup()
+      await openMenu(user, row('中身A'))
+      expect(item('前面へ')).toBeDisabled()
+      await user.click(item('背面へ'))
+      expect(names()).toEqual(['中身B', '中身A'])
+      await openMenu(user, row('中身A'))
+      expect(item('背面へ')).toBeDisabled()
+    })
+
+    it('余白では、空のフォルダを作り、すぐに名前を付けられる', async () => {
+      const user = setup()
+      await openMenu(user, blank())
+      expect(labels()).toEqual(['空のフォルダを作る'])
+      await user.click(item('空のフォルダを作る'))
+      await user.keyboard('下書き{Enter}')
+      expect(names()[0]).toBe('下書き')
+    })
+  })
+
+  describe('キー操作', () => {
+    it('矢印キーなどで行を移り、中を開閉する。使ったキーはボードに届けない', async () => {
+      const onBoardKey = vi.fn()
+      window.addEventListener('keydown', onBoardKey)
+      const user = setup()
+      await user.tab()
+      onBoardKey.mockClear()
+      expect(row('円')).toHaveFocus()
+      await user.keyboard('{ArrowDown}{ArrowRight}{ArrowDown}')
+      expect(row('四角B')).toHaveFocus()
+      await user.keyboard('{ArrowLeft}')
+      expect(row('グループ')).toHaveFocus()
+      await user.keyboard('{ArrowLeft}')
+      expect(names()).not.toContain('四角A')
+      await user.keyboard('{ArrowRight}')
+      expect(names()).toContain('四角A')
+      await user.keyboard('{End}')
+      expect(row('文字')).toHaveFocus()
+      await user.keyboard('{Enter}')
+      expect(store().selectedLayerIds).toEqual(['文字'])
+      await user.keyboard('{Home} ')
+      expect(store().selectedLayerIds).toEqual(['円'])
+      expect(onBoardKey).not.toHaveBeenCalled()
+      await user.keyboard('{Delete}')
+      expect(onBoardKey).toHaveBeenCalledTimes(1)
+      window.removeEventListener('keydown', onBoardKey)
+    })
+
+    it('いた行を消すと、同じあたりの行へ移る', async () => {
+      const user = setup()
+      await user.tab()
+      await user.keyboard('{End}')
+      act(() => store().removeLayers(['文字']))
+      expect(row('線')).toHaveFocus()
+    })
+
+    it('キーで開いたメニューから消しても、同じあたりの行へ移る', async () => {
+      const user = setup()
+      await user.tab()
+      await user.keyboard('{ArrowDown}')
+      fireEvent.contextMenu(row('グループ'))
+      await user.keyboard('{End}{Enter}')
+      expect(names()).toEqual(['円', 'フォルダ', '線', '文字'])
+      expect(row('フォルダ')).toHaveFocus()
+    })
+
+    it('行がすべて無くなった後に増えても、フォーカスを奪わない', async () => {
+      useCanvasStore.setState({ layers: [createLayer('円', 'ELLIPSE')] })
+      const user = setup()
+      await user.tab()
+      expect(row('円')).toHaveFocus()
+      act(() => store().removeLayers(['円']))
+      act(() => store().addLayer(createLayer('四角', 'RECTANGLE')))
+      expect(names()).toEqual(['四角'])
+      expect(document.body).toHaveFocus()
+    })
+
+    it('Tab で入れるのは1行だけ。選んでいる行があれば、その行になる', async () => {
+      const user = setup()
+      const stops = () => screen.getAllByRole('treeitem').filter((e) => e.tabIndex === 0)
+      expect(stops()).toEqual([row('円')])
+      await user.click(row('四角B'))
+      expect(stops()).toEqual([row('四角B')])
+    })
+  })
+
+  it('部品の編集中は、外側に何も無くても、空のフォルダを並べない', () => {
+    useCanvasStore.setState({
+      layers: [createLayer('空のフォルダ', 'FRAME'), createLayer('中身', 'RECTANGLE')],
+      componentEdit: { componentId: 'c', baselineIds: [] as string[] } as ReturnType<
+        typeof store
+      >['componentEdit'],
+    })
+    setup()
+    expect(names()).toEqual(['中身'])
+  })
+
+  it('部品の編集中は、その部品の中身だけを並べる', () => {
+    useCanvasStore.setState({
+      componentEdit: {
+        componentId: 'c',
+        baselineIds: LAYERS.filter((l) => l.name !== '文字').map((l) => l.objectId),
+      } as ReturnType<typeof store>['componentEdit'],
+    })
+    setup()
+    expect(names()).toEqual(['文字'])
   })
 })

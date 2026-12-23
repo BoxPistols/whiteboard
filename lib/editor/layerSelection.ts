@@ -6,7 +6,7 @@ import { useCanvasStore } from '../store'
 import { selectObjects } from './objectGraph'
 
 // フォルダはボードに実体を持たないため、中身の要素に置き換える
-const toObjectIds = (layers: Layer[], ids: string[]): string[] =>
+export const toObjectIds = (layers: Layer[], ids: string[]): string[] =>
   layers
     .filter((l) => ids.includes(l.id))
     .flatMap((l) =>

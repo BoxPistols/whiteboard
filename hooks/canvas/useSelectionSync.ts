@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { ENDPOINT_MOVE_EVENT, listen } from '@/lib/canvas/events'
+import { toObjectIds } from '@/lib/editor/layerSelection'
 import { MULTI_SELECTION_ID, readSelectionProps, selectedObjectsOf } from '@/lib/editor/objectProps'
 import { useCanvasStore } from '@/lib/store'
 import { getActiveTarget } from '@/lib/text/editingOwner'
@@ -23,10 +24,10 @@ const syncLayerIds = (canvas: fabric.Canvas): void => {
   if (!active) return
   const { layers, selectedLayerIds, setSelectedLayerIds } = useCanvasStore.getState()
   const ids = new Set(selectedObjectsOf(active).flatMap((o) => o.data?.id ?? []))
-  const next = layers.filter((l) => ids.has(l.objectId)).map((l) => l.id)
-  const isSame =
-    next.length === selectedLayerIds.length && next.every((id, i) => id === selectedLayerIds[i])
-  if (!isSame) setSelectedLayerIds(next)
+  // 一覧でフォルダを選ぶと、ボードではその中身が選ばれる。選択を中身のレイヤーへ移さない
+  const listed = new Set(toObjectIds(layers, selectedLayerIds))
+  const isListed = ids.size > 0 && [...ids].every((id) => listed.has(id))
+  if (!isListed) setSelectedLayerIds(layers.filter((l) => ids.has(l.objectId)).map((l) => l.id))
 }
 
 // ボードで選んでいるものを、パネルや操作バーが読むストアへ伝える
@@ -61,6 +62,10 @@ export const useSelectionSync = (canvas: fabric.Canvas | null) => {
       'selection:created': syncSelection,
       'selection:updated': syncSelection,
       'selection:cleared': syncSelection,
+      // 空のフォルダなど、一覧でだけ選んでいるときは、余白を押しても選択解除のイベントが起きない
+      'mouse:down': () => {
+        if (!canvas.getActiveObject()) syncSelection()
+      },
       ...Object.fromEntries(CHANGE_EVENTS.map((name) => [name, scheduleProps])),
     })
     const unsubscribe = useCanvasStore.subscribe((state, previous) => {

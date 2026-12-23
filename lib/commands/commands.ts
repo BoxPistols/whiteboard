@@ -115,7 +115,11 @@ const editCommands: CommandTable = {
     run: ({ state }) => void state.pasteClipboard({ inPlace: true }),
   },
   duplicate: { isEnabled: hasSelection, run: ({ state }) => void state.duplicateSelection() },
-  delete: { isEnabled: hasSelection, run: ({ state }) => state.deleteSelection() },
+  // フォルダは、一覧でだけ選べる
+  delete: {
+    isEnabled: ({ active, state }) => !!active || state.selectedLayerIds.length > 0,
+    run: ({ state }) => state.deleteSelection(),
+  },
   selectAll: { run: selectAll },
   deselect: { run: escape },
   selectNext: { isEnabled: hasSelection, run: (context) => selectSibling(context, 1) },
