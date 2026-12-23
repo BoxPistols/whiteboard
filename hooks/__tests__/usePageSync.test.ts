@@ -575,6 +575,11 @@ describe('別のタブで保存されたとき', () => {
       await wait(SAVE_DELAY_MS * 2)
       expect(savedIds('page-a')).toEqual(['a', 'first', 'second', 'blank'])
       expect(store().layers.map((l) => l.objectId)).toEqual(['blank', 'second', 'first', 'a'])
+
+      // 取り消しても、見えない空の文字が残らない
+      store().undo()
+      await wait(0)
+      expect(ids()).toEqual(['a', 'first', 'second'])
     })
 
     it('何も書かずに終えた文字は、取り込んだ後でも残らない', async () => {
@@ -590,6 +595,31 @@ describe('別のタブで保存されたとき', () => {
       stopTextEditing(canvas)
       await wait(SAVE_DELAY_MS * 2)
       expect(savedIds('page-a')).toEqual(['a', 'elsewhere'])
+    })
+
+    it('グループの中に置いた空の文字は、二重にならない', async () => {
+      await open()
+      store().insertObjects([createShape('b', 200)])
+      selectObjects(canvas, [objectOf('a'), objectOf('b')])
+      store().groupSelection()
+      const [group] = canvas.getObjects()
+      store().enterGroup(group)
+      const text = new fabric.Textbox('', { data: { id: 'blank' } })
+      store().insertObjects([text], { record: false })
+      startTextEditing(canvas, text)
+      await wait(SAVE_DELAY_MS * 2)
+      await drawElsewhere('elsewhere')
+      expect(getActiveEditor(canvas)?.data?.id).toBe('blank')
+      type('中の文字')
+      stopTextEditing(canvas)
+      store().exitAllGroups()
+      await wait(SAVE_DELAY_MS * 2)
+      expect(savedIds('page-a')).toEqual([group.data?.id, 'elsewhere'])
+      expect(pageOf('page-a').layers.filter((l) => l.objectId === 'blank')).toHaveLength(1)
+      const { objects } = JSON.parse(pageOf('page-a').canvasData!) as {
+        objects: { objects?: object[] }[]
+      }
+      expect(objects[0].objects).toHaveLength(3)
     })
 
     it('グループの中の文字でも、グループを開き直して書き続けられる', async () => {

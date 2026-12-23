@@ -37,8 +37,9 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     let instancesTimer: ReturnType<typeof setTimeout> | undefined
 
     // 読み込みや取り込みを行う。終わるまでは保存も履歴の記録もしない
-    // （途中の内容で別のページを上書きしたり、取り込んだだけの内容を保存し返したりしないため）
-    const runQuietly = async (task: () => Promise<void>) => {
+    // （途中の内容で別のページを上書きしたり、取り込んだだけの内容を保存し返したりしないため）。
+    // resume は、取り込んだ内容を記録した後に行う
+    const runQuietly = async (task: () => Promise<void>, resume?: () => void) => {
       if (isLoading || isDisposed) return
       isLoading = true
       try {
@@ -46,6 +47,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
         if (isDisposed) return
         canvas.requestRenderAll()
         getState().amendHistory()
+        resume?.()
       } finally {
         isLoading = false
       }
@@ -165,9 +167,8 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       }, SAVE_DELAY_MS)
     }
     // 開いているページを、別のタブで保存された内容で読み直す。
-    // 書いている文字や部品の編集は、保存できているところまでで区切り、読み直した後に続ける
+    // 書いている文字は、保存できているところまでで区切り、部品の編集は読み直した後に続ける
     const reopenPage = async (pages: Page[], pageId: string) => {
-      const place = readWritingPlace(canvas)
       const { componentEdit } = getState()
       keepView()
       loadedId = null
@@ -186,7 +187,6 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
         setState({ componentEdit: { ...session, baselineIds: [...session.baselineIds, ...added] } })
         getState().restoreComponentEdit()
       }
-      if (place) resumeWriting(canvas, place)
     }
     // 別のタブで保存されたページに合わせる。古い内容のまま保存すると、別のタブの作業を消してしまう
     const adoptPages = async () => {
@@ -213,7 +213,11 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
         setState({ pages: saved })
         return
       }
-      await runQuietly(() => reopenPage(saved, next.id))
+      const place = readWritingPlace(canvas)
+      await runQuietly(
+        () => reopenPage(saved, next.id),
+        () => place && resumeWriting(canvas, place)
+      )
     }
     // 置いてある部品を、別のタブで直された内容に合わせる。作り直すため、手が空くまで待つ
     const refreshInstances = () => {

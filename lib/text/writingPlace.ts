@@ -11,7 +11,8 @@ export interface WritingPlace {
   id: string
   // 部品の中の文字を書いているとき、部品の中での指し方
   nodeKey: string | null
-  // 置いたばかりなどで、まだ何も書いていない文字とそのレイヤー。保存した内容からは開き直せない
+  // 置いたばかりなどで、まだ何も書いていない文字とそのレイヤー。
+  // ページを読み込むときに取り除かれるため（lib/editor/pageContent.ts）、置き直せるように控える
   blank: { text: fabric.Object; layer: Layer } | null
   start: number
   end: number
@@ -54,7 +55,8 @@ export const resumeWriting = (
   canvas: fabric.Canvas,
   { id, nodeKey, blank, start, end }: WritingPlace
 ): void => {
-  if (blank && !canvas.getObjects().some((o) => o.data?.id === id)) putBlank(canvas, blank)
+  const isLoaded = useCanvasStore.getState().layers.some((l) => l.objectId === id)
+  if (blank && !isLoaded) putBlank(canvas, blank)
   const owner = useCanvasStore.getState().revealObject(id)
   const node = owner && nodeKey ? findNode(owner, nodeKey) : owner
   if (!owner || !node) return
