@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
+import { isInFloating } from '@/lib/dom/floating'
 import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
 import { isImeKey } from '@/lib/dom/ime'
 import { isModalOpen } from '@/lib/editor/modals'
@@ -90,8 +91,11 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
       const editor = getActiveEditor(canvas)
       const isCommit = e.key === 'Enter' && (e.metaKey || e.ctrlKey)
       if (!editor || (e.key === 'Enter' && !isCommit)) return
-      // パネルの欄やボタンを使っている間は、次の欄へ移るなど、そこでの働きに任せる
-      const isElsewhere = isTypingTarget(e.target) || (!isCommit && isActivatableTarget(e.target))
+      // パネルの欄やボタン、メニューを使っている間は、次の欄へ移るなど、そこでの働きに任せる
+      const isElsewhere =
+        isTypingTarget(e.target) ||
+        isInFloating(e.target) ||
+        (!isCommit && isActivatableTarget(e.target))
       if (isElsewhere && e.target !== editor.hiddenTextarea) return
       e.preventDefault()
       e.stopPropagation()

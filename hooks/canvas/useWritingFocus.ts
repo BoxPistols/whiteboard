@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
+import { isInFloating } from '@/lib/dom/floating'
 import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
 import { isModalOpen } from '@/lib/editor/modals'
 import { useCanvasStore } from '@/lib/store'
@@ -10,6 +11,10 @@ const PRESS_EFFECT_MS = 700
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta'])
 
 const isTouchDevice = (): boolean => window.matchMedia('(pointer: coarse)').matches
+
+// 使っている途中の欄・ボタン・メニューか
+const isInUse = (focused: Element | null): boolean =>
+  isTypingTarget(focused) || isActivatableTarget(focused) || isInFloating(focused)
 
 // 文字を書いている間、打ったキーがいつもその文字へ届くようにする。
 // パネルのすき間を押したときや、数値の欄で Enter を押したときは、フォーカスがどこにも無くなる。
@@ -22,10 +27,7 @@ export const useWritingFocus = (canvas: fabric.Canvas | null) => {
 
     const restore = () => {
       const editor = getActiveEditor(canvas)
-      const focused = document.activeElement
-      // 使っている途中の欄やボタンからは奪わない
-      if (!editor || isTypingTarget(focused) || isActivatableTarget(focused)) return
-      if (!isModalOpen()) focusEditor(editor)
+      if (editor && !isModalOpen() && !isInUse(document.activeElement)) focusEditor(editor)
     }
 
     const handleFocusOut = (e: FocusEvent) => {

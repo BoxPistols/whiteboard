@@ -4,6 +4,7 @@ import { fabric } from 'fabric'
 import { useInlineText } from '@/hooks/canvas/useInlineText'
 import { useWritingFocus } from '@/hooks/canvas/useWritingFocus'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
+import { FLOATING_ATTRIBUTE } from '@/lib/dom/floating'
 import { createSticky } from '@/lib/editor/sticky'
 import { useCanvasStore } from '@/lib/store'
 import { createTextAt } from '@/lib/text/createText'
@@ -112,6 +113,23 @@ describe('書いている途中のフォーカス', () => {
     const input = addElement('input')
     input.focus()
     input.remove()
+    document.dispatchEvent(new Event('pointerup'))
+    vi.advanceTimersByTime(1)
+    expect(document.activeElement).toBe(textarea())
+  })
+
+  it('開いたメニューからは奪わず、Tab もメニューに任せる', () => {
+    const menu = addElement('div')
+    menu.tabIndex = -1
+    menu.setAttribute(FLOATING_ATTRIBUTE, '')
+    menu.addEventListener('keydown', (e) => e.stopPropagation())
+    menu.focus()
+    document.dispatchEvent(new Event('pointerup'))
+    vi.advanceTimersByTime(1)
+    expect(document.activeElement).toBe(menu)
+    expect(press('Tab').defaultPrevented).toBe(false)
+    expect(canvas.getObjects()).toHaveLength(2)
+    menu.remove()
     document.dispatchEvent(new Event('pointerup'))
     vi.advanceTimersByTime(1)
     expect(document.activeElement).toBe(textarea())
