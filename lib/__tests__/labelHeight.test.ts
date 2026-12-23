@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { fabric } from 'fabric'
 import { createBoxShape, type BoxTool, type DrawStyle } from '../editor/shapeFactory'
-import { getOuterSize, resizeObjectTo } from '../geometry/resize'
+import { applyResize, captureGeometry, getOuterSize, resizeObjectTo } from '../geometry/resize'
 import { setLabel } from '../label/shapeLabel'
 import { setupCanvasContext } from '@/tests/canvasContext'
 
@@ -73,6 +73,25 @@ describe('文字を入れた図形の高さ', () => {
     resizeObjectTo(obj, { height: 45 })
     setLabel(obj, { text: '開く\n閉じる' })
     expect(heightOf(obj)).toBe(heightWith(LINE_HEIGHT + NEXT_LINE_HEIGHT, 10))
+  })
+
+  it.each([
+    ['余白のある図形を縮めて', 36, 0.7],
+    ['詰めた図形を広げて', 28, 1.5],
+  ])('%sも、引いて元へ戻せば、引く前と同じに扱う', (_name, startHeight, factor) => {
+    const obj = createShape(36, '開く')
+    if (startHeight !== 36) resizeObjectTo(obj, { height: startHeight })
+    const height = heightOf(obj)
+    const { minHeight, isTight } = obj.data ?? {}
+
+    const snap = captureGeometry(obj)
+    const anchor = { point: { x: 0, y: 0 }, originX: 'left', originY: 'top' }
+    applyResize(snap, 1, factor, 'resize', anchor)
+    expect(heightOf(obj)).not.toBeCloseTo(height)
+    applyResize(snap, 1, 1, 'resize', anchor)
+
+    expect(heightOf(obj)).toBeCloseTo(height)
+    expect(obj.data).toMatchObject({ minHeight, isTight })
   })
 
   it('付箋の余白は詰められない', () => {

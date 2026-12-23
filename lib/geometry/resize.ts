@@ -48,6 +48,8 @@ export interface GeometrySnapshot {
   ry: number
   headScale: number
   labelFontSize: number
+  minHeight?: number
+  isTight?: boolean
   endpoints?: [Point2D, Point2D]
   children: GeometrySnapshot[]
   containerIndex: number
@@ -144,6 +146,8 @@ export const captureGeometry = (obj: fabric.Object): GeometrySnapshot => {
     ry: shape.ry ?? 0,
     headScale: obj.data?.headScale ?? 1,
     labelFontSize: obj.data?.label?.fontSize ?? 0,
+    minHeight: obj.data?.minHeight,
+    isTight: obj.data?.isTight,
     endpoints: kind === 'linear' ? getLinearEndpoints(obj) : undefined,
     children,
     containerIndex: -1,
@@ -213,8 +217,13 @@ const applyLabel = (snap: GeometrySnapshot, ay: number, styleScale: number): voi
   const { obj } = snap
   const { data } = obj
   if (!data || (!data.label && data.minHeight === undefined)) return
-  if (data.label) {
-    obj.data = { ...data, label: { ...data.label, fontSize: snap.labelFontSize * styleScale } }
+  // 引いて元へ戻したときや、途中でやめたときに、途中の高さを残さない
+  const { minHeight, isTight, labelFontSize } = snap
+  obj.data = {
+    ...data,
+    minHeight,
+    isTight,
+    ...(data.label && { label: { ...data.label, fontSize: labelFontSize * styleScale } }),
   }
   const isHeightKept = ay === 1 && styleScale === 1
   if (!isHeightKept) keepHeight(obj, (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1))
