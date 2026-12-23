@@ -360,6 +360,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
         ],
       })
       get().syncLayerOrder()
+      get().settleFrames()
       selectObjects(canvas, [group])
       get().saveHistory()
     },
@@ -401,6 +402,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
         return items
       })
       get().syncLayerOrder()
+      get().settleFrames()
       selectObjects(canvas, released)
       get().saveHistory()
     },

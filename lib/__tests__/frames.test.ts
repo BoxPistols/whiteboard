@@ -333,14 +333,63 @@ describe('フレームの自動配置', () => {
     expect(getSceneBox(a).left).toBeCloseTo(24 + 100 + 16)
   })
 
-  it('隠した要素の分は、詰めて並ぶ', () => {
+  it('隠した要素の分は詰めて並び、また出すと元の並びに戻る', () => {
     const frame = addFrame('frame', box(0, 0, 600, 400))
     addShape('a', box(20, 100, 100, 40))
     const b = addShape('b', box(200, 100, 100, 40))
     setLayout(frame, ROW)
-    store().toggleLayerVisibility('a')
-    store().settleFrames()
+    const hidden = store().layers.find((l) => l.objectId === 'a')!
+    store().toggleLayerVisibility(hidden.id)
     expect(getSceneBox(b).left).toBeCloseTo(24)
+    store().toggleLayerVisibility(hidden.id)
+    expect(getSceneBox(b).left).toBeCloseTo(24 + 100 + 16)
+  })
+
+  it('離れた2つをまとめると重ならずに並び、ほどくとそれぞれが並ぶ', () => {
+    const frame = addFrame('frame', box(0, 0, 600, 400))
+    const [a, b, c] = ['a', 'b', 'c'].map((id, i) => addShape(id, box(20 + i * 150, 100, 100, 40)))
+    setLayout(frame, ROW)
+    selectObjects(canvas, [a, c])
+    store().groupSelection()
+    const items = [canvas.getActiveObject()!, b].map(getSceneBox)
+    const [first, second] = items.sort((x, y) => x.left - y.left)
+    expect(second.left).toBeCloseTo(first.left + first.width + 16)
+    store().ungroupSelection()
+    const lefts = [a, b, c].map((o) => getSceneBox(o).left).sort((x, y) => x - y)
+    ;[24, 140, 256].forEach((left, i) => expect(lefts[i]).toBeCloseTo(left))
+  })
+
+  it('グループを開いている間は、中身をまとめて1つとして並べる', () => {
+    const frame = addFrame('frame', box(0, 0, 600, 400))
+    const upper = addShape('upper', box(20, 100, 100, 40))
+    const lower = addShape('lower', box(40, 160, 100, 40))
+    const next = addShape('next', box(300, 100, 80, 60))
+    selectObjects(canvas, [upper, lower])
+    store().groupSelection()
+    const group = canvas.getActiveObject()!
+    setLayout(frame, ROW)
+    store().enterGroup(group)
+    // 中身を広げると、中の配置は変えずに、隣の要素が場所を空ける
+    moveTo(lower, getSceneBox(lower).left + 30, getSceneBox(lower).top)
+    expectBox(upper, box(24, 24, 100, 40))
+    expectBox(lower, box(24 + 50, 24 + 60, 100, 40))
+    expectBox(next, box(24 + 150 + 16, 24, 80, 60))
+    store().exitAllGroups()
+    expectBox(next, box(24 + 150 + 16, 24, 80, 60))
+  })
+
+  it('部品を編集している間は、並べ直さない', () => {
+    const frame = addFrame('frame', box(0, 0, 600, 400))
+    const a = addShape('a', box(20, 100, 100, 40))
+    setLayout(frame, ROW)
+    const instance = { id: 'i', left: 0, top: 0, angle: 0, opacity: 1, flipX: false, flipY: false }
+    const session = { componentId: 'c', pageId: 'p', baselineIds: [], instance, layerName: '' }
+    useCanvasStore.setState({ componentEdit: session })
+    moveTo(a, 60, 60)
+    expectBox(a, box(60, 60, 100, 40))
+    useCanvasStore.setState({ componentEdit: null })
+    store().settleFrames()
+    expectBox(a, box(24, 24, 100, 40))
   })
 
   it('図形につながった線は、並びに入らない', () => {

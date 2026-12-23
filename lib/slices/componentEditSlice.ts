@@ -122,7 +122,6 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
     }
     setEditSession(null)
     await get().syncCanvasInstances()
-    get().settleFrames()
     get().dropRecentHistory((snapshot) => snapshot.componentEdit !== null)
     get().saveHistory()
   }

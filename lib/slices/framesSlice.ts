@@ -14,7 +14,7 @@ import {
 import { boxContainsBox, getSceneBox, unionBoxes } from '../geometry/absolute'
 import { autoLayerName } from '../editor/layerNames'
 import { getActiveTarget } from '../text/editingOwner'
-import { getSelectedRoots, takeSelectedRoots } from '../editor/objectGraph'
+import { getSelectedRoots, refitSelection, takeSelectedRoots } from '../editor/objectGraph'
 
 const FRAME_PADDING = 24
 
@@ -92,8 +92,9 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
   },
   settleFrames: (moved = []) => {
     const { fabricCanvas: canvas, layers, openGroupIds, componentEdit } = get()
-    if (!canvas) return
-    if (openGroupIds.length === 0 && !componentEdit && moved.length > 0) {
+    // 部品の編集中は、その部品のあった所が空いている。詰めてしまわないよう、終わるまで待つ
+    if (!canvas || componentEdit) return
+    if (openGroupIds.length === 0 && moved.length > 0) {
       const byId = new Map(layers.map((l) => [l.id, l]))
       const parents = new Map<string, string | null>()
       moved.forEach((obj) => {
@@ -115,6 +116,8 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
         get().syncLayerOrder()
       }
     }
-    if (applyAllFrameLayouts(canvas, get().layers)) canvas.requestRenderAll()
+    if (!applyAllFrameLayouts(canvas, get().layers)) return
+    refitSelection(canvas)
+    canvas.requestRenderAll()
   },
 })

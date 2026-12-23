@@ -143,6 +143,8 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
         apply(obj)
         markDirty(obj)
       })
+      // 隠した要素は、自動で並べるフレームの中で場所を取らない
+      get().settleFrames()
       canvas.renderAll()
     }
     commit(

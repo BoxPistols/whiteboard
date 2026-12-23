@@ -5,6 +5,7 @@ import { CANVAS_SERIALIZE_PROPS } from '../canvas/serializeProps'
 import { remapConnectorEnds } from '../connectors/connectors'
 import { getActiveTarget } from '../text/editingOwner'
 import { getSceneBox, unionBoxes, boxCenter } from '../geometry/absolute'
+import { refitGroupInPlace } from '../geometry/resize'
 
 // fabric の toObject 出力。data 以外は fabric 側に解釈を任せるため unknown で持つ
 export interface SerializedObject {
@@ -65,6 +66,12 @@ export const selectObjects = (canvas: fabric.Canvas, objects: fabric.Object[]): 
     canvas.setActiveObject(new fabric.ActiveSelection(targets, { canvas }))
   }
   canvas.requestRenderAll()
+}
+
+// まとめて選んでいる要素の位置や大きさが変わったら、選択の枠も合わせる
+export const refitSelection = (canvas: fabric.Canvas): void => {
+  const active = canvas.getActiveObject()
+  if (active?.type === 'activeSelection') refitGroupInPlace(active)
 }
 
 export const getObjectsCenter = (objects: fabric.Object[]): { x: number; y: number } =>

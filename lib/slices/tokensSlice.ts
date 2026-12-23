@@ -12,7 +12,6 @@ import {
   type TokenUsage,
 } from '../tokens/tokenConstants'
 import { readSelectionProps } from '../editor/objectProps'
-import { refitGroupInPlace } from '../geometry/resize'
 import { getActiveTarget } from '../text/editingOwner'
 import { normalizeTokensData, readTokensData } from '../tokens/normalizeTokens'
 import {
@@ -108,16 +107,10 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
   const apply = (next: TokensData) => {
     persistTokens(next)
     set({ tokensData: next, tokensVersion: get().tokensVersion + 1 })
-    // ここまでで、使っている要素の見た目が変わる。文字の大きさなどが変わると、
-    // 自動で並べるフレームの中の間隔と、まとめて選んだときの枠もずれるため、合わせ直す。
-    // グループや部品を開いている間は、出してある中身の形が崩れるため、並びには触れない
-    const { openGroupIds, componentEdit, settleFrames } = get()
-    if (openGroupIds.length === 0 && !componentEdit) settleFrames()
-    const active = getActiveTarget(get().fabricCanvas)
-    if (!active) return
-    if (active.type === 'activeSelection') refitGroupInPlace(active)
+    // ここまでで、使っている要素の見た目が変わる（useCanvasTheme）。
     // 選んでいる要素の値を、パネルが読み直せるようにする
-    set({ selectedObjectProps: readSelectionProps(active) })
+    const active = getActiveTarget(get().fabricCanvas)
+    if (active) set({ selectedObjectProps: readSelectionProps(active) })
   }
   // 利用者による変更。取り消せるよう履歴にも残す
   const commit = (next: TokensData) => {

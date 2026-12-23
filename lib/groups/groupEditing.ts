@@ -39,9 +39,6 @@ const partsOf = (group: fabric.Group) => group as unknown as GroupInternals
 const currentSession = (canvas: fabric.StaticCanvas): GroupSession | undefined =>
   stackOf(canvas)[stackOf(canvas).length - 1]
 
-export const getOpenGroup = (canvas: fabric.StaticCanvas): fabric.Group | null =>
-  currentSession(canvas)?.group ?? null
-
 // 外側から順に、開いているグループの要素ID
 export const getOpenGroupIds = (canvas: fabric.StaticCanvas): string[] =>
   stackOf(canvas).flatMap((s) => s.group.data?.id ?? [])
@@ -56,6 +53,12 @@ const membersOf = (objects: fabric.Object[], session: GroupSession): fabric.Obje
 export const getGroupMembers = (canvas: fabric.StaticCanvas): fabric.Object[] => {
   const session = currentSession(canvas)
   return session ? membersOf(canvas.getObjects(), session) : []
+}
+
+// 開いている、いちばん外側のグループの中身（その中でさらに開いているグループの分も含む）
+export const getOpenContents = (canvas: fabric.StaticCanvas): fabric.Object[] => {
+  const [outermost] = stackOf(canvas)
+  return outermost ? membersOf(canvas.getObjects(), outermost) : []
 }
 
 const updateScope = (canvas: fabric.StaticCanvas): void => {

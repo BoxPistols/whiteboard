@@ -7,7 +7,7 @@ import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
 import { relinkConnectors } from '../connectors/connectors'
 import { adjustDefaultTextColors } from '../editor/autoTextColor'
 import { createLayersFor } from '../editor/layerFactory'
-import { selectObjects } from '../editor/objectGraph'
+import { refitSelection, selectObjects } from '../editor/objectGraph'
 import { applyThemeColors } from '../editor/themeColors'
 import type { Point2D } from '../geometry/linear'
 import { saveLibraryRecord } from '../storage'
@@ -26,15 +26,20 @@ export const commitComponents = (set: SetStore, components: ComponentDefinition[
   })
 }
 
-// 作り直した要素の色を、現在のテーマとトークンに合わせる。
+// 作り直した要素の見た目を、現在のテーマとトークンに合わせる。
 // 文字の白・黒は後ろの色で決まるため、ほかの色が決まってから合わせる
 export const applyCurrentStyles = (get: GetStore, canvas: fabric.Canvas): void => {
-  const { tokensData, theme, autoInvertText, canvasBackground } = get()
+  const { tokensData, theme, autoInvertText, canvasBackground, fabricCanvas } = get()
   applyThemeColors(canvas, theme)
   resolveTokensOnCanvas(canvas, tokensData, theme, theme)
   if (autoInvertText) {
     adjustDefaultTextColors(canvas, canvasBackground || getDefaultBackground(theme))
   }
+  // 部品の一覧の絵を描いているとき
+  if (canvas !== fabricCanvas) return
+  // 文字の大きさなどが変わると、選択の枠と、自動で並べるフレームの中の間隔がずれる
+  refitSelection(canvas)
+  get().settleFrames()
 }
 
 export const placementAt = (

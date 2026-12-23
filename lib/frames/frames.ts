@@ -7,11 +7,13 @@ import {
   boxesOverlap,
   getSceneBox,
   moveInScene,
+  unionBoxes,
   type SceneBox,
 } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { isConnector } from '../connectors/connectors'
 import { FRAME_FILL, FRAME_STROKE, type Theme } from '../editor/palette'
+import { getOpenContents } from '../groups/groupEditing'
 import type { FrameLayout } from './frameTypes'
 
 export const DEFAULT_LAYOUT: FrameLayout = {
@@ -168,6 +170,24 @@ export const moveWithMembers = (
     moveInScene(o, dx, dy)
   )
 
+interface LayoutItem {
+  objects: fabric.Object[]
+  box: SceneBox
+}
+
+// 並べる単位。中を編集しているグループは、出してある中身をまとめて1つとして扱う
+const getLayoutItems = (canvas: fabric.StaticCanvas, members: fabric.Object[]): LayoutItem[] => {
+  const opened = new Set(getOpenContents(canvas))
+  const contents = members.filter((o) => opened.has(o))
+  const items = members
+    .filter((o) => !opened.has(o) && o.visible !== false && !isConnector(o))
+    .map((o) => ({ objects: [o], box: getSceneBox(o) }))
+  if (contents.length > 0) {
+    items.push({ objects: contents, box: unionBoxes(contents.map(getSceneBox)) })
+  }
+  return items
+}
+
 // フレームの設定に従って中身を並べ、枠の大きさを中身に合わせる。動いたら true
 export const applyFrameLayout = (
   canvas: fabric.StaticCanvas,
@@ -177,9 +197,7 @@ export const applyFrameLayout = (
   const layout = frame.data?.layout
   if (!layout) return false
   const isRow = layout.direction === 'row'
-  const items = getFrameMembers(canvas, layers, frame)
-    .filter((o) => o.visible !== false && !isConnector(o))
-    .map((obj) => ({ obj, box: getSceneBox(obj) }))
+  const items = getLayoutItems(canvas, getFrameMembers(canvas, layers, frame))
   if (items.length === 0) return false
   const along = (b: SceneBox) => (isRow ? b.left + b.width / 2 : b.top + b.height / 2)
   items.sort((a, b) => along(a.box) - along(b.box))
@@ -188,14 +206,14 @@ export const applyFrameLayout = (
   const cross = Math.max(...items.map(({ box }) => (isRow ? box.height : box.width)))
   let isChanged = false
   let cursor = (isRow ? outer.left : outer.top) + layout.padding
-  items.forEach(({ obj, box }) => {
+  items.forEach(({ objects, box }) => {
     const slack = cross - (isRow ? box.height : box.width)
     const shift = { start: 0, center: slack / 2, end: slack }[layout.align]
     const across = (isRow ? outer.top : outer.left) + layout.padding + shift
     const dx = (isRow ? cursor : across) - box.left
     const dy = (isRow ? across : cursor) - box.top
     if (Math.abs(dx) > LAYOUT_EPSILON || Math.abs(dy) > LAYOUT_EPSILON) {
-      moveInScene(obj, dx, dy)
+      objects.forEach((o) => moveInScene(o, dx, dy))
       isChanged = true
     }
     cursor += (isRow ? box.width : box.height) + layout.gap
