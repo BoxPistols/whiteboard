@@ -9,9 +9,12 @@ import { useCanvasStore } from '@/lib/store'
 const FILE_TYPE = 'Files'
 
 const isFileDrag = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes(FILE_TYPE)
-// レイヤーの並べ替えや、選んだ文字のドラッグには関わらない。先に受け取ったものがあれば任せる
-const isForBoard = (e: DragEvent): boolean =>
-  !e.defaultPrevented && (isFileDrag(e) || !!e.dataTransfer?.types.includes(COMPONENT_DRAG_TYPE))
+// レイヤーの並べ替えや、選んだ文字のドラッグには関わらない。先に受け取ったものがあれば任せる。
+// ただし fabric は、ボードに来たドラッグをどれも受け取ったことにするため、数に入れない
+const isForBoard = (canvas: fabric.Canvas, e: DragEvent): boolean => {
+  const isTaken = e.defaultPrevented && e.target !== canvas.getSelectionElement()
+  return !isTaken && (isFileDrag(e) || !!e.dataTransfer?.types.includes(COMPONENT_DRAG_TYPE))
+}
 
 // ボードが見えている所か。案内やツールバーのように、ボードに浮かせた道具の上も含む
 const isOverBoard = (canvas: fabric.Canvas, e: DragEvent): boolean => {
@@ -29,7 +32,7 @@ export const useBoardDrop = (canvas: fabric.Canvas | null): boolean => {
   useEffect(() => {
     if (!canvas) return
     const handleDragOver = (e: DragEvent) => {
-      if (!e.dataTransfer || !isForBoard(e)) return
+      if (!e.dataTransfer || !isForBoard(canvas, e)) return
       e.preventDefault()
       const canDrop = !isModalOpen()
       e.dataTransfer.dropEffect = canDrop ? 'copy' : 'none'
@@ -41,7 +44,7 @@ export const useBoardDrop = (canvas: fabric.Canvas | null): boolean => {
     }
     const handleDrop = (e: DragEvent) => {
       setIsFileOver(false)
-      if (!e.dataTransfer || !isForBoard(e)) return
+      if (!e.dataTransfer || !isForBoard(canvas, e)) return
       e.preventDefault()
       if (isModalOpen()) return
       const at = isOverBoard(canvas, e) ? canvas.getPointer(e) : undefined

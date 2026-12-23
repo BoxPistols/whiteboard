@@ -14,6 +14,7 @@ const insertInstance = vi.fn()
 const original = useCanvasStore.getState().insertInstance
 
 let isFileOver: () => boolean
+let board: Element
 
 // types に入っているものだけを運んでいるドラッグを、画面の (x, y) に起こす
 const send = (
@@ -45,6 +46,8 @@ beforeEach(() => {
     const { clientX, clientY } = e as MouseEvent
     return { x: clientX - 200, y: clientY }
   })
+  board = canvas.getSelectionElement()
+  document.body.append(board)
   const { result } = renderHook(() => useBoardDrop(canvas))
   isFileOver = () => result.current
 })
@@ -93,7 +96,7 @@ describe('ファイルと部品を落とす', () => {
   })
 
   it('ファイルがボードの上にある間だけ、枠を出す', () => {
-    send('dragover')
+    expect(send('dragover', { target: board }).effect).toBe('copy')
     expect(isFileOver()).toBe(true)
     send('dragover', { x: 100 })
     expect(isFileOver()).toBe(false)
