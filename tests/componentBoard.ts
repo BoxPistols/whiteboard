@@ -27,6 +27,17 @@ const store = () => useCanvasStore.getState()
 export const childrenOf = (obj: fabric.Object | undefined): fabric.Object[] =>
   obj?.type === 'group' ? (obj as fabric.Group).getObjects() : []
 
+// 取り消しとやり直しは、順番を待ってから行われる
+const stepHistory = async (step: () => void): Promise<void> => {
+  const { historyIndex } = store()
+  step()
+  await vi.waitFor(() => {
+    if (store().historyIndex === historyIndex || store().isUndoRedoAction) {
+      throw new Error('履歴が動いていない')
+    }
+  })
+}
+
 // 部品のテストで使う、何も描かないボードと、よく使う手順。
 // 使う側のファイルで、保存（lib/storage）を差し替えておく
 export const setupComponentBoard = () => {
@@ -69,6 +80,8 @@ export const setupComponentBoard = () => {
       return store().components[store().components.length - 1]
     },
     definition: (id: string): ComponentDefinition => store().components.find((c) => c.id === id)!,
+    undo: () => stepHistory(store().undo),
+    redo: () => stepHistory(store().redo),
     // 部品の中で index 番目の要素を、上書きに使うキーで表す
     key: (definition: ComponentDefinition, index = 0): string =>
       listEditableNodes(definition.node)[index].key,

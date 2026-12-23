@@ -26,6 +26,7 @@ import { getViewCenter, getVisibleBox } from '../canvas/viewport'
 import { getFrameMembers, isFrame, moveWithMembers, withFrameMembers } from '../frames/frames'
 import { isConnector } from '../connectors/connectors'
 import { isInOpenGroup } from '../groups/groupEditing'
+import { componentNameOf, isNamedAfter } from '../components/instanceNames'
 import { isInstance, releaseInstance } from '../components/nodePaths'
 import { parentIdFor } from './groupEditSlice'
 
@@ -129,8 +130,12 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       const obj = byId.get(layer.objectId)
       const isRoot = !layer.parentId || !inside.has(layer.parentId)
       const next = { ...layer }
+      const componentName = componentNameOf(obj?.data, get().components)
       if (layer.isAutoNamed && obj) next.name = autoLayerName(obj, known)
-      else if (isRoot) next.name = `${layer.name}${EDITOR_LABELS.copySuffix}`
+      // 部品は、いくつ置いても同じ部品なので、名前もそろえる
+      else if (componentName !== undefined && isNamedAfter(layer.name, componentName)) {
+        next.name = componentName
+      } else if (isRoot) next.name = `${layer.name}${EDITOR_LABELS.copySuffix}`
       if (isRoot && !keepParent) {
         next.parentId = obj ? (parentIdFor(get(), obj) ?? undefined) : undefined
       }
@@ -380,17 +385,17 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
         group.destroy()
         canvas.remove(group)
 
-        const { layers } = get()
+        const { layers, components } = get()
         const groupLayer = layers.find((l) => l.objectId === group.data?.id)
         const parentId = groupLayer?.parentId
         const known = new Map(layers.map((l) => [l.objectId, l]))
-        const created = items.flatMap((item) => {
+        const created = items.reduce<Layer[]>((made, item) => {
           const isFree = !known.get(item.data?.id ?? '')?.locked
           item.set({ selectable: isFree, evented: isFree })
-          return known.has(item.data?.id ?? '')
-            ? []
-            : createLayersFor(item, { parentId, existing: layers })
-        })
+          if (known.has(item.data?.id ?? '')) return made
+          const existing = [...made, ...layers]
+          return [...createLayersFor(item, { parentId, existing, components }), ...made]
+        }, [])
         items.forEach((item, i) => canvas.insertAt(item, index + i, false))
         set({
           layers: [

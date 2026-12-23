@@ -6,6 +6,7 @@ import type {
   ComponentDefinition,
   ComponentEditSession,
 } from '../components/componentTypes'
+import { captureNodes } from '../components/captureNodes'
 import { COMPONENT_EDIT_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
 import {
   buildContent,
@@ -18,7 +19,6 @@ import { dependsOn, nextVersion, refreshNestedDefinitions } from '../components/
 import { assignIds, isInstance, releaseInstance } from '../components/nodePaths'
 import { getViewCenter } from '../canvas/viewport'
 import { createLayersFor } from '../editor/layerFactory'
-import { serializeObject } from '../editor/objectGraph'
 import { getSceneCenter } from '../geometry/absolute'
 import { walkObjects } from '../geometry/resize'
 import { getActiveTarget } from '../text/editingOwner'
@@ -170,7 +170,9 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       const baselineIds = canvas.getObjects().flatMap((o) => o.data?.id ?? [])
       items.forEach((item, i) => canvas.insertAt(item, index + i, false))
       items.forEach((item) =>
-        set((s) => ({ layers: [...createLayersFor(item, { existing: s.layers }), ...s.layers] }))
+        set((s) => ({
+          layers: [...createLayersFor(item, { existing: s.layers, components }), ...s.layers],
+        }))
       )
       setEditSession({
         componentId: definition.id,
@@ -210,7 +212,7 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
           }
         })
       )
-      const content = await buildContent(edited.map(serializeObject))
+      const content = await buildContent(captureNodes(edited, get()))
       const updated = applyContent(definition, session, content)
       const next = await refreshNestedDefinitions(
         get().components.map((c) => (c.id === updated.id ? updated : c))

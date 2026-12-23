@@ -7,6 +7,7 @@ import type {
   InstanceSize,
   NodeOverride,
 } from '../components/componentTypes'
+import { captureNodes } from '../components/captureNodes'
 import { COMPONENTS_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
 import {
   applyOverrides,
@@ -18,13 +19,14 @@ import {
   syncInstances,
 } from '../components/instance'
 import { mergeOverride } from '../components/instanceChanges'
+import { findRenames, isNamedAfter, renameLayersOnCanvas } from '../components/instanceNames'
 import { dependsOn, mergeDefinitions, readDefinitions } from '../components/library'
 import { isInstance, releaseInstance } from '../components/nodePaths'
 import { getViewCenter } from '../canvas/viewport'
 import { createLayersFor } from '../editor/layerFactory'
 import { getObjectText } from '../editor/layerNames'
 import { isAspectLocked } from '../editor/objectProps'
-import { selectObjects, serializeObject, takeSelectedRoots } from '../editor/objectGraph'
+import { selectObjects, takeSelectedRoots } from '../editor/objectGraph'
 import { withFrameMembers } from '../frames/frames'
 import { getSceneBox, getSceneCenter, unionBoxes } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
@@ -35,6 +37,7 @@ import {
   applyCurrentStyles,
   commitComponents,
   placementAt,
+  renameOnOtherPages,
   swapForInstance,
 } from './componentHelpers'
 
@@ -109,7 +112,11 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     set({ components })
     await saveLibraryRecord(COMPONENTS_STORAGE_KEY, components)
   },
-  restoreComponents: (components) => commitComponents(set, components),
+  restoreComponents: (components) => {
+    // いまのページのレイヤーは、履歴がそのまま戻す
+    renameOnOtherPages(get, set, findRenames(get().components, components))
+    commitComponents(set, components)
+  },
   createComponentFromSelection: async () => {
     const { fabricCanvas: canvas, layers, components, currentPageId, componentEdit } = get()
     if (!canvas || componentEdit) return
@@ -125,7 +132,7 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     const only = selected.length === 1 ? selected[0] : null
     const hasOwnName = !!only && !!layer && (!layer.isAutoNamed || !!getObjectText(only))
     const definition: ComponentDefinition = {
-      ...(await buildContent(roots.map(serializeObject))),
+      ...(await buildContent(captureNodes(roots, get()))),
       id: crypto.randomUUID(),
       name: hasOwnName ? layer.name : nextComponentName(components),
       version: 1,
@@ -159,10 +166,19 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     get().saveHistory()
   },
   renameComponent: (id, name) => {
-    commitComponents(
-      set,
-      get().components.map((c) => (c.id === id ? { ...c, name } : c))
-    )
+    const { components, fabricCanvas: canvas, layers, componentEdit: session } = get()
+    const next = components.map((c) => (c.id === id ? { ...c, name } : c))
+    const renames = findRenames(components, next)
+    commitComponents(set, next)
+    renameOnOtherPages(get, set, renames)
+    if (canvas) set({ layers: renameLayersOnCanvas(canvas, layers, renames) })
+    // 編集のために広げているものは、終えたときに置き直すレイヤーの名前を変えておく
+    if (
+      session?.componentId === id &&
+      renames.some((r) => isNamedAfter(session.layerName, r.from))
+    ) {
+      get().restoreEditSession({ ...session, layerName: name })
+    }
     get().scheduleHistory()
   },
   removeComponent: (id) => {
@@ -179,10 +195,12 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     if (!canvas || !isInstance(active)) return
     const current = get().layers.find((l) => l.objectId === active.data?.id)
     releaseInstance(active)
+    const { layers, components } = get()
     const created = createLayersFor(active, {
       name: current?.name,
       parentId: current?.parentId,
-      existing: get().layers,
+      existing: layers,
+      components,
     })
     set((s) => ({ layers: s.layers.flatMap((l) => (l === current ? created : [l])) }))
     selectObjects(canvas, [active])

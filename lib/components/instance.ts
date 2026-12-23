@@ -179,7 +179,7 @@ interface GroupInternals {
 // 組み直した中身を、いまのインスタンスに移す
 const takeContent = (instance: fabric.Object, next: fabric.Object): void => {
   const { x, y } = instance.translateToOriginPoint(instance.getCenterPoint(), 'left', 'top')
-  const { id, nodeId } = instance.data ?? {}
+  const { id, nodeId, name } = instance.data ?? {}
   const { id: _id, ...data } = next.data ?? {}
   const internals = instance as unknown as GroupInternals
   internals._objects = (next as fabric.Group).getObjects()
@@ -187,7 +187,12 @@ const takeContent = (instance: fabric.Object, next: fabric.Object): void => {
     child.group = instance as fabric.Group
   })
   internals._set('canvas', instance.canvas)
-  instance.data = { ...data, ...(id && { id }), ...(nodeId && { nodeId }) }
+  instance.data = {
+    ...data,
+    ...(id && { id }),
+    ...(nodeId && { nodeId }),
+    ...(name && { name }),
+  }
   const { width, height, scaleX, scaleY } = next
   instance.set({ width, height, scaleX, scaleY })
   instance.setPositionByOrigin(new fabric.Point(x, y), 'left', 'top')

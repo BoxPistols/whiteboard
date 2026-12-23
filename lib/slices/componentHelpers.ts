@@ -4,13 +4,14 @@ import type { CanvasStore } from '../store'
 import type { ComponentContent, ComponentDefinition } from '../components/componentTypes'
 import type { InstancePlacement } from '../components/componentTypes'
 import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
+import { renameLayersInPage, type ComponentRename } from '../components/instanceNames'
 import { relinkConnectors } from '../connectors/connectors'
 import { adjustDefaultTextColors } from '../editor/autoTextColor'
 import { createLayersFor } from '../editor/layerFactory'
 import { refitSelection, selectObjects } from '../editor/objectGraph'
 import { applyThemeColors } from '../editor/themeColors'
 import type { Point2D } from '../geometry/linear'
-import { saveLibraryRecord } from '../storage'
+import { saveLibraryRecord, savePagesToDB } from '../storage'
 import { getDescendantIds } from '../storeHelpers'
 import { resolveTokensOnCanvas } from '../tokens/tokenResolver'
 import { getDefaultBackground } from './themeSlice'
@@ -23,6 +24,23 @@ export const commitComponents = (set: SetStore, components: ComponentDefinition[
   set({ components })
   saveLibraryRecord(COMPONENTS_STORAGE_KEY, components).catch((e) => {
     console.error('Failed to save components:', e)
+  })
+}
+
+// 開いていないページでも、置いてあるもののレイヤーの名前を、部品の新しい名前に合わせる
+export const renameOnOtherPages = (
+  get: GetStore,
+  set: SetStore,
+  renames: ComponentRename[]
+): void => {
+  const { pages, currentPageId } = get()
+  const next = pages.map((page) =>
+    page.id === currentPageId ? page : renameLayersInPage(page, renames)
+  )
+  if (next.every((page, i) => page === pages[i])) return
+  set({ pages: next })
+  savePagesToDB(next).catch((e) => {
+    console.error('Failed to save pages:', e)
   })
 }
 

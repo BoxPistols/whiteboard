@@ -9,7 +9,7 @@ import TextInput from '@/components/ui/TextInput'
 import { canRunCommand, runCommand } from '@/lib/commands/commands'
 import { COMPONENT_LABELS } from '@/lib/components/componentConstants'
 import type { InstanceOverrides } from '@/lib/components/componentTypes'
-import { defaultNodeLabel, isPaintedWithFill } from '@/lib/components/nodeLabels'
+import { isPaintedWithFill, labelNodes } from '@/lib/components/nodeLabels'
 import { listEditableNodes, type EditableNode } from '@/lib/components/nodePaths'
 import { useCanvasStore, type ObjectProperties } from '@/lib/store'
 import { getActiveTarget } from '@/lib/text/editingOwner'
@@ -17,16 +17,16 @@ import { isTextNode } from '@/lib/text/textTypes'
 
 interface OverrideRowProps {
   item: EditableNode
+  label: string
   overrides: InstanceOverrides
 }
 
 // 部品の中の要素1つ分の、ここだけの色と文字
-function OverrideRow({ item: { key: nodeKey, node }, overrides }: OverrideRowProps) {
+function OverrideRow({ item: { key: nodeKey, node }, label, overrides }: OverrideRowProps) {
   const setInstanceOverride = useCanvasStore((s) => s.setInstanceOverride)
   const override = overrides[nodeKey]
   const isText = isTextNode(node)
   const key = isText || isPaintedWithFill(node) ? 'fill' : 'stroke'
-  const label = defaultNodeLabel(node)
   const text = String(node.data?.label?.text ?? node.text ?? '')
 
   return (
@@ -69,6 +69,7 @@ export default function ComponentSection({ props }: ComponentSectionProps) {
   const overrides: InstanceOverrides = getActiveTarget(canvas)?.data?.overrides ?? {}
   const content = definition?.variants?.find((v) => v.id === variantId) ?? definition
   const nodes = content ? listEditableNodes(content.node) : []
+  const labels = labelNodes(nodes.map(({ node }) => node))
   // 出たり消えたりしても見出しの高さが変わらないよう、余白を打ち消す（下の欄を押し損ねないため）
   const reset = canRunCommand('resetInstance') && (
     <Button
@@ -113,8 +114,8 @@ export default function ComponentSection({ props }: ComponentSectionProps) {
       {nodes.length > 0 && (
         <PanelSection title={COMPONENT_LABELS.overrides} action={reset}>
           <ul className="space-y-1.5">
-            {nodes.map((item) => (
-              <OverrideRow key={item.key} item={item} overrides={overrides} />
+            {nodes.map((item, i) => (
+              <OverrideRow key={item.key} item={item} label={labels[i]} overrides={overrides} />
             ))}
           </ul>
         </PanelSection>
