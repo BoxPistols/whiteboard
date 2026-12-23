@@ -143,17 +143,27 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       canvas.requestRenderAll()
     }
 
+    // 通知を引き出すなど、端末が指の操作を打ち切ったとき。fabric はこの知らせを受け取らないため、
+    // 途中の操作を取り消し、指を離したときの後始末もここで行う
+    const stopFabric = (e: TouchEvent) => {
+      cancelPointerAction(canvas)
+      const internals = internalsOf(canvas)
+      if (internals.mainTouchId !== null) internals._onTouchEnd(e)
+    }
+
     // fabric の後始末が済んでから判断する（文字の入力を始めるには、指を離した瞬間に行う必要がある）
     const handleEnd = (e: TouchEvent) => {
       stopPress()
+      const isCancelled = e.type === 'touchcancel'
+      if (isCancelled && gesture !== 'none') stopFabric(e)
       if (e.touches.length > 0) {
         last = pointOf(e.touches[0])
         // ピンチの後に残った1本の指では、続けて画面を動かす
         if (gesture === 'pinch') gesture = 'pan'
         return
       }
-      const isTap = gesture === 'touch' && !isMoved
-      if (gesture === 'hold' && e.type === 'touchend') openMenu()
+      const isTap = gesture === 'touch' && !isMoved && !isCancelled
+      if (gesture === 'hold' && !isCancelled) openMenu()
       gesture = 'none'
       if (!isTap || wasEditing || useCanvasStore.getState().selectedTool !== 'select') return
       const at = pointOf(e.changedTouches[0])
