@@ -1,10 +1,20 @@
 import type { fabric } from 'fabric'
 import type { TokensData, ModeId, TokenValue } from './tokenTypes'
-import { BINDABLE_PROPS, type BindableProp } from './tokenConstants'
-import { setStrokeWidth } from '../geometry/resize'
+import {
+  BINDABLE_PROPS,
+  PROP_ALLOWED_TYPES,
+  TOKEN_USAGES,
+  type BindableProp,
+} from './tokenConstants'
+import { toNumber } from './tokenValues'
+import { isInstance } from '../components/nodePaths'
+import { getOuterSize, refitGroup, refitGroupInPlace, setStrokeWidth } from '../geometry/resize'
 import { canHaveLabel, setLabel } from '../label/shapeLabel'
 import { fitTextWidth } from '../text/textObject'
 import { isTextObject } from '../text/textTypes'
+
+// 計算の誤差では、大きさが変わったとみなさない
+const SIZE_EPSILON = 0.01
 
 // トークンIDから指定モードの値を解決する。
 // モードに値が無ければ、トークンが属するコレクションの先頭モード → values の最初、の順でフォールバック。
@@ -25,12 +35,13 @@ export function resolveToken(
 }
 
 // プロパティ別に fabric が受け取れる primitive へ整形する。
-// 色は文字列、大きさ(strokeWidth/fontSize など)は数値（'4px' は parseFloat）。
-export function coerceForProp(raw: TokenValue, prop: string): string | number {
-  if (prop === 'fill' || prop === 'stroke' || prop === 'textFill') return String(raw)
-  if (typeof raw === 'number') return raw
-  const n = parseFloat(String(raw))
-  return Number.isFinite(n) ? n : 0
+// 色は文字列、大きさ(strokeWidth/fontSize など)は数値にする。読み込んだファイルの負の値や、
+// けた違いの値で要素が見えなくならないよう、その項目が取れる範囲に収める
+export function coerceForProp(raw: TokenValue, prop: BindableProp): string | number {
+  const usage = TOKEN_USAGES.find(({ props }) => props.includes(prop))
+  if (usage?.type === 'color') return String(raw)
+  const { min = 0, max = Infinity } = usage ?? {}
+  return Math.min(max, Math.max(min, toNumber(raw)))
 }
 
 // fabric の set 型は fontSize を keyof Object に持たないため、動的キー設定はゆるい型でラップする
@@ -84,8 +95,35 @@ export function applyResolvedValue(
   obj.dirty = true
 }
 
+// 種類が合うか。結び付けた後に種類が変わると、塗りに大きさの値が入ってしまうため確かめる
+const isUsableFor = (data: TokensData, tokenId: string, prop: BindableProp): boolean =>
+  data.tokens.some((t) => t.id === tokenId && PROP_ALLOWED_TYPES[prop].includes(t.type))
+
+const hasSize = (obj: fabric.Object, size: { width: number; height: number }): boolean => {
+  const { width, height } = getOuterSize(obj)
+  return (
+    Math.abs(width - size.width) < SIZE_EPSILON && Math.abs(height - size.height) < SIZE_EPSILON
+  )
+}
+
+// グループの中の要素に値を反映する。文字の大きさなどで中身の寸法が変わったら、外側も合わせる
+const resolveChildren = (
+  group: fabric.Group,
+  resolve: (child: fabric.Object) => boolean
+): boolean => {
+  const children = group.getObjects()
+  const sizes = children.map(getOuterSize)
+  const updated = children.filter(resolve).length > 0
+  if (children.every((child, i) => hasSize(child, sizes[i]))) return updated
+  // 部品は左上を基準に組み直されるため、左上を動かさない
+  if (isInstance(group)) refitGroup(group)
+  else refitGroupInPlace(group)
+  group.setCoords()
+  return updated
+}
+
 // canvas 上の tokenRefs を持つオブジェクトを走査し、各バインドプロパティを解決して反映する。
-// 解決できないトークン（削除/欠番）は既存値を維持し、参照はそのまま残す（orphan）。
+// 使えないトークン（削除/欠番/種類違い）は既存値を維持し、参照はそのまま残す（orphan）。
 // 戻り値: 1つでも変更があれば true。
 export function resolveTokensOnCanvas(
   canvas: fabric.Canvas,
@@ -95,17 +133,12 @@ export function resolveTokensOnCanvas(
 ): boolean {
   let changed = false
   const resolveObject = (obj: fabric.Object): boolean => {
-    let updated = false
     // グループ/インスタンスの中身も対象にする（コンポーネント化してもトークン連動を保つ）
-    if (obj.type === 'group') {
-      for (const child of (obj as fabric.Group).getObjects()) {
-        if (resolveObject(child)) updated = true
-      }
-    }
+    let updated = obj.type === 'group' && resolveChildren(obj as fabric.Group, resolveObject)
     const refs = obj.data?.tokenRefs
     for (const prop of BINDABLE_PROPS) {
       const tokenId = refs?.[prop]
-      if (!tokenId) continue
+      if (!tokenId || !isUsableFor(data, tokenId, prop)) continue
       const raw = resolveToken(data, tokenId, mode)
       if (raw === undefined) continue // orphan: 既存値を維持
       applyResolvedValue(obj, prop, coerceForProp(raw, prop), theme)

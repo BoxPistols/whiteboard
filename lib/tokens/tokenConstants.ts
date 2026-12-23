@@ -1,4 +1,5 @@
-import type { TokensData, TokenType } from './tokenTypes'
+import { DEFAULT_FONT_SIZE, DEFAULT_STROKE_WIDTH, SHAPE_RADIUS } from '../editor/palette'
+import type { ModeId, TokensData, TokenType, TokenValue } from './tokenTypes'
 
 // 永続化キー（ボード全体。trivial サイズなので localStorage で十分）
 export const TOKENS_STORAGE_KEY = 'twb-tokens'
@@ -10,8 +11,9 @@ export const TOKENS_DATA_VERSION = 1 as const
 export const MODE_LIGHT = 'light'
 export const MODE_DARK = 'dark'
 
-// 既定コレクション ID
+// 既定コレクション
 export const DEFAULT_COLLECTION_ID = 'default'
+export const DEFAULT_COLLECTION_NAME = 'Default'
 
 // トークンが取りうるプロパティ（オブジェクト側の参照キー）
 export const BINDABLE_PROPS = [
@@ -34,64 +36,130 @@ export const PROP_ALLOWED_TYPES: Record<BindableProp, TokenType[]> = {
   cornerRadius: ['dimension', 'number'],
 }
 
-// i18n 対象ラベル（ハードコード禁止のため定数化）
+// 種類の名前
 export const TOKEN_TYPE_LABELS: Record<TokenType, string> = {
-  color: 'カラー',
-  dimension: 'サイズ',
+  color: '色',
+  dimension: '大きさ',
   number: '数値',
 }
 
 export const TOKEN_LABELS = {
   panelTitle: 'デザイントークン',
-  collections: 'コレクション',
-  modes: 'モード',
-  tokens: 'トークン',
-  addCollection: 'コレクション追加',
-  addMode: 'モード追加',
-  addToken: 'トークン追加',
-  rename: '名前変更',
-  remove: '削除',
-  close: '閉じる',
-  name: '名前',
-  type: '種別',
-  value: '値',
-  bindToToken: 'トークン参照にする',
-  unbind: '参照を解除',
-  missingToken: '参照先のトークンが見つかりません',
-  exportDTCG: 'DTCG エクスポート',
-  importDTCG: 'DTCG インポート',
-  newCollectionName: '新しいコレクション',
-  newModeName: '新しいモード',
-  newTokenName: 'new-token',
-  saveCurrent: '現在の値をトークンに登録',
+  // パネル
+  empty: '色や大きさに名前を付けて使う',
   addStarter: '基本セットを追加',
-  empty: '色・角丸・線幅・文字サイズに名前を付けて、ボード全体で使い回せます。',
-  applyHint: '要素を選ぶと、クリックで適用できます',
   manage: '一覧を編集',
-  colors: '色',
-  sizes: 'サイズ',
-  applyTo: '適用先',
-  editValue: 'の値を変更',
+  // 案内。折り返すと行の位置がずれるため、いちばん狭いパネルでも1行に収まる長さにする
+  selectHint: '要素を選ぶと使えます',
+  applyHint: '押すと要素に使えます',
+  releaseHint: 'もう一度押すと外れます',
+  cannotApply: 'この要素には使えません',
+  applyTo: '当てる先',
+  others: 'その他',
+  createFromSelection: 'いまの値から作る',
+  editSuffix: 'を編集',
+  // 右のパネルで、値の横に出すボタン
+  bindToToken: 'トークンを使う',
+  unbind: 'トークンを外す',
+  missingToken: '使っていたトークンが見つかりません',
+  saveCurrent: 'いまの値からトークンを作る',
+  // 編集
+  name: '名前',
+  type: '種類',
+  value: '値',
+  transparent: '透明',
+  remove: '削除',
+  removeSuffix: 'を削除',
+  addToken: 'トークンを追加',
+  newTokenName: '名前なし',
+  addCollection: 'コレクションを追加',
+  collectionName: 'コレクションの名前',
+  defaultCollection: '基本',
+  newCollectionName: '新しいコレクション',
+  removeCollectionConfirm: 'と、中のトークンをすべて削除しますか？',
+  removeModeConfirm: 'の値をすべて削除しますか？',
+  // ファイル
+  importDTCG: 'DTCG を読み込む',
+  exportDTCG: 'DTCG で書き出す',
+  importError: '読み込めるトークンがありません。DTCG 形式の JSON を選んでください。',
 } as const
+
+// 読み込んだ後に出す文。省いたものがあれば、その数も伝える
+export const describeImport = (imported: number, skipped: number): string =>
+  `${imported}個を読み込みました${skipped > 0 ? `。${skipped}個は使えない値のため省きました` : ''}`
+
+// 画面の明暗に対応するモードは、保存している名前に関わらず日本語で出す
+export const MODE_LABELS: Partial<Record<ModeId, string>> = {
+  [MODE_LIGHT]: 'ライト',
+  [MODE_DARK]: 'ダーク',
+}
 
 export const BINDABLE_PROP_LABELS: Record<BindableProp, string> = {
   fill: '塗り',
   stroke: '線',
   textFill: '文字色',
-  strokeWidth: '線幅',
-  fontSize: '文字サイズ',
+  strokeWidth: '線の太さ',
+  fontSize: '文字の大きさ',
   cornerRadius: '角丸',
 }
 
-// 名前の先頭で用途を表す（例: radius/md → 角丸）。一致すれば適用先を自動で決められる
-export const TOKEN_NAME_PREFIX: Record<BindableProp, string> = {
-  fill: 'color',
-  stroke: 'color',
-  textFill: 'color',
-  strokeWidth: 'border',
-  fontSize: 'font',
-  cornerRadius: 'radius',
+// トークンの用途。名前の先頭で表す（例: radius/md → 角丸）
+export type TokenUsage = 'color' | 'radius' | 'border' | 'font'
+
+export interface TokenUsageSpec {
+  id: TokenUsage
+  label: string
+  type: TokenType
+  // 当てられる項目。色だけは、どこに当てるかを選ぶ
+  props: readonly BindableProp[]
+  // 要素の値を使わずに作るときの、はじめの値
+  initialValue: TokenValue
+  // 大きさの範囲。右のパネルの入力欄と同じにする
+  min?: number
+  max?: number
 }
+
+// 用途ごとの区画。一覧ではこの順に並べる
+export const TOKEN_USAGES: readonly TokenUsageSpec[] = [
+  {
+    id: 'color',
+    label: '色',
+    type: 'color',
+    props: ['fill', 'stroke', 'textFill'],
+    initialValue: '#6B7280',
+  },
+  {
+    id: 'radius',
+    label: BINDABLE_PROP_LABELS.cornerRadius,
+    type: 'dimension',
+    props: ['cornerRadius'],
+    initialValue: SHAPE_RADIUS,
+    min: 0,
+    max: 9999,
+  },
+  {
+    id: 'border',
+    label: BINDABLE_PROP_LABELS.strokeWidth,
+    type: 'dimension',
+    props: ['strokeWidth'],
+    initialValue: DEFAULT_STROKE_WIDTH,
+    min: 0,
+    max: 100,
+  },
+  {
+    id: 'font',
+    label: BINDABLE_PROP_LABELS.fontSize,
+    type: 'dimension',
+    props: ['fontSize'],
+    initialValue: DEFAULT_FONT_SIZE,
+    // 0 にすると、文字が見えなくなる
+    min: 1,
+    max: 400,
+  },
+]
+
+// 用途の決まっていない大きさのトークンを、当てられる項目
+export const SIZE_PROPS: readonly BindableProp[] = ['cornerRadius', 'strokeWidth', 'fontSize']
 
 type StarterToken = { name: string; type: TokenType; light: string | number; dark?: string }
 
@@ -129,6 +197,12 @@ export const createEmptyTokensData = (): TokensData => ({
     { id: MODE_LIGHT, name: 'Light' },
     { id: MODE_DARK, name: 'Dark' },
   ],
-  collections: [{ id: DEFAULT_COLLECTION_ID, name: 'Default', modeIds: [MODE_LIGHT, MODE_DARK] }],
+  collections: [
+    {
+      id: DEFAULT_COLLECTION_ID,
+      name: DEFAULT_COLLECTION_NAME,
+      modeIds: [MODE_LIGHT, MODE_DARK],
+    },
+  ],
   tokens: [],
 })

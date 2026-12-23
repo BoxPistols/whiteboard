@@ -6,6 +6,7 @@ import { hasLabelText, isSticky, resolveLabelFill } from '../label/shapeLabel'
 import { readTextStyle } from '../text/textStyle'
 import { isTextObject } from '../text/textTypes'
 import { isFrame } from '../frames/frames'
+import { BINDABLE_PROPS } from '../tokens/tokenConstants'
 
 // 複数の要素を選んでいるときの選択ID
 export const MULTI_SELECTION_ID = '__multi_selection__'
@@ -130,6 +131,17 @@ const SHARED_KEYS = [
   'opacity',
 ] as const
 
+// その項目を持つ要素が、すべて同じトークンを使っているものだけを返す
+const readSharedRefs = (all: ObjectProperties[]): ObjectProperties['tokenRefs'] =>
+  Object.fromEntries(
+    BINDABLE_PROPS.flatMap((key) => {
+      const [ref, ...rest] = new Set(
+        all.filter((p) => p[key] !== undefined).map((p) => p.tokenRefs?.[key])
+      )
+      return ref && rest.length === 0 ? [[key, ref]] : []
+    })
+  )
+
 // 複数選択のときの値。要素ごとに違うものは mixed に入れ、値は先頭の要素のものを返す
 export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
   const all = objects.map(readObjectProps)
@@ -145,7 +157,7 @@ export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
     result[key] = values[0]
     if (values.some((v) => v !== values[0])) mixed.push(key)
   })
-  return { ...result, mixed } as ObjectProperties
+  return { ...result, mixed, tokenRefs: readSharedRefs(all) } as ObjectProperties
 }
 
 // 選択全体の値。単体・複数のどちらでも、画面にそのまま出せる形で返す
