@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { isInNestedFloating } from '@/lib/dom/floating'
 import { isTypingTarget } from '@/lib/dom/focus'
 import { isExpanded, type LayerRowData } from '@/lib/editor/layerTree'
@@ -30,20 +30,23 @@ export const useLayerKeys = ({
   const selectedLayerIds = useCanvasStore((s) => s.selectedLayerIds)
 
   const indexOf = (id: string | null) => rows.findIndex((r) => r.layer.id === id)
-  const focusAt = (index: number) => {
-    const row = rows[Math.max(0, Math.min(index, rows.length - 1))]
-    if (row) findRowElement(listRef.current, row.layer.id)?.focus()
-  }
+  const focusAt = useCallback(
+    (index: number) => {
+      const row = rows[Math.max(0, Math.min(index, rows.length - 1))]
+      if (row) findRowElement(listRef.current, row.layer.id)?.focus()
+    },
+    [listRef, rows]
+  )
 
   // 消した行や閉じた入れ物の中にいたときは、同じあたりの行へ移って操作を続けられるようにする。
   // すでにほかの所へ移っているときと、行が1つも無くなったときは、後からフォーカスを奪わない
+  const focusedIndex = indexOf(focusedId)
   useEffect(() => {
     if (!focusedId) return
-    const index = indexOf(focusedId)
-    if (index >= 0) lastIndex.current = index
+    if (focusedIndex >= 0) lastIndex.current = focusedIndex
     else if (rows.length > 0 && document.activeElement === document.body) focusAt(lastIndex.current)
     else setFocusedId(null)
-  })
+  }, [focusedId, focusedIndex, rows.length, focusAt])
 
   // マウスで選んだ行にはフォーカスを残さないため、名前を変えるキーは一覧の外でも受け取る
   useEffect(() => {

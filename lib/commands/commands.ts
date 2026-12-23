@@ -9,6 +9,7 @@ import { pasteFromMenu, writeSystemClipboard } from '../editor/systemClipboard'
 import { DEFAULT_LAYOUT, isFrame } from '../frames/frames'
 import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
+import { stopTextEditing } from '../text/inlineEditor'
 import type { AlignMode } from '../slices/editSlice'
 import type { Command, CommandContext, CommandTable } from './commandTypes'
 import {
@@ -54,6 +55,14 @@ const isEditingComponent = ({ state }: CommandContext): boolean => !!state.compo
 const contentsOf = ({ canvas }: CommandContext) =>
   getSelectedRoots(canvas).filter((o) => !isFrame(o))
 
+// 書いている途中の文字を、確定してから実行する。確定しないと、書いた分が記録に残らない
+const afterWriting =
+  (run: Command['run']): Command['run'] =>
+  (context) => {
+    stopTextEditing(context.canvas)
+    run(context)
+  }
+
 const toolCommands: CommandTable = Object.fromEntries(
   TOOLS.map((tool): [string, Command] => [
     `setTool:${tool}`,
@@ -89,8 +98,14 @@ const restack = (mode: StackMode): Command => ({
 })
 
 const editCommands: CommandTable = {
-  undo: { isEnabled: ({ state }) => state.canUndo(), run: ({ state }) => state.undo() },
-  redo: { isEnabled: ({ state }) => state.canRedo(), run: ({ state }) => state.redo() },
+  undo: {
+    isEnabled: ({ state }) => state.canUndo(),
+    run: afterWriting(({ state }) => state.undo()),
+  },
+  redo: {
+    isEnabled: ({ state }) => state.canRedo(),
+    run: afterWriting(({ state }) => state.redo()),
+  },
   copy: {
     isEnabled: hasSelection,
     run: ({ state }) => {
@@ -177,7 +192,7 @@ const structureCommands: CommandTable = {
   createComponent: {
     isEnabled: (context) =>
       contentsOf(context).length > 0 && !isInstance(context.active) && !isEditingComponent(context),
-    run: ({ state }) => state.createComponentFromSelection(),
+    run: afterWriting(({ state }) => state.createComponentFromSelection()),
   },
   editComponent: {
     isEnabled: (context) => isInstance(context.active) && !isEditingComponent(context),

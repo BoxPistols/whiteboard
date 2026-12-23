@@ -13,14 +13,15 @@ export const COMPONENT_LABELS = {
   overrides: 'ここだけ変える',
   resetOverrides: '元に戻す',
   rename: '名前を変える',
+  renameOf: 'の名前を変える',
   remove: '削除',
-  removeConfirm:
-    'を削除しますか？ボードに置いたものは見た目を保ったまま残りますが、以後まとめて変えられなくなります。',
+  removeOf: 'を削除',
   place: 'を置く',
-  actions: 'の操作',
+  actions: '操作',
   colorOf: 'の色',
   insertHint: 'クリックで置く・ドラッグで場所を決める',
   search: '部品を探す',
+  clearSearch: '検索をやめる',
   empty: '要素を選んで「部品にする」を押すと、ここから何度でも置けます。',
   emptyHint: '部品を編集すると、置いたものすべてに反映されます。',
   noMatch: '見つかりません',
@@ -29,10 +30,27 @@ export const COMPONENT_LABELS = {
   editingHint: '完了すると、ボードに置いたものすべてに反映されます',
   done: '完了',
   cancel: 'やめる',
-  usage: '個使用中',
   variant: 'バリアント',
+  variantName: 'バリアントの名前',
   baseVariant: '標準',
   addVariant: 'バリアントを追加',
-  removeVariant: 'バリアントを削除',
-  renameVariant: 'バリアントの名前を変える',
 } as const
+
+// メニューの文に入れる名前。長いままだと文末の「を削除」などが切れて、項目を見分けられない。
+// 幅360の画面で「（名前）の名前を変える」が収まる長さにする
+const MAX_MENU_NAME = 13
+export const shortenName = (name: string): string => {
+  const letters = [...name]
+  return letters.length > MAX_MENU_NAME ? `${letters.slice(0, MAX_MENU_NAME - 1).join('')}…` : name
+}
+
+// 消す前の確認。使っているときだけ、数と、消した後にどうなるかを添える
+export const confirmRemoveComponent = (name: string, usage: number): string =>
+  `「${name}」を削除しますか？${
+    usage > 0
+      ? `ボードで${usage}個使っています。置いたものは見た目を保ったまま残りますが、以後まとめて変えられなくなります。`
+      : ''
+  }`
+
+export const confirmRemoveVariant = (name: string): string =>
+  `「${name}」を削除しますか？使っているものは「${COMPONENT_LABELS.baseVariant}」に戻ります。`

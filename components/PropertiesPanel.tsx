@@ -3,7 +3,7 @@
 import { ComponentIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import { useShortcutText } from '@/hooks/useShortcutText'
-import { runCommand } from '@/lib/commands/commands'
+import { canRunCommand, runCommand } from '@/lib/commands/commands'
 import { PANEL_LABELS } from '@/lib/editor/labels'
 import { useCanvasStore } from '@/lib/store'
 import BoardSections from './properties/BoardSections'
@@ -24,7 +24,9 @@ export default function PropertiesPanel() {
   const layerName = useCanvasStore(
     (s) => s.layers.find((l) => l.objectId === s.selectedObjectId)?.name
   )
-  const isEditing = useCanvasStore((s) => !!s.componentEdit)
+  const canCreate = useCanvasStore(
+    (s) => !!s.selectedObjectProps && canRunCommand('createComponent')
+  )
   const createText = useShortcutText()('createComponent')
 
   const count = props?.count ?? 1
@@ -39,7 +41,7 @@ export default function PropertiesPanel() {
       {/* 右端には、パネルを閉じるボタンが重なる */}
       <div className="flex h-12 flex-shrink-0 items-center gap-1 border-b border-line pl-3 pr-12 touch:h-[52px] touch:pr-14">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
-        {props && !props.componentId && !isEditing && (
+        {canCreate && (
           <IconButton
             label={createText.label}
             shortcut={createText.keys}

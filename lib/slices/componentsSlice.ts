@@ -140,12 +140,17 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     if (!canvas || !definition) return
     // 編集中の部品の中に、その部品（を含む部品）を置くと、入れ子が終わらなくなる
     if (componentEdit && dependsOn(components, componentId, componentEdit.componentId)) return
-    const center = findFreeSpot(canvas, at ?? getViewCenter(canvas))
-    const instance = await buildInstance(
-      definition,
-      placementAt(resolveVariant(definition, variantId), center, variantId)
+    const center = at ?? getViewCenter(canvas)
+    const { left, top, ...placement } = placementAt(
+      resolveVariant(definition, variantId),
+      center,
+      variantId
     )
+    const instance = await buildInstance(definition, { ...placement, left, top })
     if (get().fabricCanvas !== canvas || get().currentPageId !== currentPageId) return
+    // 画像の読み込みを待つ間に、続けて置いたものが先に並んでいることがある
+    const spot = findFreeSpot(canvas, center)
+    instance.set({ left: left + spot.x - center.x, top: top + spot.y - center.y })
     get().insertObjects([instance], { name: definition.name, record: false })
     applyCurrentStyles(get, canvas)
     get().saveHistory()
