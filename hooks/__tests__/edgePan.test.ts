@@ -132,6 +132,17 @@ describe('ボードの端まで引く', () => {
     expect([rect.left, rect.top]).toEqual([400, 300])
   })
 
+  it('動かし終えた後に2本の指で触れても、送った画面は戻らない', () => {
+    put(400, 300)
+    pull()
+    vi.advanceTimersByTime(600)
+    pointer.up()
+    const released = view()
+    // 2本同時に触れると、押したことは届かず、中止だけが届く
+    cancelPointerAction(canvas)
+    expect(view()).toEqual(released)
+  })
+
   it('画面の外まで続く図形を描ける', () => {
     useCanvasStore.setState({ selectedTool: 'rectangle' })
     pull({ x: 500, y: 200 })

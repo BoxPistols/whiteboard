@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fabric } from 'fabric'
 import { useAltDuplicate } from '@/hooks/canvas/useAltDuplicate'
 import { useFrames } from '@/hooks/canvas/useFrames'
+import { useLineTools } from '@/hooks/canvas/useLineTools'
 import { useSmartResize } from '@/hooks/canvas/useSmartResize'
 import { useTransformCancel } from '@/hooks/canvas/useTransformCancel'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
@@ -79,6 +80,7 @@ beforeEach(() => {
     useSmartResize(canvas)
     useFrames(canvas)
     useAltDuplicate(canvas)
+    useLineTools(canvas)
     useKeyboardShortcuts()
   })
 })
@@ -211,4 +213,13 @@ describe('引いている途中のキー', () => {
       expect(canvas.getActiveObject()).toBe(shape)
     }
   )
+
+  it('1回ずつ押して引く線も、Shift で向きをそろえたまま Esc でやめる', () => {
+    useCanvasStore.setState({ selectedTool: 'arrow' })
+    pointer.click({ x: 200, y: 200 })
+    pointer.move({ x: 320, y: 210 }, { shiftKey: true })
+    expect(canvas.getObjects()).toHaveLength(1)
+    press('Escape', { shiftKey: true })
+    expect(canvas.getObjects()).toHaveLength(0)
+  })
 })

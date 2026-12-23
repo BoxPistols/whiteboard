@@ -20,6 +20,7 @@ import { useModifierKeys } from './useModifierKeys'
 import { useMoveSnapping } from './useMoveSnapping'
 import { usePageSync } from './usePageSync'
 import { usePenTool } from './usePenTool'
+import { usePointerCapture } from './usePointerCapture'
 import { useRotationSnap } from './useRotationSnap'
 import { useSelectionGestures } from './useSelectionGestures'
 import { useSelectionOrder } from './useSelectionOrder'
@@ -44,6 +45,7 @@ import { useWritingView } from './useWritingView'
 export const useBoard = (canvas: fabric.Canvas | null) => {
   useStrayPress(canvas)
   usePointerTracking()
+  usePointerCapture(canvas)
   useTransformCancel(canvas)
   useActionBoundary(canvas)
   useToolMode(canvas)

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
-import { isPointerHeld } from '@/lib/canvas/pointerAction'
+import { isPointerActionActive, isPointerHeld } from '@/lib/canvas/pointerAction'
 import { runCommand } from '@/lib/commands/commands'
 import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
 import { isInPanelByKey } from '@/lib/dom/focusReturn'
@@ -71,8 +71,9 @@ export const useKeyboardShortcuts = () => {
         if (editor && !isTypingTarget(e.target)) passToEditor(editor, e)
         return
       }
-      // 引いている途中は、Shift や Alt を押さえたままの Esc でもやめられるようにする
-      const action = isPressing && e.key === 'Escape' ? 'deselect' : typed
+      // 引いている・描いている途中は、Shift や Alt を押さえたままの Esc でもやめられるようにする
+      const isBusy = isPressing || (!!canvas && isPointerActionActive(canvas))
+      const action = isBusy && e.key === 'Escape' ? 'deselect' : typed
       if (!action || (!isPressing && CLIPBOARD_ACTIONS.has(action)) || isControlKey(e)) return
       if (BOARD_ONLY.test(action) && isInPanelByKey(e.target)) return
       if (e.repeat && !REPEATABLE.test(action)) {

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
-import { objectAt } from '@/lib/canvas/hitTest'
+import { objectUnder } from '@/lib/canvas/hitTest'
 import { ACTION_CANCEL_EVENT, isActionCancelled, setCustomAction } from '@/lib/canvas/pointerAction'
 import { setFaded } from '@/lib/canvas/renderHooks'
 import { isPrimaryDown } from '@/lib/editor/drawing'
@@ -21,7 +21,7 @@ export const useEraser = (canvas: fabric.Canvas | null) => {
     let last: Point2D | null = null
 
     const mark = (point: Point2D) => {
-      const obj = objectAt(canvas, point, (o) => !marked.has(o) && !isFrame(o) && !!o.selectable)
+      const obj = objectUnder(canvas, point, (o) => !marked.has(o) && !isFrame(o) && !!o.selectable)
       if (!obj) return
       marked.add(obj)
       setFaded(obj, true)
