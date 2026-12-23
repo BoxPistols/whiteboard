@@ -21,6 +21,7 @@ import { useModifierKeys } from './useModifierKeys'
 import { useMoveSnapping } from './useMoveSnapping'
 import { usePageSync } from './usePageSync'
 import { usePenTool } from './usePenTool'
+import { usePointerCapture } from './usePointerCapture'
 import { useRotationSnap } from './useRotationSnap'
 import { useSelectionGestures } from './useSelectionGestures'
 import { useSelectionSync } from './useSelectionSync'
@@ -39,6 +40,7 @@ import { useViewportControls } from './useViewportControls'
 // 終えたとき  : 大きさを確定 → 所属と自動配置 → 線のつながり → パネルの表示 → 保存と履歴
 export const useBoard = (canvas: fabric.Canvas | null) => {
   usePointerTracking()
+  usePointerCapture(canvas)
   useTransformCancel(canvas)
   useActionBoundary(canvas)
   useToolMode(canvas)
