@@ -2,7 +2,7 @@ import type { fabric } from 'fabric'
 import { captureStyle, type StyleSnapshot } from './styleSnapshot'
 import { getActiveEditor } from './writing'
 
-export type HistoryStep = 'undo' | 'redo'
+type HistoryStep = 'undo' | 'redo'
 
 // 書いている文字に、元に戻す分・やり直す分があるか
 export type InputSteps = Record<HistoryStep, boolean>

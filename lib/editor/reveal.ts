@@ -7,7 +7,7 @@ import { getActiveTarget } from '../text/editingOwner'
 // 動かした後に、端や道具との間に空ける距離
 const MARGIN = 16
 
-export interface ClearArea {
+interface ClearArea {
   left: number
   top: number
   right: number

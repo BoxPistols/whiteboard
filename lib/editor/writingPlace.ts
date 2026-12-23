@@ -21,7 +21,7 @@ const TEXT_MARGIN_PX = 6
 const TOUCH_TEXT_MARGIN_PX = 14
 
 // 文字を書く所。owner は選択の対象になる要素で、部品の中の文字では、その部品になる
-export interface WritingPlace {
+interface WritingPlace {
   node: fabric.Object
   owner: fabric.Object
 }

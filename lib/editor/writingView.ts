@@ -26,7 +26,7 @@ interface Area {
   y: Span
 }
 
-export interface WritingView {
+interface WritingView {
   // 書き始めたときに呼ぶ
   begin: () => void
   // 書いている要素の全体と、カーソルのある行を、見える所へ出す
