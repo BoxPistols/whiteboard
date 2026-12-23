@@ -9,7 +9,7 @@ import { addDraft, releaseDraft } from '@/lib/editor/drafts'
 import { createLayersFor } from '@/lib/editor/layerFactory'
 import { selectObjects } from '@/lib/editor/objectGraph'
 import { createBoxShape, type DrawStyle } from '@/lib/editor/shapeFactory'
-import { rememberView } from '@/lib/editor/viewMemory'
+import { getLastPageId, rememberView } from '@/lib/editor/viewMemory'
 import {
   keepUnsaved,
   loadLibraryRecord,
@@ -706,6 +706,13 @@ describe('別のタブで保存されたとき', () => {
 })
 
 describe('開いたときに見える場所', () => {
+  it('閉じるときの処理ができずに終わっても、次は、最後に開いたページが開く', async () => {
+    await open()
+    store().setCurrentPage('page-b')
+    await wait(0)
+    expect(getLastPageId()).toBe('page-b')
+  })
+
   it('前に見ていた場所に戻る', async () => {
     centerOn(canvas, { x: 60, y: 30 }, 200)
     rememberView(canvas, 'page-a', ['page-a', 'page-b'])

@@ -107,6 +107,8 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       if (!isRestored || isContentOutOfView(canvas)) getState().zoomToFit()
       loadedId = pageId
       getState().setLoadedPageId(pageId)
+      // 閉じるときの処理ができずに終わっても、次はこのページが開くようにする
+      keepView()
     }
 
     // 開けないページは、上書きしないよう残したまま、前にいたページかほかのページへ移る
