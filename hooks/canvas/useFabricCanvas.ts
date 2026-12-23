@@ -13,11 +13,13 @@ import { MARQUEE_FILL, SELECTION_COLOR } from '@/lib/editor/uiColors'
 import { installLabelRendering } from '@/lib/label/labelRender'
 import { installSmartWrap } from '@/lib/label/smartWrap'
 import { useCanvasStore } from '@/lib/store'
+import { installEditingKeys } from '@/lib/text/editingKeys'
 
 // fabric の標準の動きへの追加。キャンバスを作る前に一度だけ行う
 applySelectionStyle()
 installLabelRendering()
 installSmartWrap()
+installEditingKeys()
 installRenderHooks()
 installInteractionPolicy()
 
