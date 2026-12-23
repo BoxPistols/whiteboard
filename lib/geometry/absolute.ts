@@ -11,13 +11,18 @@ export interface SceneBox {
 const parentMatrix = (obj: fabric.Object): number[] | null =>
   obj.group ? (obj.group.calcTransformMatrix() as number[]) : null
 
-// 親（グループや複数選択の枠）の座標系の点を、ボード全体の座標へ変換する
-export const toScenePoint = (obj: fabric.Object, p: Point2D): Point2D => {
+// 親（グループや複数選択の枠）の座標系の点を、ボード全体の座標へ変換する関数を作る。
+// 行列の計算は重いため、同じ要素の点をたくさん変換するときに使い回す
+export const createSceneMapper = (obj: fabric.Object): ((p: Point2D) => Point2D) => {
   const matrix = parentMatrix(obj)
-  if (!matrix) return p
-  const { x, y } = fabric.util.transformPoint(new fabric.Point(p.x, p.y), matrix)
-  return { x, y }
+  if (!matrix) return (p) => p
+  return (p) => {
+    const { x, y } = fabric.util.transformPoint(new fabric.Point(p.x, p.y), matrix)
+    return { x, y }
+  }
 }
+
+export const toScenePoint = (obj: fabric.Object, p: Point2D): Point2D => createSceneMapper(obj)(p)
 
 // ボード全体の座標を、オブジェクトの left/top と同じ座標系へ変換する
 export const toParentPoint = (obj: fabric.Object, p: Point2D): Point2D => {

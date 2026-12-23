@@ -1,4 +1,4 @@
-import { boxContainsPoint, boxesOverlap, type SceneBox } from '../geometry/absolute'
+import { boxContainsPoint, boxesOverlap, unionBoxes, type SceneBox } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 
 // 縦と横だけで折れる線（かぎ形）の道筋を決める。純粋関数として fabric から切り離している。
@@ -11,6 +11,20 @@ export const VECTORS: Record<Direction, Point2D> = {
   bottom: { x: 0, y: 1 },
   left: { x: -1, y: 0 },
   top: { x: 0, y: -1 },
+}
+
+// 図形からこれだけ離れた所を通す
+const MARGIN = 20
+
+// 両端（と、つながった図形）の範囲 boxes から、道筋が届く範囲。これより外の要素は、横切ることが無い
+export const reachOf = (boxes: SceneBox[]): SceneBox => {
+  const { left, top, width, height } = unionBoxes(boxes)
+  return {
+    left: left - MARGIN,
+    top: top - MARGIN,
+    width: width + MARGIN * 2,
+    height: height + MARGIN * 2,
+  }
 }
 
 // 線の端の位置と、そこから出ていく向き
@@ -29,8 +43,6 @@ interface Edges {
   bottom: number
 }
 
-// 図形からこれだけ離れた所を通す
-const MARGIN = 20
 // 曲がるのを1回減らすためなら、これだけ遠回りしてよい
 const BEND_COST = 60
 // 2つの図形の間では、真ん中で曲がる道筋を選ぶ
@@ -120,6 +132,8 @@ interface Grid {
 
 interface Step {
   cost: number
+  // ここを通るときの、終点までの費用の見込み。安いものから調べる
+  total: number
   ix: number
   iy: number
   heading: number
@@ -139,9 +153,11 @@ const search = (
   const target = { ix: indexOf(xs, to.x), iy: indexOf(ys, to.y) }
   const last = DIRECTIONS.indexOf(arrival)
   const done = new Set<number>()
+  const restFrom = (ix: number, iy: number) => Math.abs(to.x - xs[ix]) + Math.abs(to.y - ys[iy])
   const queue: Step[] = [
     {
       cost: 0,
+      total: 0,
       ix: indexOf(xs, from.x),
       iy: indexOf(ys, from.y),
       heading: DIRECTIONS.indexOf(heading),
@@ -154,7 +170,7 @@ const search = (
   while (queue.length > 0) {
     let nearest = 0
     for (let i = 1; i < queue.length; i += 1) {
-      if (queue[i].cost < queue[nearest].cost - EPSILON) nearest = i
+      if (queue[i].total < queue[nearest].total - EPSILON) nearest = i
     }
     const [step] = queue.splice(nearest, 1)
     if (step.heading === ARRIVED) {
@@ -168,7 +184,7 @@ const search = (
     const at = { x: xs[step.ix], y: ys[step.iy] }
     if (step.ix === target.ix && step.iy === target.iy && !isOpposite(step.heading, last)) {
       const cost = step.cost + (step.heading === last ? 0 : BEND_COST)
-      queue.push({ ...step, cost, heading: ARRIVED, previous: step })
+      queue.push({ ...step, cost, total: cost, heading: ARRIVED, previous: step })
     }
     DIRECTIONS.forEach((direction, next) => {
       if (isOpposite(step.heading, next)) return
@@ -180,7 +196,8 @@ const search = (
       const isMiddle = vector.x === 0 ? at.x === middleX : at.y === middleY
       const bend = next === step.heading ? 0 : BEND_COST - (isMiddle ? MIDDLE_BONUS : 0)
       const cost = step.cost + Math.abs(point.x - at.x) + Math.abs(point.y - at.y) + bend
-      const moved = { cost, ix, iy, heading: next, previous: step }
+      const total = cost + restFrom(ix, iy)
+      const moved = { cost, total, ix, iy, heading: next, previous: step }
       if (!done.has(keyOf(moved))) queue.push(moved)
     })
   }
@@ -274,6 +291,9 @@ const CROSS_COST = 400
 // つながった図形の上は、ほかに道があるかぎり通さない
 const BLOCK_COST = 10_000
 
+// 端で、出るはずの向きに進めない道筋を避けるための遠回り。図形の縁をなぞり、矢じりが横を向いてしまう
+const TURNED_COST = 400
+
 // ほかの線と重なって、どちらの線か見分けられなくなるのを避けるための遠回り
 const OVERLAP_COST = 200
 // これより長く重なると、1本の線に見える
@@ -296,6 +316,12 @@ const overlapsLine = (points: Point2D[], line: Point2D[]): boolean =>
   segmentsOf(points).some((own) =>
     segmentsOf(line).some((other) => overlapOf(own, other) > MAX_OVERLAP)
   )
+
+// 端から次の点へ、出ていく向きに進んでいるか
+const leavesAlong = ({ point, direction }: ElbowEnd, next: Point2D): boolean => {
+  const { x, y } = VECTORS[direction]
+  return (next.x - point.x) * x + (next.y - point.y) * y > EPSILON
+}
 
 // なるべく避けたいもの
 export interface Surroundings {
@@ -327,10 +353,17 @@ export const chooseElbow = (
       const isBlocked =
         (!!from && lineCrossesBox(points.slice(1), from)) ||
         (!!to && lineCrossesBox(points.slice(0, -1), to))
-      const cost =
+      const isTurned =
+        !leavesAlong(start, points[1]) || !leavesAlong(end, points[points.length - 2])
+      const base =
         lengthOf(points) +
         bends * BEND_COST +
         (isBlocked ? BLOCK_COST : 0) +
+        (isTurned ? TURNED_COST : 0)
+      // ほかの要素をすべて調べるのは重いため、もう負けている道筋では省く
+      if (best && base >= best.cost - EPSILON) continue
+      const cost =
+        base +
         boxes.filter((box) => lineCrossesBox(points, box)).length * CROSS_COST +
         lines.filter((line) => overlapsLine(points, line)).length * OVERLAP_COST
       // 同じくらいなら、先に挙げた向きを選ぶ

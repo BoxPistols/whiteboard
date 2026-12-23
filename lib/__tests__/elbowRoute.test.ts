@@ -6,6 +6,7 @@ import {
   lineCrossesBox,
   routeElbow,
   routeFree,
+  VECTORS,
   type Direction,
   type ElbowEnd,
 } from '../connectors/elbowRoute'
@@ -96,6 +97,32 @@ describe('かぎ形の線の道筋', () => {
     })
     expect(lineCrossesBox(points, middle)).toBe(false)
     expect(points).toHaveLength(4)
+  })
+
+  it('間が狭くても、矢じりは必ず図形の方を向く', () => {
+    const start = box(0, 0)
+    const neighbors = [
+      box(108, 68),
+      box(-36, 66, 120),
+      box(105, -58, 90, 50),
+      box(-93, -70, 85, 110),
+      box(102, -100, 110, 110),
+    ]
+    neighbors.forEach((target) => {
+      // 矢じりの先は、図形から 4px 離れている
+      const ends = allSides(target).map(({ point, direction }) => ({
+        direction,
+        point: {
+          x: point.x + VECTORS[direction].x * 4,
+          y: point.y + VECTORS[direction].y * 4,
+        },
+      }))
+      const { points, end } = chooseElbow(allSides(start), ends, start, target)
+      const [before, tip] = points.slice(-2)
+      const { x, y } = VECTORS[end]
+      expect((before.x - tip.x) * x + (before.y - tip.y) * y).toBeGreaterThan(0)
+      expect(isSquare(points)).toBe(true)
+    })
   })
 
   it('先に引いた線と重ならない側を通る', () => {

@@ -2,17 +2,19 @@ import { fabric } from 'fabric'
 import {
   boxContainsBox,
   boxContainsPoint,
+  boxesOverlap,
   boxOfPoints,
   cornersOfBox,
+  createSceneMapper,
   getSceneCorners,
   toParentPoint,
-  toScenePoint,
   type SceneBox,
 } from '../geometry/absolute'
 import {
   getLinearPoints,
   isElbow,
   isLinearObject,
+  rotate,
   setLinearEndpoints,
   type Point2D,
 } from '../geometry/linear'
@@ -31,6 +33,7 @@ import {
   chooseElbow,
   DIRECTIONS,
   endsInAllDirections,
+  reachOf,
   routeElbow,
   VECTORS,
   type Direction,
@@ -50,18 +53,9 @@ export interface ConnectedRoute {
   end: Direction
 }
 
-const HALF_TURN = 180
 // 縁からこれだけの間は、縁の上とみなす
 const ON_EDGE = 1
 const FAR = 100_000
-
-const rotate = (p: Point2D, degrees: number): Point2D => {
-  const { x, y } = fabric.util.rotateVector(
-    new fabric.Point(p.x, p.y),
-    (degrees * Math.PI) / HALF_TURN
-  )
-  return { x, y }
-}
 
 const nearestDirection = (v: Point2D): Direction =>
   [...DIRECTIONS].sort(
@@ -138,12 +132,13 @@ const siblingsOf = (obj: fabric.Object, targets: ConnectedTargets): fabric.Objec
   return (obj.canvas ?? targets.start?.canvas ?? targets.end?.canvas)?.getObjects() ?? []
 }
 
-// なるべく横切りたくない、ほかの要素の範囲。端の下に敷いてあるもの（カードなど）は、横切るしかない
+// なるべく横切りたくない、ほかの要素の範囲。道筋が届く範囲 reach の中だけを調べる。端の下に敷いてあるもの（カードなど）は、横切るしかない
 export const getOtherBoxes = (
   obj: fabric.Object,
   from: Point2D,
   to: Point2D,
-  targets: ConnectedTargets = { start: null, end: null }
+  targets: ConnectedTargets = { start: null, end: null },
+  reach: SceneBox = reachOf([boxOfPoints([from, to])])
 ): SceneBox[] => {
   const own = [targets.start, targets.end].flatMap((target) =>
     target ? [boxOfPoints(getSceneCorners(target).map((p) => toParentPoint(obj, p)))] : []
@@ -153,19 +148,25 @@ export const getOtherBoxes = (
     if (other.visible === false || other.excludeFromExport || isLinearObject(other)) return []
     const { left, top, right, bottom } = getParentPlaneBox(other)
     const box = { left, top, width: right - left, height: bottom - top }
+    if (!boxesOverlap(box, reach)) return []
     const isUnder = [from, to].some((p) => boxContainsPoint(box, p))
     return isUnder || own.some((target) => boxContainsBox(box, target)) ? [] : [box]
   })
 }
 
 // 自身より先に描いた（奥にある）線の通り道。互いによけ合うと道筋が定まらないため、奥の線を優先する
-const getLinesBelow = (obj: fabric.Object, targets: ConnectedTargets): Point2D[][] => {
+const getLinesBelow = (
+  obj: fabric.Object,
+  targets: ConnectedTargets,
+  reach: SceneBox
+): Point2D[][] => {
   const siblings = siblingsOf(obj, targets)
   const index = siblings.indexOf(obj)
   return siblings
     .slice(0, index < 0 ? siblings.length : index)
     .filter((other) => other.visible !== false && isLinearObject(other))
     .map(getLinearPoints)
+    .filter((points) => boxesOverlap(boxOfPoints(points), reach))
 }
 
 // 線の両端を、引いている位置に合わせる
@@ -189,7 +190,7 @@ export const rerouteElbow = (
 ): ConnectedRoute | null => {
   const plane = createPlane(obj)
   const current = getLinearPoints(obj)
-  const scene = (p: Point2D) => toScenePoint(obj, p)
+  const scene = createSceneMapper(obj)
   const start = describeEnd(ends.start, targets.start, scene(current[0]), gaps.start, plane)
   const end = describeEnd(
     ends.end,
@@ -210,11 +211,16 @@ export const rerouteElbow = (
     solved.set(obj, { key, points: elbow?.points })
     return null
   }
-  const others = getOtherBoxes(obj, current[0], current[current.length - 1], targets)
+  const places = [start, end].flatMap(({ ends: exits, box }) => [
+    boxOfPoints(exits.map(({ point }) => point)),
+    ...(box ? [box] : []),
+  ])
+  const reach = boxOfPoints(toParent(cornersOfBox(reachOf(places))))
+  const others = getOtherBoxes(obj, current[0], current[current.length - 1], targets, reach)
   const planeBoxes = others.map((box) =>
     boxOfPoints(cornersOfBox(box).map((p) => plane.toPlane(scene(p))))
   )
-  const lines = getLinesBelow(obj, targets).map((points) =>
+  const lines = getLinesBelow(obj, targets, reach).map((points) =>
     points.map((p) => plane.toPlane(scene(p)))
   )
   const surroundings = { boxes: planeBoxes, lines }
