@@ -1,104 +1,40 @@
-# Testing Guide
+# テスト
 
-このプロジェクトでは、Vitestと@testing-library/reactを使用してテストを実施しています。
+Vitest と Testing Library で、処理と画面の動きを確かめる。
 
-## テストの実行
-
-### すべてのテストを実行
+## 実行
 
 ```bash
-pnpm test
+pnpm test                                  # 変更を見張りながら実行
+pnpm test --run                            # 1回だけ実行
+pnpm test --run lib/__tests__/frames.test.ts   # ファイルを絞る
+pnpm test:ui                               # ブラウザで結果を見る
+pnpm test:coverage                         # カバレッジを測る
 ```
 
-### ウォッチモードでテストを実行
+push の前に自動で行うのは、整形・lint・型チェック・ビルドまで。テストは含まれず、CI も無いため、変更したら手で実行する。
 
-```bash
-pnpm test -- --watch
-```
+## 置き場所
 
-### UIモードでテストを実行
+| 場所                                                  | 確かめること                                                   |
+| ----------------------------------------------------- | -------------------------------------------------------------- |
+| `lib/__tests__/`                                      | 保存・履歴・変形・部品・トークンなど、画面に依存しない処理     |
+| `hooks/__tests__/`                                    | ページの読み込みと保存、線のつながりなど、ボードの操作         |
+| `components/__tests__/`<br>`components/ui/__tests__/` | 画面の部品。利用者と同じように、押したり入力したりして確かめる |
+| `tests/`                                              | 共通の準備（`setup.ts`）と、描画の代役（`canvasContext.ts`）   |
 
-```bash
-pnpm test:ui
-```
+## 書くときの決まり
 
-### カバレッジレポートを生成
+- **利用者に見える名前で探す**: `screen.getByRole('button', { name: '選択' })` のように、役割と名前で指定する。クラス名や並び順には頼らない
+- **操作は userEvent で行う**: `await userEvent.click(button)`
+- **状態は、テストごとに戻す**: ストアは1つを共有するため、`beforeEach` で必要な値を入れ直す
+- **保存は代わりのものに差し替える**: `vi.mock('../storage', …)`。IndexedDB は jsdom に無い
+- **描画に触るときは代役を使う**: jsdom の canvas には描画の機能が無く、`getContext` が `null` を返す。`tests/canvasContext.ts` の `setupCanvasContext()` を呼ぶ。文字の幅は、1文字を文字の大きさと同じ幅として計算する
 
-```bash
-pnpm test:coverage
-```
+見た目や、マウス・指での実際の操作は、このテストでは確かめられない。変更したら、ブラウザで動かして確かめる。
 
-## テスト構成
-
-### ユニットテスト
-
-#### Zustand Store (`lib/__tests__/store.test.ts`)
-
-- ツール選択
-- レイヤー管理（追加、削除、表示/非表示、ロック）
-- ページ管理
-- オブジェクト選択
-- クリップボード
-- ズーム
-
-#### コンポーネントテスト
-
-##### Toolbar (`components/__tests__/Toolbar.test.tsx`)
-
-- すべてのツールボタンのレンダリング
-- 選択されたツールのハイライト
-- ツールのクリックによる変更
-
-##### LayersPanel (`components/__tests__/LayersPanel.test.tsx`)
-
-- レイヤーパネルのレンダリング
-- 空の状態の表示
-- レイヤーの表示/非表示切り替え
-- レイヤーのロック/ロック解除
-- 選択されたレイヤーのハイライト
-
-## テスト環境
-
-- **テストフレームワーク**: Vitest
-- **テストユーティリティ**: @testing-library/react
-- **DOM環境**: jsdom
-- **モック**:
-  - ResizeObserver
-  - MutationObserver
-  - window.matchMedia
-
-## テストのベストプラクティス
-
-1. **各テストの前にストアをリセット**
-
-   ```typescript
-   beforeEach(() => {
-     useCanvasStore.setState({
-       selectedTool: 'select',
-       // ... other state
-     })
-   })
-   ```
-
-2. **ユーザーインタラクションをシミュレート**
-
-   ```typescript
-   const user = userEvent.setup()
-   await user.click(button)
-   ```
-
-3. **アクセシビリティを考慮したクエリを使用**
-   ```typescript
-   screen.getByRole('button')
-   screen.getByTitle('Select')
-   ```
-
-## カバレッジ目標
+## カバレッジの目標
 
 - **関数**: 80%以上
 - **行**: 80%以上
 - **ブランチ**: 70%以上
-
-## 継続的インテグレーション
-
-テストは将来的にCI/CDパイプラインに統合される予定です。

@@ -1,152 +1,51 @@
-# Storybook Guide
+# Storybook
 
-Storybookを使用して、UIコンポーネントを独立した環境で開発・テストできます。
-
-## Storybookの起動
+画面の部品を、アプリから切り離して1つずつ見る。
 
 ```bash
-pnpm storybook
+pnpm storybook        # http://localhost:6006 で開く
+pnpm build-storybook  # storybook-static/ に書き出す
 ```
 
-ブラウザで `http://localhost:6006` を開きます。
+## 分類
 
-## Storybookのビルド
+| 分類       | 置き場所               | 内容                                                               |
+| ---------- | ---------------------- | ------------------------------------------------------------------ |
+| UI         | `components/ui/`       | ボタン、入力欄、メニュー、小窓など、どの画面でも使う部品           |
+| Color      | `components/color/`    | 色の見本と、色を選ぶ小窓                                           |
+| Controls   | `components/controls/` | 線・文字・並べ方など、選んだ要素の設定を変える部品                 |
+| Board      | `components/board/`    | ボードの上に浮かせる道具（メニュー、ページの切り替え、ズームなど） |
+| Components | `components/`          | ツールバー、左右のパネル、使い方の画面、アイコンの一覧             |
 
-静的Storybookサイトをビルド：
+## 書き方
 
-```bash
-pnpm build-storybook
-```
+部品の隣に `部品名.stories.tsx` を置く。
 
-ビルドされたファイルは `storybook-static` ディレクトリに出力されます。
+```tsx
+import type { Meta, StoryObj } from '@storybook/nextjs'
+import Switch from './Switch'
 
-## 実装されているストーリー
-
-### Components
-
-#### Toolbar
-
-- **Default**: ライトモードのツールバー
-- **DarkMode**: ダークモードのツールバー
-
-すべてのツール（Select, Rectangle, Circle, Line, Arrow, Text, Pencil）のアイコンと機能を確認できます。
-
-#### PropertiesPanel
-
-- **Default**: ライトモードのプロパティパネル
-- **DarkMode**: ダークモードのプロパティパネル
-
-選択されたオブジェクトのプロパティ（色、サイズ、位置、透明度など）を表示・編集できます。
-
-#### ContextMenu
-
-- **WithSelection**: オブジェクトが選択されている状態
-- **WithClipboard**: クリップボードにコピーされたオブジェクトがある状態
-- **LockedObject**: ロックされたオブジェクトの状態
-- **CanGroup**: グループ化可能な状態
-- **CanUngroup**: グループ解除可能な状態
-- **DarkMode**: ダークモードのコンテキストメニュー
-
-右クリックメニューの全機能を確認できます。
-
-#### AlignmentPanel
-
-- **Default**: ライトモードの整列パネル
-- **DarkMode**: ダークモードの整列パネル
-
-複数オブジェクト選択時の整列機能（左/中央/右揃え、上/中央/下揃え、水平/垂直分散）を確認できます。
-
-#### PagePanel
-
-- **Default**: ライトモードのページパネル
-- **DarkMode**: ダークモードのページパネル
-
-複数ページの管理機能（ページ追加、削除、切り替え）を確認できます。
-
-#### Icons
-
-- **AllIcons**: すべてのアイコンの一覧
-- **DifferentSizes**: アイコンの異なるサイズ
-- **DarkMode**: ダークモードでのアイコン表示
-
-SVGアイコンライブラリの全アイコンを確認できます。
-
-### LayersPanel
-
-- **Default**: ライトモードのレイヤーパネル
-- **DarkMode**: ダークモードのレイヤーパネル
-
-レイヤーの表示、並び替え、表示/非表示、ロックなどの機能を確認できます。
-
-## Storybookの構成
-
-### ディレクトリ構造
-
-```
-.storybook/
-  ├── main.ts        # Storybookのメイン設定
-  └── preview.ts     # グローバルデコレーターとパラメータ
-
-components/
-  ├── Toolbar.stories.tsx
-  ├── PropertiesPanel.stories.tsx
-  ├── ContextMenu.stories.tsx
-  ├── AlignmentPanel.stories.tsx
-  ├── PagePanel.stories.tsx
-  ├── LayersPanel.stories.tsx
-  └── icons/
-      └── index.stories.tsx
-```
-
-### ストーリーの作成
-
-新しいストーリーを作成する場合：
-
-```typescript
-import type { Meta, StoryObj } from '@storybook/react'
-import MyComponent from './MyComponent'
-
-const meta: Meta<typeof MyComponent> = {
-  title: 'Components/MyComponent',
-  component: MyComponent,
-  parameters: {
-    layout: 'centered',
-  },
-  tags: ['autodocs'],
-}
+const meta = {
+  title: 'UI/Switch',
+  component: Switch,
+  args: { label: 'グリッド', isOn: true, onChange: () => {} },
+} satisfies Meta<typeof Switch>
 
 export default meta
-type Story = StoryObj<typeof MyComponent>
+type Story = StoryObj<typeof meta>
 
-export const Default: Story = {
-  args: {
-    // props
-  },
-}
+export const On: Story = {}
+export const Off: Story = { args: { isOn: false } }
 ```
 
-## Storybookの機能
+ストアやボードに触る部品は、`.storybook/decorators.tsx` の道具で準備する。
 
-### Controls
+| 道具                     | 使うとき                                                              |
+| ------------------------ | --------------------------------------------------------------------- |
+| `withCanvasStore(state)` | 選んでいる要素やページなど、画面の状態を決めて見せる                  |
+| `withBoard`              | 本物のボードを下に敷く                                                |
+| `withFloatingBar`        | 操作バーに入る部品を、バーの中に置いて見せる                          |
+| `openByClick(name)`      | ボタンを押して、メニューや小窓が開いたところを見せる（`play` に渡す） |
+| `ownFrame(height)`       | 説明のページで、状態の違う story を別々の枠に分ける                   |
 
-各ストーリーのパラメータをインタラクティブに変更できます。
-
-### Actions
-
-イベントハンドラーの呼び出しをログに記録できます。
-
-### Docs
-
-自動生成されるドキュメントでコンポーネントの使用方法を確認できます。
-
-### Backgrounds
-
-ライトモードとダークモードを切り替えて表示を確認できます。
-
-## ダークモードのサポート
-
-すべてのコンポーネントはダークモードに対応しています。Storybookのツールバーから背景色を切り替えて確認できます。
-
-## アクセシビリティ
-
-Storybookのアドオンを使用して、コンポーネントのアクセシビリティをチェックできます（将来的に追加予定）。
+明るさは、上のツールバーの「画面の明るさ」で切り替える（どの story も、明暗の両方で見られる）。色は `app/globals.css` の名前付きの色だけを使い、`dark:` では分けない。
