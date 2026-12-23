@@ -4,6 +4,7 @@ import { userEvent, within } from 'storybook/test'
 import { FLOATING_CLASS } from '@/components/ui/styles'
 import { useFabricCanvas } from '@/hooks/canvas/useFabricCanvas'
 import { useCanvasStore, type CanvasStore } from '@/lib/store'
+import { named } from '@/tests/buttonName'
 
 interface CanvasStateProps {
   state: Partial<CanvasStore>
@@ -84,5 +85,5 @@ export const ownFrame = (height: string) => ({ inline: false, height })
 export const openByClick =
   (name: string) =>
   async ({ canvasElement }: { canvasElement: HTMLElement }) => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name }))
+    await userEvent.click(within(canvasElement).getByRole('button', { name: named(name) }))
   }
