@@ -3,6 +3,14 @@ import { frameAt } from '../frames/frames'
 import { boxCenter, boxContainsBox, getSceneBox, type SceneBox } from '../geometry/absolute'
 import { isInOpenGroup } from '../groups/groupEditing'
 
+// 囲んだ要素より、これだけは大きいこと（ボード上の px）。同じ大きさで重ねて描いた図形まで
+// 奥に入れると、描いたものがすっかり隠れて見えない
+const MIN_ROOM = 2
+
+const isAround = (outer: SceneBox, inner: SceneBox): boolean =>
+  boxContainsBox(outer, inner) &&
+  Math.max(outer.width - inner.width, outer.height - inner.height) >= MIN_ROOM
+
 // 囲んでいる要素のうち、いちばん奥のもの。box の中心が載っているフレームより奥の要素は、
 // フレームに隠れて見えていないため数えない
 const findBackmostEnclosed = (
@@ -11,7 +19,7 @@ const findBackmostEnclosed = (
   box: SceneBox
 ): fabric.Object | undefined => {
   const objects = canvas.getObjects()
-  const isEnclosed = (obj: fabric.Object) => boxContainsBox(box, getSceneBox(obj))
+  const isEnclosed = (obj: fabric.Object) => isAround(box, getSceneBox(obj))
   const base = frameAt(canvas, boxCenter(box), (frame) => frame !== drawn && !isEnclosed(frame))
   return objects
     .slice(base ? objects.indexOf(base) + 1 : 0)

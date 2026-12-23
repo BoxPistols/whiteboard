@@ -206,6 +206,12 @@ describe('囲むように描いた図形', () => {
     expect(store().layers.map((l) => l.objectId)).toEqual(['b', 'a', card.data?.id, 'below'])
   })
 
+  it('同じ大きさで重ねて描いたときは、隠れないよう手前に置く', () => {
+    const below = draw('rectangle', { x: 400, y: 300 }, { x: 500, y: 380 })
+    const above = draw('rectangle', { x: 400, y: 300 }, { x: 500, y: 380 })
+    expect(orderOf()).toEqual([below.data?.id, above.data?.id])
+  })
+
   it('描いている途中で囲まなくなったら、手前へ戻る', () => {
     addBox(400, 300, 50, 50, 'a')
     store().setSelectedTool('rectangle')
