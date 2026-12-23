@@ -23,6 +23,7 @@ import { getParentPlaneBox } from '../geometry/resize'
 import { boxContainsPoint } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { getViewCenter, getVisibleBox } from '../canvas/viewport'
+import { placeCopiesInLayouts } from '../frames/boardLayout'
 import { getFrameMembers, isFrame, moveWithMembers, withFrameMembers } from '../frames/frames'
 import { isConnector } from '../connectors/connectors'
 import { isInOpenGroup } from '../groups/groupEditing'
@@ -187,6 +188,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     })
     const copied = settleCopiedLayers(cloneLayers(data.layers, idMap), copies, !!options.keepParent)
     set((s) => ({ layers: [...copied, ...s.layers] }))
+    if (options.keepParent) placeCopiesInLayouts(canvas, idMap)
     get().syncLayerOrder()
     get().settleFrames()
     if (options.select !== false) {

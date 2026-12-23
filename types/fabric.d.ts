@@ -18,6 +18,7 @@ declare module 'fabric' {
         connect?: ConnectorEnds // 線・矢印の両端がつながっている相手
         name?: string // フレームの見出し。部品の中では、利用者が付けた名前
         layout?: FrameLayout // フレーム内の自動配置
+        layoutOrder?: string[] // 自動で並べる順（中の要素のID）
         frame?: FrameRole // 部品の中にある、フレームだった図形
         heads?: LineHeads // 矢じりを付ける端（未指定は終点のみ）
         isDashed?: boolean // 破線（間隔は線の太さに合わせて決める）

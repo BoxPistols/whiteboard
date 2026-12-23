@@ -2,15 +2,15 @@ import type { StateCreator } from 'zustand'
 import type { fabric } from 'fabric'
 import type { CanvasStore } from '../store'
 import { editScopeOf } from '../components/editScope'
+import { applyAllFrameLayouts } from '../frames/boardLayout'
 import type { FrameLayout } from '../frames/frameTypes'
 import {
-  applyAllFrameLayouts,
   createFrame,
   DEFAULT_LAYOUT,
-  frameLayerIdFor,
   getFrameIndex,
   isFrame,
   raiseIntoFrames,
+  settledParentIdFor,
 } from '../frames/frames'
 import { boxContainsBox, getSceneBox, unionBoxes } from '../geometry/absolute'
 import { autoLayerName } from '../editor/layerNames'
@@ -29,7 +29,8 @@ export interface FramesSlice {
   setFrameLayout: (patch: Partial<FrameLayout> | null) => void
   // フレームの見出しを変える（レイヤーの名前も変えるときは updateLayerName を使う）
   renameFrame: (objectId: string, name: string) => void
-  // 要素が属するフレームを位置から決め直し、自動配置のフレームを整える
+  // 自動で並べるフレームを整える。moved には、ドラッグして動かした要素を渡す
+  // （属するフレームと、並びの中の順を、離した所の位置から決め直す）
   settleFrames: (moved?: fabric.Object[]) => void
 }
 
@@ -78,7 +79,9 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
     const frame = getActiveTarget(canvas)
     if (!canvas || !isFrame(frame)) return
     const layout = patch ? { ...DEFAULT_LAYOUT, ...frame.data?.layout, ...patch } : undefined
-    frame.data = { ...frame.data, layout }
+    const { layoutOrder, ...data } = frame.data ?? {}
+    // やめている間に置き直したら、次に並べるときは、その位置から順を決める
+    frame.data = { ...data, layout, ...(layout && layoutOrder && { layoutOrder }) }
     get().settleFrames()
     canvas.requestRenderAll()
     canvas.fire('object:modified', { target: frame })
@@ -95,15 +98,11 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
     if (!canvas) return
     const isTarget = editScopeOf(componentEdit)
     if (openGroupIds.length === 0 && moved.length > 0) {
-      const byId = new Map(layers.map((l) => [l.id, l]))
       const parents = new Map<string, string | null>()
       moved.forEach((obj) => {
         const layer = layers.find((l) => l.objectId === obj.data?.id)
         if (!layer || isFrame(obj) || !isTarget(obj)) return
-        // フォルダやグループに入れた要素は、利用者が決めた所属を優先する
-        const parent = layer.parentId ? byId.get(layer.parentId) : undefined
-        if (parent && parent.type !== 'SECTION') return
-        const next = frameLayerIdFor(canvas, layers, obj, isTarget)
+        const next = settledParentIdFor(canvas, layers, obj, isTarget)
         if (next !== (layer.parentId ?? null)) parents.set(layer.id, next)
       })
       if (parents.size > 0) {
@@ -116,7 +115,7 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
         get().syncLayerOrder()
       }
     }
-    if (!applyAllFrameLayouts(canvas, get().layers, isTarget)) return
+    if (!applyAllFrameLayouts(canvas, get().layers, { isTarget, moved })) return
     refitSelection(canvas)
     canvas.requestRenderAll()
   },

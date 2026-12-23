@@ -7,14 +7,11 @@ import {
   boxesOverlap,
   getSceneBox,
   moveInScene,
-  unionBoxes,
   type SceneBox,
 } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
-import { isConnector } from '../connectors/connectors'
+import { getLayerTree } from '../editor/layerTree'
 import { FRAME_FILL, FRAME_STROKE, type Theme } from '../editor/palette'
-import { getOpenContents } from '../groups/groupEditing'
-import { arrange, isShifted, sortAlong } from './frameLayout'
 import type { FrameLayout } from './frameTypes'
 
 export const DEFAULT_LAYOUT: FrameLayout = {
@@ -144,6 +141,21 @@ export const frameLayerIdFor = (
   return layers.find((l) => l.objectId === frame.data?.id)?.id ?? null
 }
 
+// いま離したら、要素が入る親のレイヤーID
+export const settledParentIdFor = (
+  canvas: fabric.StaticCanvas,
+  layers: Layer[],
+  obj: fabric.Object,
+  isTarget = anyFrame
+): string | null => {
+  const { byId } = getLayerTree(layers)
+  const layer = layers.find((l) => l.objectId === obj.data?.id)
+  const parent = layer?.parentId ? byId.get(layer.parentId) : undefined
+  // フォルダやグループに入れた要素は、利用者が決めた所属を優先する
+  if (parent && parent.type !== 'SECTION') return parent.id
+  return frameLayerIdFor(canvas, layers, obj, isTarget)
+}
+
 // 奥にあった要素をフレームに入れたとき、後ろに隠れて見えなくならないよう、中身のいちばん手前へ出す
 export const raiseIntoFrames = (
   canvas: fabric.StaticCanvas,
@@ -185,73 +197,3 @@ export const moveWithMembers = (
   [obj, ...getFollowers(canvas, layers, [obj]).filter((o) => !skip.has(o))].forEach((o) =>
     moveInScene(o, dx, dy)
   )
-
-interface LayoutItem {
-  objects: fabric.Object[]
-  box: SceneBox
-}
-
-// 並べる単位。中を編集しているグループは、出してある中身をまとめて1つとして扱う
-const getLayoutItems = (canvas: fabric.StaticCanvas, members: fabric.Object[]): LayoutItem[] => {
-  const opened = new Set(getOpenContents(canvas))
-  const contents = members.filter((o) => opened.has(o))
-  const items = members
-    .filter((o) => !opened.has(o) && o.visible !== false && !isConnector(o))
-    .map((o) => ({ objects: [o], box: getSceneBox(o) }))
-  if (contents.length > 0) {
-    items.push({ objects: contents, box: unionBoxes(contents.map(getSceneBox)) })
-  }
-  return items
-}
-
-// 枠の大きさ（線の太さも含む）を変える。左上は動かさない。変わったら true
-export const setFrameSize = (
-  frame: fabric.Object,
-  size: { width: number; height: number }
-): boolean => {
-  const stroke = frame.strokeWidth ?? 0
-  const width = size.width - stroke
-  const height = size.height - stroke
-  const change = { x: width - (frame.width ?? 0), y: height - (frame.height ?? 0) }
-  if (!isShifted(change)) return false
-  frame.set({ width, height, scaleX: 1, scaleY: 1 })
-  frame.setCoords()
-  return true
-}
-
-// フレームの設定に従って中身を並べ、枠の大きさを中身に合わせる。動いたら true
-export const applyFrameLayout = (
-  canvas: fabric.StaticCanvas,
-  layers: Layer[],
-  frame: fabric.Object
-): boolean => {
-  const layout = frame.data?.layout
-  if (!layout) return false
-  const members = getLayoutItems(canvas, getFrameMembers(canvas, layers, frame))
-  if (members.length === 0) return false
-  const items = sortAlong(layout, members, ({ box }) => box)
-  const { shifts, ...size } = arrange(
-    layout,
-    getSceneBox(frame),
-    items.map(({ box }) => box)
-  )
-  let isMoved = false
-  items.forEach(({ objects }, i) => {
-    const shift = shifts[i]
-    if (!isShifted(shift)) return
-    objects.forEach((o) => moveInScene(o, shift.x, shift.y))
-    isMoved = true
-  })
-  return setFrameSize(frame, size) || isMoved
-}
-
-export const applyAllFrameLayouts = (
-  canvas: fabric.StaticCanvas,
-  layers: Layer[],
-  isTarget = anyFrame
-): boolean =>
-  canvas
-    .getObjects()
-    .filter((o) => isFrame(o) && !!o.data?.layout && isTarget(o))
-    .map((frame) => applyFrameLayout(canvas, layers, frame))
-    .some(Boolean)

@@ -67,6 +67,17 @@ export const ancestorsOf = (tree: LayerTree, layer: Layer): Layer[] => {
   return parent ? [parent, ...ancestorsOf(tree, parent)] : []
 }
 
+// parentId のレイヤーに当たるフレーム。フォルダは所属だけをまとめるものなので、その外側まで見る。
+// 途中にグループがあれば、その要素はグループの中のものなので undefined
+export const frameLayerAt = (
+  tree: LayerTree,
+  parentId: string | null | undefined
+): Layer | undefined => {
+  const parent = parentId ? tree.byId.get(parentId) : undefined
+  if (parent?.type === 'FRAME') return frameLayerAt(tree, parent.parentId)
+  return parent?.type === 'SECTION' ? parent : undefined
+}
+
 export const isExpanded = (layer: Layer): boolean => layer.expanded ?? true
 
 // いちばん外側に並ぶレイヤー。

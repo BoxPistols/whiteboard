@@ -1,0 +1,332 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { fabric } from 'fabric'
+import { setupComponentBoard, childrenOf } from '@/tests/componentBoard'
+import { runCommand } from '../commands/commands'
+import { captureNodes } from '../components/captureNodes'
+import { findDropLines, stepItems } from '../frames/boardLayout'
+import { sortItems } from '../frames/frameLayout'
+import type { FrameLayout } from '../frames/frameTypes'
+import { getSceneBox } from '../geometry/absolute'
+import { resizeObjectTo } from '../geometry/resize'
+import { useCanvasStore } from '../store'
+
+vi.mock('../storage', () => ({
+  savePagesToDB: vi.fn().mockResolvedValue(undefined),
+  loadPagesFromDB: vi.fn().mockResolvedValue(null),
+  onSaveStatusChange: vi.fn(),
+  saveLibraryRecord: vi.fn().mockResolvedValue(undefined),
+  loadLibraryRecord: vi.fn().mockResolvedValue(null),
+}))
+
+const ROW: FrameLayout = { direction: 'row', gap: 16, padding: 24, align: 'center' }
+const COLUMN: FrameLayout = { ...ROW, direction: 'column' }
+
+const store = () => useCanvasStore.getState()
+const board = setupComponentBoard()
+
+// 横（縦）に並べたフレームに、同じ大きさの四角を入れる
+const setupFrame = (ids: string[], layout = ROW): fabric.Object => {
+  ids.forEach((id, i) =>
+    board.shape(id, {
+      left: layout.direction === 'row' ? 40 + i * 120 : 40,
+      top: layout.direction === 'row' ? 40 : 40 + i * 120,
+      width: 80,
+      height: 60,
+    })
+  )
+  const frame = board.frame('frame', { left: 0, top: 0, width: 900, height: 700 })
+  board.select('frame')
+  store().setFrameLayout(layout)
+  board.canvas.discardActiveObject()
+  return frame
+}
+
+// ボードでの並び（左から、または上から）
+const placed = (axis: 'left' | 'top' = 'left'): string[] => {
+  const frameId = store().layers.find((l) => l.objectId === 'frame')?.id
+  return store()
+    .layers.filter((l) => l.parentId === frameId && l.visible)
+    .map((l) => l.objectId)
+    .sort((a, b) => getSceneBox(board.find(a))[axis] - getSceneBox(board.find(b))[axis])
+}
+
+const drag = (id: string, left: number, top: number): void => {
+  const obj = board.find(id)
+  obj.set({ left, top })
+  obj.setCoords()
+  store().settleFrames([obj])
+}
+
+describe('並べる順', () => {
+  const item = (id: string, left: number, width = 10, isHidden = false) => ({
+    id,
+    box: { left, top: 0, width, height: 10 },
+    isHidden,
+  })
+  const idsOf = (items: { id: string }[]) => items.map(({ id }) => id).join('')
+
+  it('覚えている順を保ち、無いものは位置で間に入れる', () => {
+    const items = [item('a', 0, 100), item('b', 20), item('x', 60), item('c', 200)]
+    expect(idsOf(sortItems(ROW, items, ['a', 'b', 'c']))).toBe('abxc')
+    expect(idsOf(sortItems(ROW, items))).toBe('baxc')
+  })
+
+  it('消えたものは飛ばし、隠したものの位置には左右されない', () => {
+    const items = [item('a', 0), item('h', 999, 10, true), item('c', 40), item('x', 20)]
+    expect(idsOf(sortItems(ROW, items, ['a', 'gone', 'h', 'c']))).toBe('ahxc')
+  })
+
+  it('選んだものは、間隔を保ったまま1つずれ、端では動かない', () => {
+    const items = ['a', 'b', 'c', 'd'].map((id, i) => item(id, i * 20))
+    const step = (ids: string, by: 1 | -1) => stepItems(items, new Set(ids), by)?.join('')
+    expect(step('b', 1)).toBe('acbd')
+    expect(step('b', -1)).toBe('bacd')
+    expect(step('bc', 1)).toBe('adbc')
+    expect(step('ac', 1)).toBe('badc')
+    expect(step('d', 1)).toBeUndefined()
+    expect(step('ab', -1)).toBeUndefined()
+  })
+
+  it('隠したものは数えず、同じ番目に残す', () => {
+    const items = [item('a', 0), item('h', 0, 10, true), item('b', 20)]
+    expect(stepItems(items, new Set('a'), 1)).toEqual(['b', 'h', 'a'])
+  })
+})
+
+describe('自動で並べるフレームの順は、並べ替えるまで変わらない', () => {
+  it.each([
+    ['横', ROW, 'left', 'width'],
+    ['縦', COLUMN, 'top', 'height'],
+  ] as const)('%sに並べた1つ目を、隣を越える大きさにしても同じ', (_name, layout, axis, side) => {
+    setupFrame(['a', 'b', 'c'], layout)
+    const first = board.find('a')
+    first.set({ [side]: 500 })
+    first.setCoords()
+    store().settleFrames()
+    expect(placed(axis)).toEqual(['a', 'b', 'c'])
+    expect(getSceneBox(first)[axis]).toBeCloseTo(24)
+  })
+
+  it('左の端から広げて、前の要素を越えても同じ', () => {
+    setupFrame(['a', 'b', 'c'])
+    const last = board.find('c')
+    last.set({ left: -400, width: 700 })
+    last.setCoords()
+    store().settleFrames()
+    expect(placed()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('覚えた順の無い前のデータは、いまの位置で決めてから覚える', () => {
+    const frame = setupFrame(['a', 'b'])
+    const { layoutOrder: _order, ...data } = frame.data!
+    frame.data = data
+    store().settleFrames()
+    expect(frame.data?.layoutOrder).toEqual(['a', 'b'])
+  })
+
+  it('ドラッグした要素だけが、離した所に入り直す', () => {
+    setupFrame(['a', 'b', 'c'])
+    board.find('b').set({ width: 400 })
+    store().settleFrames()
+    // 4つ目は、大きくした b の左半分で離すと、b の手前に入る
+    drag('c', 130, 30)
+    expect(placed()).toEqual(['a', 'c', 'b'])
+  })
+
+  it('外へ出すと並びから外れ、戻すとその位置に入る', () => {
+    const frame = setupFrame(['a', 'b', 'c'])
+    drag('a', 1500, 1500)
+    expect(placed()).toEqual(['b', 'c'])
+    expect(frame.data?.layoutOrder).toEqual(['b', 'c'])
+    drag('a', 110, 30)
+    expect(placed()).toEqual(['b', 'a', 'c'])
+  })
+
+  it('隠している間に並べ替えても、出すと元の所に戻る', () => {
+    setupFrame(['a', 'b', 'c'])
+    const id = store().layers.find((l) => l.objectId === 'b')!.id
+    store().toggleLayerVisibility(id)
+    board.select('a')
+    runCommand('nudge:right')
+    expect(placed()).toEqual(['c', 'a'])
+    store().toggleLayerVisibility(id)
+    expect(placed()).toEqual(['c', 'b', 'a'])
+  })
+
+  it('複製は、小さな要素が続いていても、元のすぐ後ろに並ぶ', async () => {
+    setupFrame(['a', 'b', 'c'])
+    ;['a', 'b', 'c'].forEach((id) => board.find(id).set({ width: 6 }))
+    store().settleFrames()
+    board.select('a')
+    await store().duplicateSelection()
+    const copy = board.active().data!.id!
+    expect(placed()).toEqual(['a', copy, 'b', 'c'])
+  })
+
+  it('フレームごと複製しても、複製した中で順が変わらない', async () => {
+    setupFrame(['a', 'b'])
+    board.find('a').set({ width: 400 })
+    store().settleFrames()
+    board.select('frame')
+    await store().duplicateSelection()
+    const copy = board.active()
+    const order = copy.data!.layoutOrder!
+    expect(order).toHaveLength(2)
+    expect(order).not.toContain('a')
+    const [first, second] = order.map((id) => getSceneBox(board.find(id)))
+    expect(first.width).toBeGreaterThan(second.width)
+    expect(first.left).toBeLessThan(second.left)
+  })
+
+  it('グループを開いて中を大きくしても、グループの場所は変わらない', () => {
+    setupFrame(['a', 'b', 'c'])
+    board.select('a', 'b')
+    store().groupSelection()
+    const group = board.active()
+    const id = group.data!.id!
+    expect(placed()).toEqual([id, 'c'])
+    store().enterGroup(group)
+    board.find('b').set({ width: 700 })
+    store().settleFrames()
+    expect(getSceneBox(board.find('c')).left).toBeGreaterThan(getSceneBox(board.find('b')).left)
+    store().exitAllGroups()
+    expect(placed()).toEqual([id, 'c'])
+    board.select(id)
+    store().ungroupSelection()
+    expect(placed()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('取り消してやり直しても、並べ替えた順が残る', async () => {
+    setupFrame(['a', 'b', 'c'])
+    // 変更があれば記録を予約するのは、ボードの側の役目
+    board.canvas.on('object:modified', () => store().scheduleHistory())
+    store().saveHistory()
+    board.select('a')
+    runCommand('nudge:right')
+    store().flushHistory()
+    expect(placed()).toEqual(['b', 'a', 'c'])
+    await board.undo()
+    expect(placed()).toEqual(['a', 'b', 'c'])
+    await board.redo()
+    board.find('b').set({ width: 500 })
+    store().settleFrames()
+    expect(placed()).toEqual(['b', 'a', 'c'])
+  })
+
+  it('自動で並べるのをやめて置き直したら、次は、その位置の順に並べる', () => {
+    setupFrame(['a', 'b'])
+    board.select('frame')
+    store().setFrameLayout(null)
+    board.find('a').set({ left: 600 })
+    store().setFrameLayout({})
+    expect(placed()).toEqual(['b', 'a'])
+  })
+})
+
+describe('並べるフレームの中での矢印キー', () => {
+  it('並べる向きの矢印で1つずつ入れ替わり、直交する向きでは何も起きない', () => {
+    setupFrame(['a', 'b', 'c'])
+    board.select('c')
+    runCommand('nudge:left')
+    expect(placed()).toEqual(['a', 'c', 'b'])
+    runCommand('nudge:left:big')
+    expect(placed()).toEqual(['c', 'a', 'b'])
+    const before = getSceneBox(board.find('c'))
+    runCommand('nudge:left')
+    runCommand('nudge:up')
+    expect(getSceneBox(board.find('c'))).toEqual(before)
+  })
+
+  it('縦に並べているときは、上下の矢印で入れ替わる', () => {
+    setupFrame(['a', 'b'], COLUMN)
+    board.select('a')
+    runCommand('nudge:right')
+    expect(placed('top')).toEqual(['a', 'b'])
+    runCommand('nudge:down')
+    expect(placed('top')).toEqual(['b', 'a'])
+  })
+
+  it('いくつか選んでいれば、まとめて1つ動き、選択の枠も合う', () => {
+    setupFrame(['a', 'b', 'c'])
+    board.select('a', 'b')
+    runCommand('nudge:right')
+    expect(placed()).toEqual(['c', 'a', 'b'])
+    expect(getSceneBox(board.active()).left).toBeCloseTo(getSceneBox(board.find('a')).left)
+  })
+
+  it('続けて押しても、1回ずつ取り消せる', async () => {
+    setupFrame(['a', 'b', 'c'])
+    // 変更があれば記録を予約するのは、ボードの側の役目
+    board.canvas.on('object:modified', () => store().scheduleHistory())
+    store().saveHistory()
+    board.select('a')
+    runCommand('nudge:right')
+    runCommand('nudge:right')
+    store().flushHistory()
+    await board.undo()
+    expect(placed()).toEqual(['b', 'a', 'c'])
+    await board.undo()
+    expect(placed()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('並べていないフレームの中や、外の要素も選んでいるときは、ふつうに動く', () => {
+    setupFrame(['a', 'b'])
+    const outside = board.shape('outside', { left: 1000, top: 0, width: 50, height: 50 })
+    board.select('a', 'outside')
+    runCommand('nudge:down')
+    board.canvas.discardActiveObject()
+    expect(getSceneBox(outside).top).toBeCloseTo(1)
+  })
+})
+
+describe('入る所の線', () => {
+  it('離したら入る、要素の間に出る', () => {
+    const frame = setupFrame(['a', 'b', 'c'])
+    const lineFor = (left: number) => {
+      const moving = board.find('c')
+      moving.set({ left })
+      return findDropLines(board.canvas, store().layers, frame, [moving])
+    }
+    const { left, width } = getSceneBox(board.find('a'))
+    const [[between]] = lineFor(80)
+    expect(between.x).toBeCloseTo(left + width + 8)
+    const [[first, end]] = lineFor(-30)
+    expect(first.x).toBeCloseTo(16)
+    expect([first.y, end.y]).toEqual([24, getSceneBox(frame).height - 24])
+  })
+
+  it('自動で並べていないフレームや、ほかに何も無いフレームでは出ない', () => {
+    const frame = setupFrame(['a'])
+    expect(findDropLines(board.canvas, store().layers, frame, [board.find('a')])).toEqual([])
+    board.select('frame')
+    store().setFrameLayout(null)
+    board.shape('b', { left: 30, top: 30, width: 10, height: 10 })
+    expect(findDropLines(board.canvas, store().layers, frame, [board.find('b')])).toEqual([])
+  })
+})
+
+describe('部品の中のフレーム', () => {
+  it('覚えた順で部品になり、切り離しても、編集しても、その順のまま', async () => {
+    setupFrame(['a', 'b'])
+    // 順を変えずに、位置だけでは順が決まらない大きさにする
+    board.find('a').set({ width: 600 })
+    const nodes = captureNodes(board.canvas.getObjects(), store())
+    expect(nodes.find((n) => n.data?.id === 'frame')?.data?.frame?.members).toEqual(['a', 'b'])
+    store().settleFrames()
+    await board.create('frame')
+    const instance = board.instances()[0]
+    const widths = childrenOf(instance)
+      .filter((o) => !o.data?.frame)
+      .sort((x, y) => getSceneBox(x).left - getSceneBox(y).left)
+      .map((o) => Math.round(o.width ?? 0))
+    expect(widths).toEqual([600, 80])
+    board.canvas.setActiveObject(instance)
+    await store().startComponentEdit()
+    const frame = board.canvas.getObjects().find((o) => o.data?.type === 'frame')!
+    const [first] = frame.data!.layoutOrder!
+    expect(Math.round(board.find(first).width ?? 0)).toBe(600)
+    resizeObjectTo(board.find(first), { width: 900 })
+    store().settleFrames()
+    expect(frame.data!.layoutOrder![0]).toBe(first)
+  })
+})

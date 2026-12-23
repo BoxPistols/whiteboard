@@ -2,12 +2,14 @@ import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT } from '@/lib/canvas/pointerAction'
-import { boxToScreen } from '@/lib/canvas/viewport'
+import { boxToScreen, toScreen } from '@/lib/canvas/viewport'
 import { editScopeOf } from '@/lib/components/editScope'
+import { frameLayerAt, getLayerTree } from '@/lib/editor/layerTree'
 import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { SELECTION_COLOR } from '@/lib/editor/uiColors'
+import { findDropLines } from '@/lib/frames/boardLayout'
 import { drawFrameTitles } from '@/lib/frames/frameTitle'
-import { frameLayerIdFor, getFollowers, isFrame } from '@/lib/frames/frames'
+import { getFollowers, isFrame, settledParentIdFor } from '@/lib/frames/frames'
 import { getSceneBox } from '@/lib/geometry/absolute'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
@@ -30,9 +32,9 @@ const findDropFrame = (canvas: fabric.Canvas, moving: fabric.Object[]): fabric.O
   const { layers, openGroupIds, componentEdit } = useCanvasStore.getState()
   const [first] = moving.filter((o) => !isFrame(o))
   if (!first || openGroupIds.length > 0) return null
-  const layerId = frameLayerIdFor(canvas, layers, first, editScopeOf(componentEdit))
-  const objectId = layers.find((l) => l.id === layerId)?.objectId
-  return canvas.getObjects().find((o) => !!objectId && o.data?.id === objectId) ?? null
+  const parentId = settledParentIdFor(canvas, layers, first, editScopeOf(componentEdit))
+  const layer = frameLayerAt(getLayerTree(layers), parentId)
+  return canvas.getObjects().find((o) => !!layer && o.data?.id === layer.objectId) ?? null
 }
 
 // フレームの操作。動かすと中身も付いてきて、要素を重ねて離すと中に入る
@@ -41,9 +43,13 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
     if (!canvas) return
     let followers: Follower[] = []
     let dropFrame: fabric.Object | null = null
+    let dropLines: [Point2D, Point2D][] = []
 
     const setDropFrame = (frame: fabric.Object | null, moving: fabric.Object[] = []) => {
       dropFrame = frame
+      dropLines = frame
+        ? findDropLines(canvas, useCanvasStore.getState().layers, frame, moving)
+        : []
       // フレームより奥にある要素は、中に入れようとしている間だけ手前に描く（隠れて見えなくなるため）
       const objects = canvas.getObjects()
       const isBehind = !!frame && moving.some((o) => objects.indexOf(o) < objects.indexOf(frame))
@@ -91,6 +97,13 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
       ctx.strokeStyle = SELECTION_COLOR
       ctx.lineWidth = DROP_LINE_WIDTH
       ctx.strokeRect(left, top, width, height)
+      ctx.beginPath()
+      dropLines.forEach((line) => {
+        const [from, to] = line.map((p) => toScreen(canvas, p))
+        ctx.moveTo(from.x, from.y)
+        ctx.lineTo(to.x, to.y)
+      })
+      ctx.stroke()
       ctx.restore()
     }
 
