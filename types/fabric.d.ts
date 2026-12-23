@@ -4,6 +4,7 @@ import type { ConnectorEnds } from '@/lib/connectors/connectorTypes'
 import type { FrameLayout } from '@/lib/frames/frameTypes'
 import type { FrameRole, InstanceOverrides, InstanceSize } from '@/lib/components/componentTypes'
 import type { LineHeads } from '@/lib/canvasUtils'
+import type { ElbowLine } from '@/lib/geometry/linear'
 
 declare module 'fabric' {
   namespace fabric {
@@ -19,6 +20,7 @@ declare module 'fabric' {
         name?: string // フレームの見出し。部品の中では、利用者が付けた名前
         layout?: FrameLayout // フレーム内の自動配置
         frame?: FrameRole // 部品の中にある、フレームだった図形
+        elbow?: ElbowLine // かぎ形の線の道筋（未指定はまっすぐ）
         heads?: LineHeads // 矢じりを付ける端（未指定は終点のみ）
         isDashed?: boolean // 破線（間隔は線の太さに合わせて決める）
         isAutoWidth?: boolean // 文字の長さに合わせて幅が伸びる文字

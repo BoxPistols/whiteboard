@@ -1,5 +1,5 @@
 import { fabric } from 'fabric'
-import type { Point2D } from '../geometry/linear'
+import { nearestOnSegment, rotate, type Point2D } from '../geometry/linear'
 import type { AnchorSide } from './connectorTypes'
 
 export const ANCHOR_SIDES: AnchorSide[] = ['top', 'right', 'bottom', 'left']
@@ -48,14 +48,6 @@ const TRIANGLE_SIDES: Record<AnchorSide, Point2D> = {
 }
 const NORMALS = SIDES
 
-const rotate = (p: Point2D, degrees: number): Point2D => {
-  const rad = (degrees * Math.PI) / 180
-  return {
-    x: p.x * Math.cos(rad) - p.y * Math.sin(rad),
-    y: p.x * Math.sin(rad) + p.y * Math.cos(rad),
-  }
-}
-
 export const getOutline = (obj: fabric.Object): Outline => {
   const { angle, scaleX, scaleY, translateX, translateY } = fabric.util.qrDecompose(
     obj.calcTransformMatrix() as number[]
@@ -78,6 +70,7 @@ export const getOutline = (obj: fabric.Object): Outline => {
 }
 
 type Placement = Pick<Outline, 'center' | 'angle'>
+type Extent = Placement & Pick<Outline, 'halfWidth' | 'halfHeight'>
 
 // 中心からの傾きに沿った位置と、ボードの座標を変換する
 export const fromOutlineSpace = (o: Placement, local: Point2D): Point2D => {
@@ -87,6 +80,15 @@ export const fromOutlineSpace = (o: Placement, local: Point2D): Point2D => {
 
 export const toOutlineSpace = (o: Placement, p: Point2D): Point2D =>
   rotate({ x: p.x - o.center.x, y: p.y - o.center.y }, -o.angle)
+
+// 中心を 0、縁を ±1 とした位置と、ボードの座標を変換する
+export const fromRelative = (o: Extent, at: Point2D): Point2D =>
+  fromOutlineSpace(o, { x: at.x * o.halfWidth, y: at.y * o.halfHeight })
+
+export const toRelative = (o: Extent, p: Point2D): Point2D => {
+  const { x, y } = toOutlineSpace(o, p)
+  return { x: x / o.halfWidth, y: y / o.halfHeight }
+}
 
 // 四辺の接続点。gap だけ外側へ離す
 export const getSidePoint = (o: Outline, side: AnchorSide, gap = 0): Point2D =>
@@ -143,4 +145,14 @@ export const getOutlinePoints = (o: Outline): Point2D[] => {
         })
       : o.vertices
   return unit.map((v) => fromOutlineSpace(o, { x: v.x * o.halfWidth, y: v.y * o.halfHeight }))
+}
+
+// 輪郭の上の、p にいちばん近い点
+export const nearestOnOutline = (o: Outline, p: Point2D): Point2D => {
+  const points = getOutlinePoints(o)
+  const [nearest] = points
+    .map((point, i) => nearestOnSegment(p, point, points[(i + 1) % points.length]))
+    .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))
+  // 円は多角形で近似しているため、最後に本当の輪郭へ合わせる
+  return clipToOutline(o, nearest)
 }

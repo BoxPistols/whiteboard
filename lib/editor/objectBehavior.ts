@@ -1,20 +1,10 @@
 import { fabric } from 'fabric'
-import { ENDPOINT_MOVE_EVENT } from '../canvas/events'
-import { findConnection, showConnection } from '../connectors/connecting'
-import { setConnectorEnd } from '../connectors/connectors'
 import { isFrame } from '../frames/frames'
-import {
-  getLinearEndpoints,
-  isArrowObject,
-  isLinearObject,
-  setLinearEndpoints,
-  snapToAngle,
-  type Point2D,
-} from '../geometry/linear'
-import { findHandle, HANDLE_SIZE, isRoomy, placeHandle, placeLineHandle } from './handles'
+import { isArrowObject, isLinearObject, type Point2D } from '../geometry/linear'
+import { findHandle, HANDLE_SIZE, isRoomy, placeHandle } from './handles'
+import { createLineEndControl } from './lineEndControl'
 import { COMPONENT_COLOR, HANDLE_FILL, SELECTION_COLOR } from './uiColors'
 
-const LINE_ANGLE_STEP = 45
 // 回転のつまみは、上に出る操作バーと重ならないよう、要素の下に置く
 const ROTATE_OFFSET = 24
 const ROTATE_CURSOR = 'grab'
@@ -68,39 +58,7 @@ export const applySelectionStyle = (): void => {
   })
 }
 
-// 線/矢印の端点ハンドル。動かした端だけが追従し、線幅と矢じりは変わらない。
-// 図形の上に置くとつながる（⌘/Ctrl を押している間はつながない）
-const createEndpointControl = (index: 0 | 1): fabric.Control =>
-  new fabric.Control({
-    x: index === 0 ? -0.5 : 0.5,
-    actionName: 'moveEndpoint',
-    cursorStyle: 'crosshair',
-    positionHandler(this: fabric.Control, _dim, _matrix, obj) {
-      const { x, y } = placeLineHandle(obj, this)
-      return new fabric.Point(x, y)
-    },
-    actionHandler: (event, transform, x, y) => {
-      const e = event as MouseEvent
-      const obj = transform.target
-      const which = index === 0 ? 'start' : 'end'
-      const other = index === 0 ? 'end' : 'start'
-      const fixed = getLinearEndpoints(obj)[index === 0 ? 1 : 0]
-      const point = e.shiftKey ? snapToAngle(fixed, { x, y }, LINE_ANGLE_STEP) : { x, y }
-      if (obj.canvas) {
-        const canvas = obj.canvas as fabric.Canvas
-        const found = e.metaKey || e.ctrlKey ? null : findConnection(canvas, point, obj)
-        // 両端を同じ図形にはつながない
-        const connection = found?.end.id === obj.data?.connect?.[other]?.id ? null : found
-        setConnectorEnd(obj, which, connection?.end)
-        showConnection(canvas, connection)
-      }
-      setLinearEndpoints(obj, index === 0 ? point : fixed, index === 0 ? fixed : point)
-      obj.canvas?.fire(ENDPOINT_MOVE_EVENT, { target: obj })
-      return true
-    },
-  })
-
-const LINE_CONTROLS = { start: createEndpointControl(0), end: createEndpointControl(1) }
+const LINE_CONTROLS = { start: createLineEndControl(0), end: createLineEndControl(1) }
 
 // 種別ごとの操作方法を設定する。controls は保存されないため canvas へ追加されるたびに呼ぶ
 export const applyObjectBehavior = (obj: fabric.Object): void => {

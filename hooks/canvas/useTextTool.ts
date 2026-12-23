@@ -3,10 +3,14 @@ import { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT, isActionCancelled, setCustomAction } from '@/lib/canvas/pointerAction'
 import { addDraft } from '@/lib/editor/drafts'
-import { finishTool, getDrawPoint, isPrimaryDown } from '@/lib/editor/drawing'
+import { finishTool, isPrimaryDown, toDrawPoint } from '@/lib/editor/drawing'
+import { createPointSnapper, type PointSnap, type PointSnapper } from '@/lib/editor/pointSnap'
+import { showSnapGuides } from '@/lib/editor/snapGuides'
 import { SELECTION_COLOR } from '@/lib/editor/uiColors'
 import { findWritingPlace, getTextMargin, startWritingIn } from '@/lib/editor/writingPlace'
+import { boxOfPoints } from '@/lib/geometry/absolute'
 import type { Point2D } from '@/lib/geometry/linear'
+import { keepAligned } from '@/lib/snapping'
 import { useCanvasStore } from '@/lib/store'
 import { createTextAt } from '@/lib/text/createText'
 import { startTextEditing } from '@/lib/text/inlineEditor'
@@ -17,9 +21,10 @@ const MIN_DRAG_WIDTH_PX = 24
 const GUIDE_DASH = 4
 
 interface Draft {
-  // 押した位置と、それをグリッドに合わせた、文字を置く位置
   pressed: Point2D
-  start: Point2D
+  // 押した位置を、近くの要素の辺にそろえた、幅を決める範囲の角
+  start: PointSnap
+  snap: PointSnapper
   guide: fabric.Rect | null
 }
 
@@ -44,17 +49,18 @@ export const useTextTool = (canvas: fabric.Canvas | null) => {
       // 道具を固定したまま、書いている文字を押したときは、そのまま書き続ける
       if (getActiveEditor(canvas)) return
       const pressed = canvas.getPointer(event.e)
-      draft = { pressed, start: getDrawPoint(canvas, event.e), guide: null }
+      const snap = createPointSnapper(canvas)
+      draft = { pressed, start: snap(event.e, pressed), snap, guide: null }
       setCustomAction(canvas, true)
     }
 
     const handleMove = (event: CanvasEvent) => {
       if (!draft) return
-      const { start } = draft
+      const { pressed, start, snap } = draft
       const zoom = canvas.getZoom()
-      const { x, y } = canvas.getPointer(event.e)
+      const pointer = canvas.getPointer(event.e)
       if (!draft.guide) {
-        if (Math.abs(x - start.x) * zoom < MIN_DRAG_WIDTH_PX) return
+        if (Math.abs(pointer.x - pressed.x) * zoom < MIN_DRAG_WIDTH_PX) return
         draft.guide = new fabric.Rect({
           fill: 'transparent',
           stroke: SELECTION_COLOR,
@@ -64,12 +70,12 @@ export const useTextTool = (canvas: fabric.Canvas | null) => {
         })
         addDraft(canvas, draft.guide)
       }
-      draft.guide.set({
-        left: Math.min(start.x, x),
-        top: Math.min(start.y, y),
-        width: Math.abs(x - start.x),
-        height: Math.abs(y - start.y),
-      })
+      // 高さは書いた文字で決まるため、そろえるのは幅だけ
+      const end = snap(event.e, pointer, { x: true, y: false })
+      const box = boxOfPoints([start.point, { x: end.point.x, y: pointer.y }])
+      draft.guide.set(box)
+      const lines = keepAligned([...start.guidesFor(box), ...end.guidesFor(box)], box)
+      showSnapGuides(canvas, { lines })
       canvas.requestRenderAll()
     }
 
@@ -93,9 +99,9 @@ export const useTextTool = (canvas: fabric.Canvas | null) => {
 
     const handleUp = (event: CanvasEvent) => {
       if (!draft || isActionCancelled(canvas)) return
-      const { pressed, start, guide } = draft
+      const { pressed, guide } = draft
       const width = guide?.width
-      const point = guide ? { x: guide.left ?? start.x, y: guide.top ?? start.y } : start
+      const point = guide ? { x: guide.left ?? 0, y: guide.top ?? 0 } : toDrawPoint(pressed)
       discard()
       finishTool()
       closeOpened()

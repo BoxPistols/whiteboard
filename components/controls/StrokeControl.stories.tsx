@@ -4,7 +4,7 @@ import { openByClick, withFloatingBar } from '@/.storybook/decorators'
 import { STYLE_LABELS } from '@/lib/editor/labels'
 import StrokeControl from './StrokeControl'
 
-/** 線の太さと、実線・破線。選んだ要素の操作バーに出る */
+/** 線の太さと、実線・破線、線の形。選んだ要素の操作バーに出る */
 const meta: Meta<typeof StrokeControl> = {
   title: 'Controls/StrokeControl',
   component: StrokeControl,
@@ -19,6 +19,7 @@ const meta: Meta<typeof StrokeControl> = {
         {...args}
         onChange={(value) => update({ value })}
         onDashedChange={(isDashed) => update({ isDashed })}
+        onShapeChange={(shape) => update({ shape })}
       />
     )
   },
@@ -31,6 +32,9 @@ type Story = StoryObj<typeof StrokeControl>
 export const Default: Story = {}
 
 export const Dashed: Story = { args: { value: 4, isDashed: true } }
+
+/** 線・矢印では、まっすぐ・かぎ形も選べる */
+export const Line: Story = { args: { hasShape: true, shape: 'elbow' } }
 
 /** 選んだ要素ごとに太さや種類が違うとき */
 export const Mixed: Story = { args: { value: undefined, isDashed: undefined } }

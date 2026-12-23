@@ -5,6 +5,7 @@ import { CANVAS_SERIALIZE_PROPS } from '../canvas/serializeProps'
 import { remapConnectorEnds } from '../connectors/connectors'
 import { getActiveTarget } from '../text/editingOwner'
 import { getSceneBox, unionBoxes, boxCenter } from '../geometry/absolute'
+import { repairPolygon } from '../geometry/polygon'
 import { refitGroupInPlace } from '../geometry/resize'
 
 // fabric の toObject 出力。data 以外は fabric 側に解釈を任せるため unknown で持つ
@@ -134,17 +135,17 @@ export const cloneLayers = (layers: Layer[], idMap: Map<string, string>): Layer[
   }))
 }
 
-// 文字ごとの書式が無い文字は、fabric では作れても書き出せないため補う
-const fillStyles = (node: SerializedObject): SerializedObject => ({
-  ...node,
+// 欠けているものを補う。文字ごとの書式が無い文字は、fabric では作れても書き出せない
+const repairNode = (node: SerializedObject): SerializedObject => ({
+  ...(node.type === 'polygon' ? repairPolygon(node) : node),
   ...(node.type === 'textbox' && !node.styles && { styles: [] }),
-  ...(node.objects && { objects: node.objects.map(fillStyles) }),
+  ...(node.objects && { objects: node.objects.map(repairNode) }),
 })
 
 export const enliven = (objects: SerializedObject[]): Promise<fabric.Object[]> =>
   new Promise((resolve) => {
     fabric.util.enlivenObjects(
-      objects.map(fillStyles),
+      objects.map(repairNode),
       (result: fabric.Object[]) => resolve(result),
       'fabric'
     )

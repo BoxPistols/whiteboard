@@ -19,6 +19,7 @@ export interface Gesture {
     | 'straight'
     | 'ratio'
     | 'free'
+    | 'unlinked'
     | 'image'
   label: string
   // 同じことをするやり方（どれでもよい）。それぞれ、行う順に並べる
@@ -61,6 +62,7 @@ export const MOUSE_GESTURES: Gesture[] = [
   { id: 'ratio', label: '縦横比を保つ', ways: [[SHIFT, { move: '角をドラッグ' }]] },
   // 先に ⌘ を押すと範囲選択になるため、順番が分かるように書く
   { id: 'free', label: '吸着させない', ways: [[{ move: 'ドラッグ中に' }, COMMAND]] },
+  { id: 'unlinked', label: '線を図形につながない', ways: [[COMMAND, { move: '線を引く' }]] },
   { id: 'image', label: '画像を置く', ways: [[{ move: 'ファイルをドロップ' }]] },
 ]
 

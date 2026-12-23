@@ -1,16 +1,31 @@
 import type { fabric } from 'fabric'
 import {
   getLinearEndpoints,
+  getLinearPoints,
   isArrowObject,
+  isElbow,
   isLinearObject,
   setLinearEndpoints,
+  setLinearPoints,
   type Point2D,
 } from '../geometry/linear'
 import { toParentPoint, toScenePoint } from '../geometry/absolute'
+import { internalsOf } from '../canvas/internals'
+import { parentGroupOf, refitAncestors } from '../groups/containers'
 import { getClosedFrames, getOpenGroupIds } from '../groups/groupEditing'
+import { rerouteElbow, type ConnectedTargets } from './elbowConnector'
 import type { ConnectorEnd, ConnectorEnds } from './connectorTypes'
 import { isTextObject } from '../text/textTypes'
-import { clipToOutline, getOutline, getSidePoint, isInsideOutline } from './connectorGeometry'
+import {
+  clipToOutline,
+  fromRelative,
+  getOutline,
+  getSidePoint,
+  isInsideOutline,
+  nearestOnOutline,
+  toRelative,
+  type Outline,
+} from './connectorGeometry'
 
 // 矢じりの先と図形の間に空ける距離
 const HEAD_GAP = 4
@@ -42,6 +57,9 @@ const rootGroupOf = (obj: fabric.Object): fabric.Object | null => {
   return root
 }
 
+const isAncestor = (group: fabric.Object, obj: fabric.Object): boolean =>
+  !!obj.group && (obj.group === group || isAncestor(group, obj.group))
+
 const findNodeIn = (group: fabric.Object, nodeId: string): fabric.Object | null => {
   for (const child of childrenOf(group)) {
     if (child.data?.nodeId === nodeId || child.data?.id === nodeId) return child
@@ -72,7 +90,9 @@ const resolveTarget = (
 ): fabric.Object | null => {
   if (!end) return null
   const root = rootGroupOf(obj)
-  return (root && findNodeIn(root, end.id)) || (index.get(end.id) ?? null)
+  const target = (root && findNodeIn(root, end.id)) || index.get(end.id)
+  // 自分を囲むグループを相手にすると、線が枠を広げ、広がった枠が線を動かして、止まらなくなる
+  return target && !isAncestor(target, obj) ? target : null
 }
 
 export const getSceneEndpoints = (obj: fabric.Object): [Point2D, Point2D] => {
@@ -80,43 +100,46 @@ export const getSceneEndpoints = (obj: fabric.Object): [Point2D, Point2D] => {
   return [toScenePoint(obj, a), toScenePoint(obj, b)]
 }
 
+// 線の通り道（ボードの座標）
+export const getScenePoints = (obj: fabric.Object): Point2D[] =>
+  getLinearPoints(obj).map((p) => toScenePoint(obj, p))
+
 export const setSceneEndpoints = (obj: fabric.Object, start: Point2D, end: Point2D): void =>
   setLinearEndpoints(obj, toParentPoint(obj, start), toParentPoint(obj, end))
 
 const distance = (a: Point2D, b: Point2D) => Math.hypot(a.x - b.x, a.y - b.y)
 
+// 相手の上で、つなぐ場所が決まっている端の位置。離した点につないだ端は、縁から離さない
+const fixedPoint = (o: Outline, end: ConnectorEnd | undefined, gap = 0): Point2D | null => {
+  if (end?.at) return fromRelative(o, end.at)
+  return end?.side ? getSidePoint(o, end.side, gap) : null
+}
+
 // つながっている相手の現在の位置から、両端の座標を求める
 export const routeEndpoints = (
   ends: ConnectorEnds,
   free: [Point2D, Point2D],
-  targets: { start: fabric.Object | null; end: fabric.Object | null },
+  targets: ConnectedTargets,
   heads: { start: boolean; end: boolean }
 ): [Point2D, Point2D] => {
   const from = targets.start && getOutline(targets.start)
   const to = targets.end && getOutline(targets.end)
-  const aimStart = from
-    ? ends.start?.side
-      ? getSidePoint(from, ends.start.side)
-      : from.center
-    : free[0]
-  const aimEnd = to ? (ends.end?.side ? getSidePoint(to, ends.end.side) : to.center) : free[1]
+  const aimStart = from ? (fixedPoint(from, ends.start) ?? from.center) : free[0]
+  const aimEnd = to ? (fixedPoint(to, ends.end) ?? to.center) : free[1]
   const startGap = heads.start ? HEAD_GAP : 0
   const endGap = heads.end ? HEAD_GAP : 0
-  const start = !from
-    ? free[0]
-    : ends.start?.side
-      ? getSidePoint(from, ends.start.side, startGap)
-      : clipToOutline(from, aimEnd, startGap)
-  const end = !to
-    ? free[1]
-    : ends.end?.side
-      ? getSidePoint(to, ends.end.side, endGap)
-      : clipToOutline(to, aimStart, endGap)
+  const start = from
+    ? (fixedPoint(from, ends.start, startGap) ?? clipToOutline(from, aimEnd, startGap))
+    : free[0]
+  const end = to
+    ? (fixedPoint(to, ends.end, endGap) ?? clipToOutline(to, aimStart, endGap))
+    : free[1]
   // 図形どうしが重なっていて輪郭の間に線を引けないときは、狙う点どうしを結ぶ
   const isReversed =
     (end.x - start.x) * (aimEnd.x - aimStart.x) + (end.y - start.y) * (aimEnd.y - aimStart.y) <= 0
   const isOverlapping =
-    (from && isInsideOutline(from, aimEnd)) || (to && isInsideOutline(to, aimStart))
+    (from && !ends.start?.at && isInsideOutline(from, aimEnd)) ||
+    (to && !ends.end?.at && isInsideOutline(to, aimStart))
   return isReversed || isOverlapping ? [aimStart, aimEnd] : [start, end]
 }
 
@@ -124,6 +147,32 @@ export const headsOf = (obj: fabric.Object): { start: boolean; end: boolean } =>
   start: isArrowObject(obj) && obj.data?.heads === 'both',
   end: isArrowObject(obj) && obj.data?.heads !== 'none',
 })
+
+const redrawStraight = (
+  obj: fabric.Object,
+  ends: ConnectorEnds,
+  targets: ConnectedTargets
+): boolean => {
+  const current = getSceneEndpoints(obj)
+  const next = routeEndpoints(ends, current, targets, headsOf(obj))
+  if (distance(current[0], next[0]) < MOVE_EPSILON && distance(current[1], next[1]) < MOVE_EPSILON)
+    return false
+  setSceneEndpoints(obj, ...next)
+  return true
+}
+
+const redrawElbow = (
+  obj: fabric.Object,
+  ends: ConnectorEnds,
+  targets: ConnectedTargets
+): boolean => {
+  const heads = headsOf(obj)
+  const gaps = { start: heads.start ? HEAD_GAP : 0, end: heads.end ? HEAD_GAP : 0 }
+  const route = rerouteElbow(obj, ends, targets, gaps)
+  if (!route) return false
+  setLinearPoints(obj, route.points, route)
+  return true
+}
 
 // 線・矢印を、つながっている相手の現在位置に合わせて引き直す。変化があれば true
 export const rerouteConnector = (obj: fabric.Object, index: TargetIndex): boolean => {
@@ -134,11 +183,9 @@ export const rerouteConnector = (obj: fabric.Object, index: TargetIndex): boolea
     end: resolveTarget(obj, ends.end, index),
   }
   if (!targets.start && !targets.end) return false
-  const current = getSceneEndpoints(obj)
-  const next = routeEndpoints(ends, current, targets, headsOf(obj))
-  if (distance(current[0], next[0]) < MOVE_EPSILON && distance(current[1], next[1]) < MOVE_EPSILON)
+  if (!(isElbow(obj) ? redrawElbow(obj, ends, targets) : redrawStraight(obj, ends, targets))) {
     return false
-  setSceneEndpoints(obj, ...next)
+  }
   let parent = obj.group
   while (parent) {
     parent.dirty = true
@@ -172,12 +219,49 @@ const addOpenGroups = (
   if (isNeeded) getClosedFrames(canvas).forEach((frame) => index.set(frame.data?.id ?? '', frame))
 }
 
+// 枠を合わせ直した図形につながる線を、さらに引き直す回数の上限
+const MAX_PASSES = 3
+
+// 中の線が動いて、枠が合わなくなったグループ
+const looseGroups = new WeakMap<fabric.StaticCanvas, Set<fabric.Object>>()
+
+// つかんで動かしている間に枠を合わせると、つかんだ所からずれていくため、離すまで待つ
+const isGrabbed = (canvas: fabric.StaticCanvas, group: fabric.Object): boolean => {
+  const grabbed = internalsOf(canvas)._currentTransform?.target
+  return !!grabbed && (grabbed === group || isAncestor(grabbed, group))
+}
+
+// 中の線がはみ出したグループの枠を合わせる。合わせたものがあれば true
+const refitLooseGroups = (canvas: fabric.StaticCanvas): boolean => {
+  const groups = looseGroups.get(canvas) ?? new Set()
+  const ready = [...groups].filter((group) => !isGrabbed(canvas, group))
+  ready.forEach((group) => {
+    groups.delete(group)
+    refitAncestors(group)
+  })
+  return ready.length > 0
+}
+
+const reroutePass = (canvas: fabric.StaticCanvas, connectors: fabric.Object[]): boolean => {
+  const index = indexTargets(canvas)
+  addOpenGroups(canvas, index, connectors)
+  const moved = connectors.filter((obj) => rerouteConnector(obj, index))
+  const groups = moved.flatMap((obj) => parentGroupOf(obj) ?? [])
+  if (groups.length > 0) {
+    looseGroups.set(canvas, new Set([...(looseGroups.get(canvas) ?? []), ...groups]))
+  }
+  return moved.length > 0
+}
+
 export const rerouteAll = (canvas: fabric.StaticCanvas): boolean => {
   const connectors = collectConnectors(canvas)
   if (connectors.length === 0) return false
-  const index = indexTargets(canvas)
-  addOpenGroups(canvas, index, connectors)
-  return connectors.map((obj) => rerouteConnector(obj, index)).some(Boolean)
+  let isMoved = false
+  for (let pass = 0; pass < MAX_PASSES; pass += 1) {
+    if (reroutePass(canvas, connectors)) isMoved = true
+    if (!refitLooseGroups(canvas)) break
+  }
+  return isMoved
 }
 
 // 複製・コンポーネント化で要素IDが変わったとき、接続先も付け替える。相手が無い端は外す
@@ -213,23 +297,73 @@ export const disconnect = (obj: fabric.Object): void => {
   obj.data = data
 }
 
-// 要素が別の要素に置き換わったとき、外からつながっている線を付け替える。to が無ければつながりを外す。
+interface Successor {
+  id: string
+  obj?: fabric.Object
+}
+
+// 端のつなぎ先を替える。離した点につないだ端は、線の端がいまの場所に残るよう、新しい相手の上で測り直す
+const moveEnd = (end: ConnectorEnd, { id, obj }: Successor, point: Point2D): ConnectorEnd => {
+  const { at, ...rest } = end
+  if (!at || !obj) return { ...end, id }
+  const outline = getOutline(obj)
+  const isOnNext = isInsideOutline(outline, point, MOVE_EPSILON)
+  return { ...rest, id, ...(isOnNext && { at: toRelative(outline, point) }) }
+}
+
+// from につながっている端を、findNext が返す相手に付け替える。相手が無ければつながりを外す。
 // 両端が同じ要素になる線は、その要素の上を横切るだけになるため、つながりを外してその場に残す
+const relinkEnds = (
+  canvas: fabric.StaticCanvas,
+  from: Set<string>,
+  findNext: (point: Point2D) => Successor | undefined
+): void => {
+  const isFrom = (end?: ConnectorEnd) => !!end && from.has(end.id)
+  collectConnectors(canvas).forEach((obj) => {
+    const { connect: ends, ...data } = obj.data ?? {}
+    if (!isFrom(ends?.start) && !isFrom(ends?.end)) return
+    const points = getSceneEndpoints(obj)
+    const [start, end] = [ends?.start, ends?.end].map((side, i) => {
+      if (!side || !isFrom(side)) return side
+      const next = findNext(points[i])
+      return next && moveEnd(side, next, points[i])
+    })
+    const isLoop = !!start && start.id === end?.id
+    const connect = { ...(start && { start }), ...(end && { end }) }
+    obj.data = { ...data, ...((start || end) && !isLoop && { connect }) }
+  })
+}
+
+// 要素が別の要素に置き換わったとき、外からつながっている線を付け替える。to が無ければつながりを外す
 export const relinkConnectors = (
   canvas: fabric.StaticCanvas,
   from: Set<string>,
   to?: string
 ): void => {
-  const swap = (end: ConnectorEnd | undefined) => {
-    if (!end || !from.has(end.id)) return end
-    return to ? { ...end, id: to } : undefined
-  }
-  collectConnectors(canvas).forEach((obj) => {
-    const { connect: ends, ...data } = obj.data ?? {}
-    const start = swap(ends?.start)
-    const end = swap(ends?.end)
-    const isLoop = !!start && start.id === end?.id
-    const connect = { ...(start && { start }), ...(end && { end }) }
-    obj.data = { ...data, ...((start || end) && !isLoop && { connect }) }
+  const next = to ? { id: to, obj: indexTargets(canvas).get(to) } : undefined
+  relinkEnds(canvas, from, () => next)
+}
+
+// グループを解いたとき、グループにつながっていた線を、線の端にいちばん近い中の図形へ付け替える
+export const relinkToNearest = (
+  canvas: fabric.StaticCanvas,
+  from: string,
+  items: fabric.Object[]
+): void => {
+  const outlines = [...items]
+    .reverse()
+    .filter(canConnectTo)
+    .map((obj) => ({ obj, outline: getOutline(obj) }))
+  relinkEnds(canvas, new Set([from]), (point) => {
+    const [nearest] = outlines
+      .map(({ obj, outline }) => ({
+        obj,
+        away: isInsideOutline(outline, point)
+          ? 0
+          : distance(point, nearestOnOutline(outline, point)),
+      }))
+      .sort((a, b) => a.away - b.away)
+    const id = nearest?.obj.data?.id
+    return id ? { id, obj: nearest.obj } : undefined
   })
 }

@@ -6,11 +6,13 @@ import {
   createResizer,
   getOuterSize,
   type GeometrySnapshot,
+  type Size,
 } from '@/lib/geometry/resize'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT } from '@/lib/canvas/pointerAction'
 import { recordInstanceResize } from '@/lib/components/instanceChanges'
 import { isAspectLocked } from '@/lib/editor/objectProps'
+import { createResizeSnapper } from '@/lib/editor/resizeSnap'
 import { releaseScaledRefs } from '@/lib/tokens/releaseScaledRefs'
 
 const HORIZONTAL_HANDLES = ['ml', 'mr']
@@ -24,6 +26,19 @@ interface ResizeSession {
   isScale: boolean
   // 片方の向きだけを変えているときの、その向き
   axis?: 'width' | 'height'
+  // 動かす・回すだけのときは無い
+  snap: ReturnType<typeof createResizeSnapper> | null
+}
+
+const isScaleAction = (action?: string): boolean => !!action?.startsWith('scale')
+const isResizeAction = (action?: string): boolean => isScaleAction(action) || action === 'resizing'
+
+// 比を保つときに、fabric が求めた大きさ（縦横で倍率が違う）を、同じ倍率の大きさに直す
+const keepRatio = (base: Size, { width, height }: Partial<Size>): Partial<Size> => {
+  const isBoth = width !== undefined && height !== undefined
+  if (!isBoth) return { width, height }
+  const factor = (width + height) / (base.width + base.height)
+  return { width: base.width * factor, height: base.height * factor }
 }
 
 // ハンドルでの拡大縮小を、図形の寸法変更へ置き換える。
@@ -40,18 +55,20 @@ export const useSmartResize = (canvas: fabric.Canvas | null) => {
         return
       }
       const snapshot = captureGeometry(target)
+      const isMoving = !isResizeAction(e.transform?.action)
       session = {
         snapshot,
         resize: createResizer(snapshot),
         isLocked: isAspectLocked(target),
         factor: 1,
         isScale: false,
+        snap: isMoving ? null : createResizeSnapper(canvas, target),
       }
     }
 
     const handleScaling = (e: CanvasEvent) => {
       const { transform } = e
-      if (!transform || !session || session.snapshot.obj !== transform.target) return
+      if (!transform || !session?.snap || session.snapshot.obj !== transform.target) return
       const { target, corner, originX, originY } = transform
       const { snapshot, isLocked } = session
       const { width, height } = getOuterSize(target)
@@ -65,15 +82,22 @@ export const useSmartResize = (canvas: fabric.Canvas | null) => {
       // 文字の角をつかんだら、箱の幅ではなく文字の大きさを変える
       const isUniform = isLocked !== isShift || (snapshot.kind === 'textbox' && isCorner)
       const point = target.translateToOriginPoint(target.getCenterPoint(), originX, originY)
+      const isEqual = isUniform || isScale || snapshot.kind === 'text'
+      const sizes = {
+        ...(!isVertical && { width }),
+        ...(!isHorizontal && { height }),
+      }
+      const snapped = session.snap(e.e, {
+        transform,
+        anchor: point,
+        sizes: isEqual ? keepRatio(snapshot.outer, sizes) : sizes,
+        isUniform: isEqual,
+      })
       session.factor = session.resize(
-        {
-          mode: isScale ? 'scale' : 'resize',
-          isUniform,
-          ...(!isVertical && { width }),
-          ...(!isHorizontal && { height }),
-        },
+        { mode: isScale ? 'scale' : 'resize', isUniform, ...snapped.sizes },
         { point, originX, originY }
       )
+      snapped.showGuides()
       session.isScale = isScale
       session.axis = isUniform || isCorner ? undefined : isHorizontal ? 'width' : 'height'
     }
@@ -82,7 +106,7 @@ export const useSmartResize = (canvas: fabric.Canvas | null) => {
     const handleModified = (e: CanvasEvent) => {
       if (!session || session.snapshot.obj !== e.target || !e.transform) return
       const { isScale, factor, snapshot, axis } = session
-      if (e.transform.action?.startsWith('scale')) {
+      if (isScaleAction(e.transform.action)) {
         recordInstanceResize(snapshot.obj, isScale ? factor : undefined, axis && [axis])
         releaseScaledRefs(snapshot)
       }
@@ -90,8 +114,23 @@ export const useSmartResize = (canvas: fabric.Canvas | null) => {
     }
 
     // 文字の幅を手で決めたら、以後は書いた長さに合わせて広げない
-    const handleResizing = ({ target }: CanvasEvent) => {
-      if (target?.data?.isAutoWidth) target.data = { ...target.data, isAutoWidth: false }
+    const handleResizing = (e: CanvasEvent) => {
+      const { target, transform } = e
+      if (!target || !transform || !session?.snap) return
+      if (target.data?.isAutoWidth) target.data = { ...target.data, isAutoWidth: false }
+      const { originX, originY } = transform
+      const point = target.translateToOriginPoint(target.getCenterPoint(), originX, originY)
+      const { width } = getOuterSize(target)
+      const { sizes, showGuides } = session.snap(e.e, {
+        transform,
+        anchor: point,
+        sizes: { width },
+        isUniform: false,
+      })
+      const added = (sizes.width ?? width) - width
+      target.set('width', (target.width ?? 0) + added / (target.scaleX || 1))
+      target.setPositionByOrigin(point, originX, originY)
+      showGuides()
     }
 
     return listen(canvas, {

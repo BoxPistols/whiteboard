@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import type { LineShape } from '../geometry/linear'
 import { readJson, writeJson } from '../dom/safeStorage'
 import type { CanvasStore } from '../store'
 
@@ -17,6 +18,7 @@ export interface StyleDefaults {
   // 線・矢印
   lineStroke?: string
   lineWidth?: number
+  lineShape?: LineShape
   // ペン
   penStroke?: string
   penWidth?: number
@@ -52,6 +54,7 @@ const STRING_KEYS = [
 ] as const
 const NUMBER_KEYS = ['strokeWidth', 'lineWidth', 'penWidth', 'fontSize'] as const
 const BOOLEAN_KEYS = ['bold'] as const
+const LINE_SHAPES: LineShape[] = ['straight', 'elbow']
 
 // 汚染された localStorage を弾くため、各フィールドを明示的に型検証する
 const sanitize = (raw: unknown): Partial<StyleDefaults> => {
@@ -74,6 +77,9 @@ const sanitize = (raw: unknown): Partial<StyleDefaults> => {
     const value = source[key]
     if (typeof value === 'boolean') result[key] = value
   })
+  if (LINE_SHAPES.some((shape) => shape === source.lineShape)) {
+    result.lineShape = source.lineShape as LineShape
+  }
   if (!isLegacy) return result
   const { fill: _fill, stroke: _stroke, strokeWidth: _width, ...rest } = result
   return rest

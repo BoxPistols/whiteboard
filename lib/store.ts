@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Tool, Layer } from '@/types'
 import type { fabric } from 'fabric'
 import type { LineHeads } from './canvasUtils'
+import type { LineShape } from './geometry/linear'
 import type { FrameLayout } from './frames/frameTypes'
 import type { LabelAlign } from './label/labelTypes'
 import { savePagesToDB } from './storage'
@@ -79,6 +80,8 @@ export interface ObjectProperties {
   bold?: boolean
   // 線・矢印の矢じり
   heads?: LineHeads
+  // 線・矢印の形（まっすぐ・かぎ形）
+  lineShape?: LineShape
   // フレームの自動配置（null は未設定）
   layout?: FrameLayout | null
   left?: number

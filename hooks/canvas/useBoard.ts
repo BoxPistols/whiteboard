@@ -27,6 +27,7 @@ import { useSelectionOrder } from './useSelectionOrder'
 import { useSelectionSync } from './useSelectionSync'
 import { useShapeTools } from './useShapeTools'
 import { useSmartResize } from './useSmartResize'
+import { useSnapGuides } from './useSnapGuides'
 import { useStrayPress } from './useStrayPress'
 import { useTextTool } from './useTextTool'
 import { useToolMode } from './useToolMode'
@@ -71,6 +72,7 @@ export const useBoard = (canvas: fabric.Canvas | null) => {
   useSmartResize(canvas)
   useRotationSnap(canvas)
   useMoveSnapping(canvas)
+  useSnapGuides(canvas)
   useFrames(canvas)
   useAltDuplicate(canvas)
   useModifierKeys(canvas)

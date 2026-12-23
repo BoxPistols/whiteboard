@@ -1,8 +1,8 @@
 import { fabric } from 'fabric'
 import { ARROW_HEAD_LENGTH, ARROW_HEAD_WIDTH } from '../canvasUtils'
-import { getSceneEndpoints } from '../connectors/connectors'
+import { getScenePoints, headsOf } from '../connectors/connectors'
 import { boxOfPoints, getSceneBox, unionBoxes, type SceneBox } from '../geometry/absolute'
-import { isArrowObject, isLinearObject, type Point2D } from '../geometry/linear'
+import { isLinearObject, type Point2D } from '../geometry/linear'
 import { getLabelSize, type TextSize } from './shapeLabel'
 
 // 文字のまわりの余白。この範囲の線は描かない
@@ -30,12 +30,33 @@ export const getParentScale = ({ group }: fabric.Object): number => {
   return Math.sqrt(Math.abs(a * d - b * c))
 }
 
-const headScaleOf = (obj: fabric.Object): number =>
-  isArrowObject(obj) && obj.data?.heads !== 'none' ? (obj.data?.headScale ?? 1) : 0
+interface LabelSegment {
+  a: Point2D
+  b: Point2D
+  // 矢じりの倍率（この区間に矢じりが無ければ 0）
+  headScale: number
+}
+
+// 文字を載せる区間。かぎ形の線では、いちばん長い所
+const findLabelSegment = (obj: fabric.Object): LabelSegment => {
+  const points = getScenePoints(obj)
+  const last = points.length - 1
+  const lengthAt = (i: number) =>
+    Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y)
+  let longest = 1
+  for (let i = 2; i <= last; i += 1) if (lengthAt(i) > lengthAt(longest)) longest = i
+  const { start, end } = headsOf(obj)
+  const hasHead = (longest === 1 && start) || (longest === last && end)
+  return {
+    a: points[longest - 1],
+    b: points[longest],
+    headScale: hasHead ? (obj.data?.headScale ?? 1) : 0,
+  }
+}
 
 // 文字の置き場所を決める。線が短くて文字に隠れてしまうときは、横向きの線では上に、縦向きの線では右に置く
 const placeOn = (obj: fabric.Object, size: TextSize): LineLabelArea => {
-  const [a, b] = getSceneEndpoints(obj)
+  const { a, b, headScale: ownHeadScale } = findLabelSegment(obj)
   const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
   const length = Math.hypot(b.x - a.x, b.y - a.y)
   const dir = length > 0 ? { x: (b.x - a.x) / length, y: (b.y - a.y) / length } : { x: 1, y: 0 }
@@ -45,7 +66,7 @@ const placeOn = (obj: fabric.Object, size: TextSize): LineLabelArea => {
     halfHeight: (size.height / 2 + PADDING_Y) * scale,
     scale,
   }
-  const headScale = headScaleOf(obj) * scale
+  const headScale = ownHeadScale * scale
   const hidden = Math.min(area.halfWidth / Math.abs(dir.x), area.halfHeight / Math.abs(dir.y))
   if (length / 2 - hidden >= headScale * ARROW_HEAD_LENGTH + MIN_VISIBLE_LENGTH) {
     return { ...area, center: middle, isOnLine: true }
