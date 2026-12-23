@@ -7,6 +7,7 @@ import { isKeyboardFocus } from '../dom/focusReturn'
 import { getFrameMembers, isFrame } from '../frames/frames'
 import { getSceneBox, getSceneCenter } from '../geometry/absolute'
 import { isInOpenGroup } from '../groups/groupEditing'
+import { frameLayerAt, getLayerTree } from '../editor/layerTree'
 import { selectObjects } from '../editor/objectGraph'
 import { openTarget } from '../editor/openTarget'
 import { revealBox } from '../editor/reveal'
@@ -22,17 +23,14 @@ const parentFrameOf = (
   layers: Layer[],
   obj: fabric.Object | null
 ): fabric.Object | undefined => {
-  const parent = layers.find((l) => l.id === layerOf(layers, obj)?.parentId)
-  if (parent?.type !== 'SECTION') return undefined
-  return canvas.getObjects().find((o) => o.data?.id === parent.objectId)
+  const frame = frameLayerAt(getLayerTree(layers), layerOf(layers, obj)?.parentId)
+  return frame && canvas.getObjects().find((o) => o.data?.id === frame.objectId)
 }
 
 // フレームの中にある要素の ID
 const getFramedIds = (layers: Layer[]): Set<string | undefined> => {
-  const frameIds = new Set(layers.filter((l) => l.type === 'SECTION').map((l) => l.id))
-  return new Set(
-    layers.filter((l) => l.parentId && frameIds.has(l.parentId)).map((l) => l.objectId)
-  )
+  const tree = getLayerTree(layers)
+  return new Set(layers.filter((l) => frameLayerAt(tree, l.parentId)).map((l) => l.objectId))
 }
 
 const isSelectable = (canvas: fabric.Canvas, obj: fabric.Object): boolean =>

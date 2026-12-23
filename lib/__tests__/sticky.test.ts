@@ -82,6 +82,27 @@ describe('付箋を続けて書く', () => {
     expect(getActiveTarget(canvas)).toBe(second)
   })
 
+  it('自動で並べるフレームの中では、フォルダに入れた付箋からでも、同じフォルダに足す', () => {
+    const first = addSticky(100, 200)
+    const { frameSelection, groupLayersIntoFolder, layers } = useCanvasStore.getState()
+    groupLayersIntoFolder([layers[0].id])
+    const folderId = useCanvasStore.getState().layers.find((l) => l.type === 'FRAME')?.id
+    canvas.setActiveObject(first)
+    frameSelection({ direction: 'row', gap: 16, padding: 24, align: 'start' })
+    const frame = useCanvasStore.getState().layers.find((l) => l.type === 'SECTION')
+    useCanvasStore.setState((s) => ({
+      layers: s.layers.map((l) => {
+        if (l.id === folderId) return { ...l, parentId: frame?.id }
+        return l.objectId === first.data?.id ? { ...l, parentId: folderId } : l
+      }),
+    }))
+    writeNextSticky(canvas, first, 'right')
+    const added = getActiveTarget(canvas)
+    const layer = useCanvasStore.getState().layers.find((l) => l.objectId === added?.data?.id)
+    expect(added).not.toBe(first)
+    expect(layer?.parentId).toBe(folderId)
+  })
+
   it('隠した付箋には書かず、見える付箋を足す', () => {
     const first = addSticky(100, 200)
     const hidden = addSticky(300, 200)
