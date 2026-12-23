@@ -24,7 +24,7 @@ import { boxContainsPoint } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { getViewCenter, getVisibleBox } from '../canvas/viewport'
 import { getFrameMembers, isFrame, moveWithMembers, withFrameMembers } from '../frames/frames'
-import { isConnector } from '../connectors/connectors'
+import { isConnector, relinkToNearest } from '../connectors/connectors'
 import { isInOpenGroup } from '../groups/groupEditing'
 import { componentNameOf, isNamedAfter } from '../components/instanceNames'
 import { isInstance } from '../components/nodePaths'
@@ -440,6 +440,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
           return [...createLayersFor(item, { parentId, existing, components }), ...made]
         }, [])
         items.forEach((item, i) => canvas.insertAt(item, index + i, false))
+        relinkToNearest(canvas, group.data?.id ?? '', items)
         set({
           layers: [
             ...created,

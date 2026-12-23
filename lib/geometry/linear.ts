@@ -95,13 +95,18 @@ export const snapToAngle = (fixed: Point2D, point: Point2D, degrees: number): Po
   return { x: fixed.x + Math.cos(angle) * length, y: fixed.y + Math.sin(angle) * length }
 }
 
-export const distanceToSegment = (p: Point2D, a: Point2D, b: Point2D): number => {
+export const nearestOnSegment = (p: Point2D, a: Point2D, b: Point2D): Point2D => {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const lengthSquared = dx * dx + dy * dy
   const t = lengthSquared === 0 ? 0 : ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared
   const clamped = Math.max(0, Math.min(1, t))
-  return Math.hypot(p.x - (a.x + dx * clamped), p.y - (a.y + dy * clamped))
+  return { x: a.x + dx * clamped, y: a.y + dy * clamped }
+}
+
+export const distanceToSegment = (p: Point2D, a: Point2D, b: Point2D): number => {
+  const nearest = nearestOnSegment(p, a, b)
+  return Math.hypot(p.x - nearest.x, p.y - nearest.y)
 }
 
 export const getLinearLength = (obj: fabric.Object): number => {

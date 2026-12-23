@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import { stringifyCanvas } from '../canvas/serialize'
-import { findConnection } from '../connectors/connecting'
+import { findConnection, settleConnections } from '../connectors/connecting'
 import type { ConnectorEnds } from '../connectors/connectorTypes'
 import {
   getSceneEndpoints,
@@ -16,6 +16,7 @@ import { createLayersFor } from '../editor/layerFactory'
 import { selectObjects } from '../editor/objectGraph'
 import { createBoxShape, createLinear, type BoxTool, type DrawStyle } from '../editor/shapeFactory'
 import type { Point2D } from '../geometry/linear'
+import { resizeObjectTo } from '../geometry/resize'
 import { useCanvasStore } from '../store'
 
 vi.mock('../storage', () => ({
@@ -145,6 +146,75 @@ describe('線の端をつなぐ相手', () => {
     store().revealObject('a')
     expect(findConnection(canvas, { x: 200, y: 200 })?.end.id).toBe('a')
     expect(findConnection(canvas, { x: 600, y: 200 })).toBeNull()
+  })
+})
+
+describe('大きなものの中に端を置いたとき', () => {
+  // 中心が (400, 400)、幅 600・高さ 400
+  const addCard = (id = 'card') =>
+    add(createBoxShape('rectangle', { left: 100, top: 200, width: 600, height: 400 }, STYLE), id)
+
+  it('離した点につながり、相手を動かしても大きさを変えても、同じ所を指す', () => {
+    const card = addCard()
+    const { end } = findConnection(canvas, { x: 250, y: 300 })!
+    expect(end).toEqual({ id: 'card', at: { x: -0.5, y: -0.5 } })
+    const arrow = addArrow({ end }, { x: 0, y: 0 }, { x: 250, y: 300 })
+    rerouteAll(canvas)
+    expectEnds(arrow, { x: 0, y: 0 }, { x: 250, y: 300 })
+    moveTo(card, 500, 500)
+    rerouteAll(canvas)
+    expectEnds(arrow, { x: 0, y: 0 }, { x: 350, y: 400 })
+    resizeObjectTo(card, { width: 1200 })
+    rerouteAll(canvas)
+    expectEnds(arrow, { x: 0, y: 0 }, { x: 500, y: 400 })
+  })
+
+  it('縁の近くに置くと、縁のいちばん近い所につながる', () => {
+    addCard()
+    const { end } = findConnection(canvas, { x: 105, y: 300 })!
+    expect(end).toEqual({ id: 'card', at: { x: -1, y: -0.5 } })
+  })
+
+  it('画面で小さく見えているときは、中心に向けてつなぐ', () => {
+    addCard()
+    canvas.setZoom(0.3)
+    expect(findConnection(canvas, { x: 250, y: 300 })?.end).toEqual({ id: 'card' })
+  })
+
+  it('離した点につないだ線は、もう片方がその図形に重なっても、離した点を指したまま残る', () => {
+    addCard()
+    addShape('note', 500, 500)
+    const connect = { start: { id: 'note' }, end: { id: 'card', at: { x: -0.5, y: -0.5 } } }
+    const arrow = addArrow(connect, { x: 0, y: 0 }, { x: 1, y: 1 })
+    rerouteAll(canvas)
+    const [start, end] = getSceneEndpoints(arrow)
+    expect(end.x).toBeCloseTo(250)
+    expect(end.y).toBeCloseTo(300)
+    // 中心からではなく、付箋の縁から出る
+    expect(start.x).toBeCloseTo(450)
+  })
+
+  it('1つの図形の中に引いた線は、どちらの端もつながない', () => {
+    addCard()
+    const ends = { start: { x: 250, y: 300 }, end: { x: 550, y: 300 } }
+    const found = {
+      start: findConnection(canvas, ends.start),
+      end: findConnection(canvas, ends.end),
+    }
+    expect(settleConnections(found)).toEqual({ start: null, end: null })
+  })
+
+  it('カードの中の図形から、カードの空いた所へ引いた線は、図形の側だけをつなぐ', () => {
+    addCard()
+    addShape('inner', 200, 300)
+    const inner = findConnection(canvas, { x: 200, y: 300 })
+    const card = findConnection(canvas, { x: 500, y: 450 })
+    expect(card?.target.data?.id).toBe('card')
+    expect(settleConnections({ start: inner, end: card })).toEqual({ start: inner, end: null })
+    expect(settleConnections({ start: card, end: inner })).toEqual({ start: null, end: inner })
+    // カードの縁を狙ったときは、つなぐ
+    const edge = findConnection(canvas, { x: 695, y: 450 })
+    expect(settleConnections({ start: inner, end: edge })).toEqual({ start: inner, end: edge })
   })
 })
 
@@ -370,6 +440,31 @@ describe('要素のIDが変わったとき', () => {
       start: { id: 'other' },
       end: { id: 'new', side: 'left' },
     })
+  })
+
+  it('離した点につないだ端は、別の大きさのものに置き換わっても、指している場所が変わらない', () => {
+    addShape('old', 200, 200)
+    const end = { id: 'old', at: { x: 0.5, y: 0.5 } }
+    const arrow = addArrow({ end }, { x: 0, y: 0 }, { x: 225, y: 225 })
+    add(createBoxShape('rectangle', { left: 100, top: 100, width: 500, height: 250 }, STYLE), 'new')
+    relinkConnectors(canvas, new Set(['old']), 'new')
+    expect(arrow.data?.connect).toEqual({ end: { id: 'new', at: { x: -0.5, y: 0 } } })
+    rerouteAll(canvas)
+    expectEnds(arrow, { x: 0, y: 0 }, { x: 225, y: 225 })
+  })
+
+  it('グループを解くと、つながっていた線は、端にいちばん近い中の図形につながる', () => {
+    selectObjects(canvas, [addShape('near', 400, 100), addShape('far', 400, 400)])
+    store().groupSelection()
+    const group = canvas.getActiveObject()!
+    const arrow = addArrow(
+      { end: { id: group.data!.id!, side: 'left' } },
+      { x: 0, y: 100 },
+      { x: 346, y: 200 }
+    )
+    selectObjects(canvas, [group])
+    store().ungroupSelection()
+    expect(arrow.data?.connect).toEqual({ end: { id: 'near', side: 'left' } })
   })
 
   it('図形と線を一緒に複製すると、複製した線は複製した図形につながる', async () => {

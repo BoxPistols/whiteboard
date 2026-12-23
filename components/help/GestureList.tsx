@@ -14,6 +14,7 @@ import {
   SelectAddIcon,
   SnapOffIcon,
   TextIcon,
+  UnlinkIcon,
   ZoomIcon,
   type IconProps,
 } from '@/components/icons'
@@ -42,6 +43,7 @@ const ICONS: Record<Gesture['id'], ComponentType<IconProps>> = {
   straight: HeadBothIcon,
   ratio: ScaleIcon,
   free: SnapOffIcon,
+  unlinked: UnlinkIcon,
   image: ImageIcon,
 }
 
