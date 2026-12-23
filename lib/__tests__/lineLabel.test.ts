@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { fabric } from 'fabric'
+import { setupCanvasContext } from '@/tests/canvasContext'
 import { createArrowObject, createArrowPathData } from '../canvasUtils'
 import { setLinearEndpoints, type Point2D } from '../geometry/linear'
 import { applyResize, captureGeometry } from '../geometry/resize'
@@ -12,16 +13,7 @@ import {
 import { getLabelSize, setLabel, setLabelEditor } from '../label/shapeLabel'
 import { writeTextStyle, readTextStyle } from '../text/textStyle'
 
-// fabric は文字の幅を400pxの大きさで測り、実際の大きさに縮めて使う
-const MEASURED_FONT_SIZE = 400
 const FONT_SIZE = 16
-
-// どの文字も、文字の大きさと同じ幅にして、結果を計算できるようにする
-const createContext = () =>
-  new Proxy(
-    { measureText: (text: string) => ({ width: Array.from(text).length * MEASURED_FONT_SIZE }) },
-    { get: (target, key) => Reflect.get(target, key) ?? (() => {}), set: () => true }
-  ) as unknown as CanvasRenderingContext2D
 
 const arrow = (start: Point2D, end: Point2D, text?: string): fabric.Path => {
   const obj = createArrowObject(createArrowPathData(100), {
@@ -39,10 +31,7 @@ const areaOf = (obj: fabric.Object): LineLabelArea => {
   return area
 }
 
-beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(createContext as never)
-})
-afterEach(() => vi.restoreAllMocks())
+setupCanvasContext()
 
 describe('線の上の文字の置き場所', () => {
   it('文字が無い線には、文字の範囲が無い', () => {

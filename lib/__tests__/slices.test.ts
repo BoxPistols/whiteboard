@@ -82,9 +82,9 @@ describe('PanelSlice', () => {
     expect(useCanvasStore.getState().showRightPanel).toBe(false)
   })
 
-  it('setLeftPanelWidth は 200〜400 にクランプする', () => {
+  it('setLeftPanelWidth は 232〜400 にクランプする', () => {
     useCanvasStore.getState().setLeftPanelWidth(100)
-    expect(useCanvasStore.getState().leftPanelWidth).toBe(200)
+    expect(useCanvasStore.getState().leftPanelWidth).toBe(232)
 
     useCanvasStore.getState().setLeftPanelWidth(999)
     expect(useCanvasStore.getState().leftPanelWidth).toBe(400)

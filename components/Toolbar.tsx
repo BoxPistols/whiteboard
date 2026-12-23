@@ -198,7 +198,9 @@ export default function Toolbar({ isWide = true }: ToolbarProps) {
     <div
       role="toolbar"
       aria-label={EDITOR_LABELS.toolbar}
-      className={`pointer-events-auto flex min-w-0 max-w-full items-center gap-0.5 rounded-xl p-1 touch:gap-0 ${FLOATING_CLASS}`}
+      className={`pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl p-1 touch:gap-0 ${
+        isWide ? 'flex-shrink-0' : 'min-w-0'
+      } ${FLOATING_CLASS}`}
     >
       <ToolButton tool="select" Icon={SelectIcon} />
       {isWide && (

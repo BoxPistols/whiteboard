@@ -15,6 +15,8 @@ const CHANGE_EVENTS = [
   'text:changed',
 ]
 
+const COLOR_SOURCES = ['theme', 'canvasBackground', 'tokensData'] as const
+
 // 新しく置いた要素は、選択された後にレイヤーが作られることがある。後から対応付ける
 const syncLayerIds = (canvas: fabric.Canvas): void => {
   const active = getActiveTarget(canvas)
@@ -62,7 +64,10 @@ export const useSelectionSync = (canvas: fabric.Canvas | null) => {
       ...Object.fromEntries(CHANGE_EVENTS.map((name) => [name, scheduleProps])),
     })
     const unsubscribe = useCanvasStore.subscribe((state, previous) => {
-      if (state.layers !== previous.layers && canvas.getActiveObject()) syncLayerIds(canvas)
+      if (!canvas.getActiveObject()) return
+      if (state.layers !== previous.layers) syncLayerIds(canvas)
+      // 明暗やトークンの変更では、イベントを出さずに要素の色だけが変わる
+      if (COLOR_SOURCES.some((key) => state[key] !== previous[key])) scheduleProps()
     })
     return () => {
       cancelAnimationFrame(frame)

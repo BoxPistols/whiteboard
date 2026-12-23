@@ -18,7 +18,8 @@ export interface PanelSlice {
 }
 
 // パネル幅のクランプ範囲
-const LEFT_PANEL_MIN = 200
+// 「レイヤー・部品・トークン」のタブが1行に収まる幅
+const LEFT_PANEL_MIN = 232
 const LEFT_PANEL_MAX = 400
 const RIGHT_PANEL_MIN = 250
 const RIGHT_PANEL_MAX = 500

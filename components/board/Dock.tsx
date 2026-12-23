@@ -26,10 +26,10 @@ export default function Dock({ isWide }: DockProps) {
     >
       <BackToContent />
       {isWide ? (
-        <div className="flex items-end gap-2 p-3 [@container_(max-width:740px)]:flex-col-reverse [@container_(max-width:740px)]:items-center">
-          <span className="min-w-0 flex-[1_1_272px] [@container_(max-width:740px)]:hidden" />
+        <div className="flex items-end gap-2 p-3 stacked:flex-col-reverse stacked:items-center">
+          <span className="min-w-0 flex-[1_1_272px] stacked:hidden" />
           <Toolbar />
-          <div className="flex flex-[1_0_272px] justify-end [@container_(max-width:740px)]:flex-none">
+          <div className="flex flex-[1_0_272px] justify-end stacked:flex-none">
             <ViewControls />
           </div>
         </div>

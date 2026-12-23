@@ -47,7 +47,7 @@ export default function LeftPanel() {
             aria-controls="left-tabpanel"
             tabIndex={active.id === id ? 0 : -1}
             onClick={() => setLeftTab(id)}
-            className={`h-8 rounded-md px-2.5 text-sm touch:h-10 ${
+            className={`h-8 whitespace-nowrap rounded-md px-2.5 text-sm touch:h-10 ${
               active.id === id ? 'bg-hover font-medium text-ink' : 'text-sub hover:text-ink'
             }`}
           >

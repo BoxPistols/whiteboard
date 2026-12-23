@@ -170,7 +170,8 @@ const structureCommands: CommandTable = {
     },
   },
   createComponent: {
-    isEnabled: (context) => contentsOf(context).length > 0 && !isEditingComponent(context),
+    isEnabled: (context) =>
+      contentsOf(context).length > 0 && !isInstance(context.active) && !isEditingComponent(context),
     run: ({ state }) => state.createComponentFromSelection(),
   },
   editComponent: {

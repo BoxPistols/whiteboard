@@ -24,11 +24,13 @@ export const commitComponents = (set: SetStore, components: ComponentDefinition[
   })
 }
 
-// 作り直した要素の色を、現在のテーマとトークンに合わせる
+// 作り直した要素の色を、現在のテーマとトークンに合わせる。
+// 文字の白・黒は後ろの色で決まるため、ほかの色が決まってから合わせる
 export const applyCurrentStyles = (get: GetStore, canvas: fabric.Canvas): void => {
-  const { tokensData, theme } = get()
+  const { tokensData, theme, applyAutoInvertText } = get()
   applyThemeColors(canvas, theme)
   resolveTokensOnCanvas(canvas, tokensData, theme, theme)
+  applyAutoInvertText()
 }
 
 export const placementAt = (

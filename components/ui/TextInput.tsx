@@ -36,9 +36,11 @@ export default function TextInput({
   const inputRef = useRef<HTMLInputElement>(null)
   const areaRef = useRef<HTMLTextAreaElement>(null)
   const isCancelled = useRef(false)
-  const [draft, setDraft] = useState(value)
+  const [draft, setDraft] = useState<string | null>(null)
+  const text = draft ?? value
 
-  useEffect(() => setDraft(value), [value])
+  // ページの切り替えなどで外から値が変わったら、打ちかけの文字は捨てる
+  useEffect(() => setDraft(null), [value])
 
   useEffect(() => {
     if (!isAutoFocus) return
@@ -49,7 +51,9 @@ export default function TextInput({
 
   const commit = () => {
     if (isCancelled.current) return
-    if (draft !== value) onCommit(draft)
+    // 受け付けられなかった文字が、欄に残らないようにする
+    setDraft(null)
+    if (text !== value) onCommit(text)
     else onCancel?.()
   }
   useCommitOnOutsidePress(isMultiline ? areaRef : inputRef, commit)
@@ -63,7 +67,7 @@ export default function TextInput({
     }
     if (e.key === 'Escape') {
       isCancelled.current = true
-      setDraft(value)
+      setDraft(null)
       e.currentTarget.blur()
       isCancelled.current = false
       onCancel?.()
@@ -71,7 +75,7 @@ export default function TextInput({
   }
 
   const shared = {
-    value: draft,
+    value: text,
     placeholder,
     'aria-label': label,
     onKeyDown: handleKeyDown,
@@ -81,7 +85,7 @@ export default function TextInput({
     return (
       <textarea
         ref={areaRef}
-        rows={Math.min(MAX_ROWS, draft.split('\n').length)}
+        rows={Math.min(MAX_ROWS, text.split('\n').length)}
         onChange={(e) => setDraft(e.target.value)}
         className={`w-full min-w-0 resize-y rounded border border-line bg-raised px-2 py-1.5 text-sm text-ink placeholder:text-sub focus:border-accent focus:outline-none ${className}`}
         {...shared}

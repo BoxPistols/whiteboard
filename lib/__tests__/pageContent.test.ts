@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
+import { setupCanvasContext } from '@/tests/canvasContext'
 import { parsePage, showPage } from '../editor/pageContent'
 import type { SerializedObject } from '../editor/objectGraph'
 import type { Page } from '../storeHelpers'
@@ -27,19 +28,6 @@ const createBoard = (...ids: string[]) => {
     add: (...added: fabric.Object[]) => objects.push(...added),
   } as unknown as fabric.Canvas
 }
-const createContext = () =>
-  new Proxy(
-    {
-      setLineDash: (dash: unknown) => {
-        if (!Array.isArray(dash)) throw new TypeError('配列ではない')
-      },
-    },
-    {
-      get: (target, key) => Reflect.get(target, key) ?? (() => {}),
-      set: () => true,
-    }
-  ) as unknown as CanvasRenderingContext2D
-
 const idsOf = (canvas: fabric.Canvas) => canvas.getObjects().map((o) => o.data?.id)
 
 describe('ページの内容を読み取る', () => {
@@ -61,10 +49,7 @@ describe('ページの内容を読み取る', () => {
 })
 
 describe('ページをボードに広げる', () => {
-  beforeEach(() => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(createContext as never)
-  })
-  afterEach(() => vi.restoreAllMocks())
+  setupCanvasContext()
 
   it('壊れた要素だけを除き、ほかの要素は元の順に置く', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})

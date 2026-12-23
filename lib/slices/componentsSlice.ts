@@ -150,11 +150,13 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     applyCurrentStyles(get, canvas)
     get().saveHistory()
   },
-  renameComponent: (id, name) =>
+  renameComponent: (id, name) => {
     commitComponents(
       set,
       get().components.map((c) => (c.id === id ? { ...c, name } : c))
-    ),
+    )
+    get().scheduleHistory()
+  },
   removeComponent: (id) => {
     if (get().componentEdit?.componentId === id) return
     commitComponents(

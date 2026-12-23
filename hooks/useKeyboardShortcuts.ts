@@ -24,7 +24,9 @@ export const useKeyboardShortcuts = () => {
         e.preventDefault()
         return
       }
-      if (runCommand(action)) e.preventDefault()
+      // ⌘D（ブックマーク）のようにブラウザにも働きのあるキーは、操作できないときも渡さない
+      const hasRun = runCommand(action)
+      if (hasRun || e.metaKey || e.ctrlKey) e.preventDefault()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)

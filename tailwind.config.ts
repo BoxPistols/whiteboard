@@ -37,8 +37,16 @@ const config: Config = {
     },
   },
   plugins: [
-    // 指で操作する端末だけに当てる見た目（押せる範囲を広げるなど）
-    plugin(({ addVariant }) => addVariant('touch', '@media (pointer: coarse)')),
+    plugin(({ addVariant }) => {
+      // 指で操作する端末だけに当てる見た目（押せる範囲を広げるなど）
+      addVariant('touch', '@media (pointer: coarse)')
+      // 画面の下の道具が1列に収まらない幅（ツールバー、表示の操作、余白の合計より狭い）。
+      // 指で操作する端末では、ボタンが大きい分だけ早く切り替える
+      addVariant('stacked', [
+        '@container (max-width: 750px)',
+        '@media (pointer: coarse) { @container (max-width: 830px) }',
+      ])
+    }),
   ],
 }
 export default config
