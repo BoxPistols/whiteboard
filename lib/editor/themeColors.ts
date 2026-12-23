@@ -19,6 +19,8 @@ interface Board {
   tone: Theme
   // 明るさごとの、ボードの色。いまと違う明るさのときの色は残っていないため、初期色とみなす
   colors: Record<Theme, Rgba>
+  // いまの画面ではなく、もう片方の明るさにしたときの見え方を求めているか
+  isPreview?: boolean
 }
 
 const readBoardColors = (background: string): Board => {
@@ -72,6 +74,7 @@ const decideColors = (
   board: Board,
   isAutoText: boolean
 ): ShownColors => {
+  const next: ShownColors = {}
   const obj = scene.objects[index]
   // 付箋の色は、どちらの明るさでも同じ
   const isPaper = isSticky(obj)
@@ -94,9 +97,11 @@ const decideColors = (
   const isOnPhoto = !!behind && isPhoto(behind)
   const backing = (surface: fabric.Object | undefined, tone: Theme, below: Rgba): Rgba => {
     if (!surface) return below
-    const color =
-      tone === board.tone ? surface.fill : (fillIn(surface, tone, board) ?? surface.fill)
-    const rgba = readRgba(color)
+    // 後ろにあるものは、先に決めて塗ってある。自分の塗りは、まだ塗っていない
+    const isPainted = tone === board.tone && surface !== obj && !board.isPreview
+    const decided = tone === board.tone && surface === obj ? next.fill : undefined
+    const color = isPainted ? undefined : (decided ?? fillIn(surface, tone, board))
+    const rgba = readRgba(color ?? surface.fill)
     return mixOver(rgba && { ...rgba, a: rgba.a * (surface.opacity ?? 1) }, below)
   }
   const inkIn = (color: string, from: Theme, surface: fabric.Object | undefined): string => {
@@ -111,7 +116,6 @@ const decideColors = (
     return adaptInk(color, before, after)
   }
 
-  const next: ShownColors = {}
   if (fillChoice && !isAuto) {
     if (isText) next.fill = inkIn(fillChoice.color, fillChoice.tone, behind)
     else next.fill = isOnPhoto ? fillChoice.color : (fillIn(obj, board.tone, board) ?? undefined)
@@ -153,7 +157,7 @@ export const readOtherToneColor = (
   background: string
 ): string | undefined => {
   const { tone, colors } = readBoardColors(background)
-  const board: Board = { tone: tone === 'dark' ? 'light' : 'dark', colors }
+  const board: Board = { tone: tone === 'dark' ? 'light' : 'dark', colors, isPreview: true }
   const scene = readScene(canvas.getObjects())
   const index = scene.objects.indexOf(obj)
   if (index < 0) return undefined

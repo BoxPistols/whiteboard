@@ -150,6 +150,23 @@ describe('いまの値からトークンを作る', () => {
     expect(dark).not.toBe('#1B4C94')
   })
 
+  it('図形の上の文字の色は、もう片方の明るさでの図形の色に合わせた値になる', () => {
+    board.shape('paper', box(0))
+    board.select('paper')
+    store().updateObjectProperty('fill', '#C7E0FB')
+    board.text('text', '字', 20, 20)
+    board.select('text')
+    store().updateObjectProperty('textFill', '#1B4C94')
+    const [light, dark] = createFrom('textFill')
+    store().unbindObjectProperty('textFill')
+    setBoard('dark')
+    store().settleColors()
+    expect(light).toBe('#1B4C94')
+    // トークンを使わずに明暗を切り替えたときと同じ色
+    expect(dark).toBe(board.find('text').fill)
+    expect(dark).not.toBe(light)
+  })
+
   it('暗いボードで作ると、いまの色はダークの値になる', () => {
     setBoard('dark')
     board.arrow('arrow', [0, 0], [100, 0])
