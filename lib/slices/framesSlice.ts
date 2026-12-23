@@ -9,6 +9,7 @@ import {
   frameLayerIdFor,
   getFrameIndex,
   isFrame,
+  raiseIntoFrames,
 } from '../frames/frames'
 import { boxContainsBox, getSceneBox, unionBoxes } from '../geometry/absolute'
 import { nextTypeName, typeNameOf } from '../editor/layerNames'
@@ -112,6 +113,7 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
             parents.has(l.id) ? { ...l, parentId: parents.get(l.id) ?? undefined } : l
           ),
         })
+        raiseIntoFrames(canvas, get().layers, moved)
         get().syncLayerOrder()
       }
     }

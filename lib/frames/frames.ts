@@ -126,6 +126,24 @@ export const frameLayerIdFor = (
   return layers.find((l) => l.objectId === frame.data?.id)?.id ?? null
 }
 
+// 奥にあった要素をフレームに入れたとき、後ろに隠れて見えなくならないよう、中身のいちばん手前へ出す
+export const raiseIntoFrames = (
+  canvas: fabric.StaticCanvas,
+  layers: Layer[],
+  entered: fabric.Object[]
+): void => {
+  const indexOf = (obj: fabric.Object) => canvas.getObjects().indexOf(obj)
+  canvas
+    .getObjects()
+    .filter(isFrame)
+    .forEach((frame) => {
+      const members = getFrameMembers(canvas, layers, frame)
+      members
+        .filter((o) => entered.includes(o) && indexOf(o) < indexOf(frame))
+        .forEach((o) => canvas.moveTo(o, Math.max(...[frame, ...members].map(indexOf))))
+    })
+}
+
 // 選択と一緒に動かす要素。選択中のフレームの中身のうち、それ自体は選ばれていないもの
 export const getFollowers = (
   canvas: fabric.StaticCanvas,
