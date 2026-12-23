@@ -182,4 +182,6 @@ it('部品の中の文字でも、太字だけを戻せる', async () => {
   runCommand('undo')
   expect(styleOf(node)).toMatchObject({ text: '送る', bold: false })
   expect(getActiveEditor(canvas)?.fontWeight).toBe('normal')
+  // 後で元の部品を太字にしたときに、置いた先にも届く
+  expect(Object.values(instance.data?.overrides ?? {}).map((o) => o.bold)).toEqual([undefined])
 })

@@ -58,10 +58,15 @@ export const captureStyle = (canvas: fabric.Canvas, editor: fabric.IText): Style
   const nodeKey = node === owner ? null : getNodeKey(owner, node)
   if (nodeKey) {
     const bold = !!readTextStyle(node)?.bold
+    const isOverridden = owner.data?.overrides?.[nodeKey]?.bold !== undefined
     return {
       key: String(bold),
-      restore: () =>
-        useCanvasStore.getState().setInstanceOverride(nodeKey, { bold }, owner.data?.id),
+      restore: () => {
+        const { setInstanceOverride } = useCanvasStore.getState()
+        setInstanceOverride(nodeKey, { bold }, owner.data?.id)
+        // 元の部品のままだった太さは、変更として残さない（後で部品を太字にしたとき、ここにも届くように）
+        if (!isOverridden) setInstanceOverride(nodeKey, { bold: undefined }, owner.data?.id)
+      },
     }
   }
   const { key, restore } = isTextObject(node) ? captureText(node) : captureLabel(node)
