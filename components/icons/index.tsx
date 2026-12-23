@@ -143,7 +143,14 @@ export const ResetIcon = createPath(
   'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5'
 )
 export const MenuIcon = createPath('MenuIcon', 'M4 6h16M4 12h16M4 18h16')
-export const MoreIcon = createPath('MoreIcon', 'M5 12h.01M12 12h.01M19 12h.01')
+export const MoreIcon = createIcon(
+  'MoreIcon',
+  <g fill="currentColor" stroke="none">
+    <circle cx="5" cy="12" r="1.75" />
+    <circle cx="12" cy="12" r="1.75" />
+    <circle cx="19" cy="12" r="1.75" />
+  </g>
+)
 export const PlusIcon = createPath('PlusIcon', 'M12 5v14M5 12h14')
 export const MinusIcon = createPath('MinusIcon', 'M5 12h14')
 export const XIcon = createPath('XIcon', 'M18 6L6 18M6 6l12 12')
@@ -163,10 +170,6 @@ export const EditIcon = createPath('EditIcon', 'M4 20l1-4.5L16.5 4l3.5 3.5L8.5 1
 export const TrashIcon = createPath(
   'TrashIcon',
   'M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6'
-)
-export const LinkIcon = createPath(
-  'LinkIcon',
-  'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'
 )
 export const UnlinkIcon = createPath(
   'UnlinkIcon',
@@ -217,6 +220,8 @@ export const PanelLeftIcon = createPath(
 )
 export const SlidersIcon = createPath('SlidersIcon', 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4')
 export const RotationIcon = createPath('RotationIcon', 'M5 4v16h15M5 12a8 8 0 0 1 8 8')
+// 角を結ぶ線の向き（縦と横の比）が変わらないことを示す
+export const AspectIcon = createPath('AspectIcon', 'M4 5h16v14H4zM4 19L20 5')
 export const CornerIcon = createPath('CornerIcon', 'M4 20v-8a8 8 0 0 1 8-8h8')
 
 // --- 整列・配置 ---
@@ -255,6 +260,7 @@ export const DistributeVerticalIcon = createBars('DistributeVerticalIcon', '', [
   [5, 10.5, 14, 3],
   [5, 18, 14, 3],
 ])
+export const LayoutFreeIcon = createPath('LayoutFreeIcon', 'M3 4h9v7H3zM16 6h5v5h-5zM9 15h8v5H9z')
 export const LayoutRowIcon = createPath('LayoutRowIcon', 'M4 6h6v12H4zM14 6h6v12h-6z')
 export const LayoutColumnIcon = createPath('LayoutColumnIcon', 'M6 4h12v6H6zM6 14h12v6H6z')
 

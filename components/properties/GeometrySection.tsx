@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { LinkIcon, RotationIcon, UnlinkIcon } from '@/components/icons'
+import { AspectIcon, RotationIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import NumberInput from '@/components/ui/NumberInput'
 import PanelSection from '@/components/ui/PanelSection'
@@ -52,7 +52,7 @@ export default function GeometrySection({ props }: GeometrySectionProps) {
             tipAlign="end"
             onClick={() => setLockAspect(!lockAspect)}
           >
-            {lockAspect ? <LinkIcon size={16} /> : <UnlinkIcon size={16} />}
+            <AspectIcon size={16} />
           </IconButton>
         )
       }
