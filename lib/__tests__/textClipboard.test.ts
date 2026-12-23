@@ -5,7 +5,7 @@ import { useCanvasStore } from '../store'
 import { createTextAt } from '../text/createText'
 import { startTextEditing } from '../text/inlineEditor'
 import { stepInput, trackInputHistory } from '../text/inputHistory'
-import { canUseClipboard, copyWriting, pasteIntoWriting } from '../text/textClipboard'
+import { canUseClipboard, copyWriting, cutWriting, pasteIntoWriting } from '../text/textClipboard'
 import { stopTextEditing } from '../text/writing'
 import { setupCanvasContext } from '@/tests/canvasContext'
 
@@ -113,6 +113,32 @@ describe('書いている文字のコピー', () => {
     select(0, 1)
     await copyWriting(canvas)
     expect(noticeText()).toBe(NOTICE_LABELS.copyFailed)
+  })
+})
+
+describe('書いている文字の切り取り', () => {
+  it('選んだ範囲だけを切り取り、取り消せる', async () => {
+    select(1, 2)
+    await cutWriting(canvas)
+    expect(writeText).toHaveBeenCalledWith('い')
+    expect(text).toMatchObject({ text: 'あう', isEditing: true, selectionStart: 1 })
+    stepInput(canvas, 'undo')
+    expect(text.text).toBe('あいう')
+  })
+
+  it('クリップボードに入らなかった文字は、消さずに知らせる', async () => {
+    writeText.mockRejectedValueOnce(new Error())
+    select(0, 3)
+    await cutWriting(canvas)
+    expect([text.text, noticeText()]).toEqual(['あいう', NOTICE_LABELS.copyFailed])
+  })
+
+  it('待つ間に選び直していたら、消さない', async () => {
+    select(0, 1)
+    const cutting = cutWriting(canvas)
+    select(2, 3)
+    await cutting
+    expect(text.text).toBe('あいう')
   })
 })
 

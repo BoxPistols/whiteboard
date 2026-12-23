@@ -3,9 +3,15 @@ import type { fabric } from 'fabric'
 import { lockedObjectAt } from '@/lib/canvas/hitTest'
 import { cancelPointerAction, isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { runCommand } from '@/lib/commands/commands'
-import { getBoardMenu, UNLOCK_ID, type BoardMenuItem } from '@/lib/commands/boardMenu'
+import {
+  getBoardMenu,
+  getWritingMenu,
+  UNLOCK_ID,
+  type BoardMenuItem,
+} from '@/lib/commands/boardMenu'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
+import { isPressingEditor } from '@/lib/text/inlineEditor'
 import { stopTextEditing } from '@/lib/text/writing'
 
 interface BoardMenuState {
@@ -30,6 +36,13 @@ export const useBoardMenu = (canvas: fabric.Canvas | null) => {
     if (!canvas) return
     if (isPointerActionActive(canvas)) {
       cancelPointerAction(canvas)
+      return
+    }
+    // 書いている文字の上では、書き終えずに、その文字に使う操作を並べる
+    if (isPressingEditor(canvas, e.nativeEvent)) {
+      const at = canvas.getPointer(e.nativeEvent)
+      const groups = getWritingMenu()
+      if (groups.length > 0) setMenu({ x: e.clientX, y: e.clientY, at, groups })
       return
     }
     stopTextEditing(canvas)

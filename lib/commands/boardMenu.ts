@@ -34,6 +34,9 @@ const EMPTY_GROUPS = [
   ['zoomToFit', 'togglePanels', 'showShortcuts'],
 ]
 
+// 書いている文字の上で開いたとき。名前とキーは、要素に使うときと同じにする
+const WRITING_ACTIONS = ['cut', 'copy', 'paste', 'selectAll']
+
 const labelOf = (id: string): string => {
   const { fabricCanvas, shortcuts } = useCanvasStore.getState()
   const active = getActiveTarget(fabricCanvas)
@@ -59,4 +62,15 @@ export const getBoardMenu = (isOnLocked: boolean): BoardMenuItem[][] => {
   )
   const unlock = isOnLocked ? [[{ id: UNLOCK_ID, label: EDITOR_LABELS.unlock }]] : []
   return [...unlock, ...groups].filter((items) => items.length > 0)
+}
+
+// 書いている文字の上で開いたメニューの項目。その文字だけに効く
+export const getWritingMenu = (): BoardMenuItem[][] => {
+  const { shortcuts } = useCanvasStore.getState()
+  const items = WRITING_ACTIONS.filter((id) => canRunCommand(`writing:${id}`)).map((id) => ({
+    id: `writing:${id}`,
+    label: labelOf(id),
+    shortcut: getShortcutLabel(id, shortcuts),
+  }))
+  return items.length > 0 ? [items] : []
 }

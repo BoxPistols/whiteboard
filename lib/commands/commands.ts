@@ -22,6 +22,7 @@ import {
   selectAll,
   selectSibling,
 } from './selection'
+import { writingCommands } from './writing'
 
 const TOOLS: Tool[] = [
   'select',
@@ -212,6 +213,7 @@ const COMMANDS: CommandTable = {
   ...nudgeCommands,
   ...alignCommands,
   ...editCommands,
+  ...writingCommands,
   ...structureCommands,
   ...viewCommands,
 }
