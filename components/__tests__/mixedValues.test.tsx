@@ -91,6 +91,18 @@ describe('色が要素ごとに違うとき', () => {
   })
 })
 
+describe('塗りの無いものだけを選んだとき', () => {
+  it('不透明度を打っても、黒く塗られない', async () => {
+    const user = userEvent.setup()
+    setEach('fill', ['transparent', 'transparent', 'transparent'])
+    showAll()
+    await user.clear(field('塗りの色の不透明度'))
+    await user.keyboard('50{Enter}')
+    expect(read('fill')).toEqual(['transparent', 'transparent', 'transparent'])
+    expect(field('塗りの色の不透明度')).toHaveValue('0')
+  })
+})
+
 describe('数が要素ごとに違うとき', () => {
   it('↑↓ は要素ごとに増減し、最小と最大で止まる', async () => {
     const user = userEvent.setup()
