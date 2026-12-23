@@ -10,6 +10,7 @@ interface MenuButtonProps extends Partial<Placement> {
   label: string
   // 開くたびに、その時点の項目を作る
   getGroups: () => MenuItem[][]
+  note?: string
   onSelect: (id: string) => void
   size?: 'sm' | 'md' | 'lg'
   tipSide?: TipSide
@@ -22,6 +23,7 @@ interface MenuButtonProps extends Partial<Placement> {
 export default function MenuButton({
   label,
   getGroups,
+  note,
   onSelect,
   side,
   align,
@@ -52,6 +54,7 @@ export default function MenuButton({
           side={side}
           align={align}
           groups={getGroups()}
+          note={note}
           onSelect={onSelect}
           onClose={close}
         />

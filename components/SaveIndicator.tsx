@@ -1,25 +1,19 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { XIcon } from '@/components/icons'
+import { ChevronDownIcon, XIcon } from '@/components/icons'
+import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
 import { FLOATING_CLASS } from '@/components/ui/styles'
 import { LOAD_LABELS, PANEL_LABELS, SAVE_LABELS } from '@/lib/editor/labels'
+import { getSaveError } from '@/lib/slices/pagesSlice'
 import { useCanvasStore } from '@/lib/store'
 
-// 保存や読み込みに失敗したときだけ、閉じるまで知らせる
-export default function SaveIndicator() {
-  const saveError = useCanvasStore((s) => s.saveError)
-  const loadNotice = useCanvasStore((s) => s.loadNotice)
-  const setLoadNotice = useCanvasStore((s) => s.setLoadNotice)
-  const [isErrorClosed, setIsErrorClosed] = useState(false)
+interface FailureCardProps {
+  label: { title: string; hint: string }
+  onClose: () => void
+}
 
-  // 閉じたあとでも、新しく失敗したらもう一度知らせる
-  useEffect(() => setIsErrorClosed(false), [saveError])
-
-  const hasSaveError = saveError !== null && !isErrorClosed
-  const label = hasSaveError ? SAVE_LABELS[saveError] : loadNotice && LOAD_LABELS[loadNotice]
-  if (!label) return null
+function FailureCard({ label, onClose }: FailureCardProps) {
   return (
     <div
       role="alert"
@@ -29,13 +23,43 @@ export default function SaveIndicator() {
         <p className="font-semibold text-danger">{label.title}</p>
         <p>{label.hint}</p>
       </div>
-      <IconButton
-        label={PANEL_LABELS.close}
-        hasTip={false}
-        onClick={() => (hasSaveError ? setIsErrorClosed(true) : setLoadNotice(null))}
-      >
+      <IconButton label={PANEL_LABELS.close} hasTip={false} onClick={onClose}>
         <XIcon />
       </IconButton>
     </div>
+  )
+}
+
+// 保存や読み込みの失敗を、閉じるまで知らせる。
+// 保存の失敗は、閉じても、直るまで小さな印を残す（気付かないまま描き続けないように）
+export default function SaveIndicator() {
+  const saveError = useCanvasStore((s) => getSaveError(s.saveErrors))
+  const isClosed = useCanvasStore((s) => s.isSaveErrorClosed)
+  const setIsClosed = useCanvasStore((s) => s.setSaveErrorClosed)
+  const loadNotice = useCanvasStore((s) => s.loadNotice)
+  const setLoadNotice = useCanvasStore((s) => s.setLoadNotice)
+
+  if (saveError && !isClosed) {
+    return <FailureCard label={SAVE_LABELS[saveError]} onClose={() => setIsClosed(true)} />
+  }
+  return (
+    <>
+      {saveError && (
+        <div className={`pointer-events-auto rounded-lg ${FLOATING_CLASS}`}>
+          <Button
+            variant="danger"
+            aria-expanded={false}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setIsClosed(false)}
+          >
+            {SAVE_LABELS[saveError].mark}
+            <ChevronDownIcon size={16} />
+          </Button>
+        </div>
+      )}
+      {loadNotice && (
+        <FailureCard label={LOAD_LABELS[loadNotice]} onClose={() => setLoadNotice(null)} />
+      )}
+    </>
   )
 }

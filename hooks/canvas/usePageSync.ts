@@ -2,9 +2,7 @@ import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { isPointerActionActive } from '@/lib/canvas/pointerAction'
-import { stringifyCanvas } from '@/lib/canvas/serialize'
 import { isContentOutOfView } from '@/lib/canvas/viewport'
-import { refreshAutoName } from '@/lib/editor/layerNames'
 import { parsePage, showPage } from '@/lib/editor/pageContent'
 import { hasSameContent, mergeSavedPages } from '@/lib/editor/pageList'
 import { reconcileLayers } from '@/lib/editor/reconcileLayers'
@@ -15,7 +13,6 @@ import { getDefaultBackground } from '@/lib/slices/themeSlice'
 import { keepUnsaved, loadPagesFromDB, onSavedElsewhere } from '@/lib/storage'
 import { useCanvasStore, type CanvasStore } from '@/lib/store'
 import type { Page } from '@/lib/storeHelpers'
-import { getActiveTarget } from '@/lib/text/editingOwner'
 import { getActiveEditor, stopTextEditing } from '@/lib/text/writing'
 import { readWritingPlace, resumeWriting } from '@/lib/text/writingPlace'
 
@@ -57,24 +54,10 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     const save = () => {
       clearTimeout(saveTimer)
       saveTimer = undefined
-      const { pagesInitialized, isUndoRedoAction, currentPageId, layers, updatePageData } =
-        getState()
+      const { pagesInitialized, isUndoRedoAction, currentPageId, saveCurrentPage } = getState()
       if (!pagesInitialized || isLoading || loadedId !== currentPageId) return
-      if (isUndoRedoAction) {
-        scheduleSave()
-        return
-      }
-      try {
-        // 書いている途中でも、一覧の名前は、書いた所までの文字に合わせて残す
-        const writing = getActiveEditor(canvas) && getActiveTarget(canvas)
-        const named = writing ? refreshAutoName(writing, layers) : layers
-        updatePageData(currentPageId, stringifyCanvas(canvas), named)
-      } catch (e) {
-        console.error('Auto-save serialization failed:', e)
-        // 画像が多く、1つの文字列に収まらないときは RangeError になる
-        const saveError = e instanceof RangeError ? 'full' : 'blocked'
-        setState({ saveStatus: 'error', saveError })
-      }
+      if (isUndoRedoAction) scheduleSave()
+      else saveCurrentPage()
     }
     const scheduleSave = () => {
       clearTimeout(saveTimer)
@@ -204,7 +187,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     // 別のタブで保存されたページに合わせる。古い内容のまま保存すると、別のタブの作業を消してしまう
     const adoptPages = async () => {
       // 保存できていない変更があるうちは、手元の内容を残す
-      if (getState().saveError) return
+      if (getState().saveErrors.pages) return
       let saved: Page[] | null
       try {
         saved = await loadPagesFromDB()
@@ -241,6 +224,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       })
     }
     const adoptComponents = async () => {
+      if (getState().saveErrors.library) return
       try {
         await getState().loadSavedComponents({ isReload: true })
       } catch (e) {

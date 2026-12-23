@@ -1,6 +1,13 @@
 // ページと部品の保存。localStorage には5MBの上限があるため、画像も含む内容は IndexedDB に入れる
 
-import { isFullError, readJson, removeItem, writeItem, writeJson } from './dom/safeStorage'
+import {
+  readJson,
+  removeItem,
+  toWriteError,
+  writeItem,
+  writeJson,
+  type WriteError,
+} from './dom/safeStorage'
 import { appendPages } from './editor/pageList'
 import type { Page } from './storeHelpers'
 
@@ -30,26 +37,27 @@ const libraryPlace = (name: string): Place => {
   return { name: key, latest: key + LATEST_SUFFIX, extra: key }
 }
 
+// 保存するもの。ページと、ページ以外の一覧（部品）
+export type SavedRecord = 'pages' | 'library'
+
 // --- 保存の状態 ---
 
-export type SaveStatus = 'saved' | 'saving' | 'error'
-// 容量が足りない・書けない・前の内容を読めない
-export type SaveError = 'full' | 'blocked' | 'unreadable'
+// 保存できない理由。unreadable は、前の内容を読めないため、上書きせずに別に控えている状態
+export type SaveError = WriteError | 'unreadable'
 
-type SaveStatusListener = (status: SaveStatus, error?: SaveError) => void
+type SaveStatusListener = (record: SavedRecord, error: SaveError | null) => void
 const listeners = new Set<SaveStatusListener>()
 
+// 保存を終えるたびに呼ばれる。できなかったときは、その理由を渡す
 export function onSaveStatusChange(listener: SaveStatusListener): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
-const notifyStatus = (status: SaveStatus, error?: SaveError): void =>
-  listeners.forEach((listener) => listener(status, error))
+const notifyStatus = (record: SavedRecord, error: SaveError | null): void =>
+  listeners.forEach((listener) => listener(record, error))
 
 // --- ほかのタブとの連絡 ---
-
-export type SavedRecord = 'pages' | 'library'
 
 let channel: BroadcastChannel | null = null
 
@@ -126,7 +134,7 @@ const access = async <T>(
   } catch (error) {
     connection = null
     const delay = RETRY_DELAYS_MS[attempt]
-    if (delay === undefined || isFullError(error)) throw error
+    if (delay === undefined || toWriteError(error) === 'full') throw error
     await new Promise((resolve) => setTimeout(resolve, delay))
     if (isOutdated()) throw error
     return access(mode, action, isOutdated, attempt + 1)
@@ -213,20 +221,20 @@ const load = async <T>(place: Place, merge: (saved: T[], extra: T[]) => T[]): Pr
 export const keepUnsaved = (): boolean =>
   [...unsaved.values()].map(({ key, items }) => !writeJson(key, items)).every(Boolean)
 
-export async function savePagesToDB(pages: Page[]): Promise<void> {
-  notifyStatus('saving')
+const isUnreadable = (place: Place): boolean => hasDB() && isReadable.get(place.name) === false
+
+const save = async (record: SavedRecord, place: Place, items: unknown[]): Promise<void> => {
   try {
-    if (!(await write(PAGES, pages))) return
+    if (!(await write(place, items))) return
   } catch (error) {
-    notifyStatus('error', isFullError(error) ? 'full' : 'blocked')
+    notifyStatus(record, toWriteError(error))
     throw error
   }
-  if (isUnreadable()) notifyStatus('error', 'unreadable')
-  else notifyStatus('saved')
-  announce('pages')
+  notifyStatus(record, isUnreadable(place) ? 'unreadable' : null)
+  announce(record)
 }
 
-const isUnreadable = (): boolean => hasDB() && isReadable.get(PAGES.name) === false
+export const savePagesToDB = (pages: Page[]): Promise<void> => save('pages', PAGES, pages)
 
 // 前の内容を読めなくても、これから描く分を localStorage に控えられるか
 const canKeep = (): boolean => {
@@ -238,20 +246,12 @@ const canKeep = (): boolean => {
 export async function loadPagesFromDB(): Promise<Page[] | null> {
   const pages = await load(PAGES, appendPages)
   // ブラウザの設定で保存を禁じられているときは、開き直しても直らない
-  if (isUnreadable()) notifyStatus('error', canKeep() ? 'unreadable' : 'blocked')
+  if (isUnreadable(PAGES)) notifyStatus('pages', canKeep() ? 'unreadable' : 'blocked')
   return pages.length > 0 ? pages : null
 }
 
-// ページ以外の一覧（部品）
-export async function saveLibraryRecord(name: string, items: unknown[]): Promise<void> {
-  try {
-    if (!(await write(libraryPlace(name), items))) return
-  } catch (error) {
-    notifyStatus('error', isFullError(error) ? 'full' : 'blocked')
-    throw error
-  }
-  announce('library')
-}
+export const saveLibraryRecord = (name: string, items: unknown[]): Promise<void> =>
+  save('library', libraryPlace(name), items)
 
 export const loadLibraryRecord = (name: string): Promise<unknown[]> =>
   load<unknown>(libraryPlace(name), (saved, extra) => [...saved, ...extra])

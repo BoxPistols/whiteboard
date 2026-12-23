@@ -5,11 +5,16 @@ import {
   savePagesToDB,
   loadPagesFromDB,
   onSaveStatusChange,
+  saveLibraryRecord,
+  type SavedRecord,
   type SaveError,
-  type SaveStatus,
 } from '../storage'
 import type { Page } from '../storeHelpers'
 import { stringifyCanvas } from '../canvas/serialize'
+import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
+import { toWriteError } from '../dom/safeStorage'
+import { NOTICE_LABELS } from '../editor/labels'
+import { refreshAutoName } from '../editor/layerNames'
 import {
   DEFAULT_PAGE_ID,
   createDefaultPages,
@@ -18,12 +23,21 @@ import {
   uniquePageName,
 } from '../editor/pageList'
 import { getLastPageId } from '../editor/viewMemory'
+import { getActiveTarget } from '../text/editingOwner'
+import { getActiveEditor } from '../text/writing'
 
 // ページを読み込んでいる間の loadedPageId。どのページとも一致せず、途中の内容が保存されない
 export const LOADING_PAGE_ID = 'loading'
 
 // 読み込みのときに知らせること。壊れた要素を除いた・開けないページがあった・対応していないファイル
 export type LoadNotice = 'brokenObjects' | 'brokenPage' | 'unsupportedFile'
+
+// 保存できていないものと、その理由
+type SaveErrors = Partial<Record<SavedRecord | 'tokens', SaveError | null>>
+
+// 画面に出す理由。いくつもあるときは、ページのものを先に出す
+export const getSaveError = ({ pages, library, tokens }: SaveErrors): SaveError | null =>
+  pages ?? library ?? tokens ?? null
 
 // ファイルから読み込む1ページ分の内容
 export interface PageContent {
@@ -47,9 +61,16 @@ export interface PagesSlice {
   // 初期化処理が開始済みか（同期ガード）。pagesInitialized は await 後にしか true に
   // ならず StrictMode の二重実行を弾けないため、開始時点で即立てる同期フラグを別に持つ
   pagesInitStarted: boolean
-  saveStatus: SaveStatus
   // 直っていない失敗。次に保存できるまで残る
-  saveError: SaveError | null
+  saveErrors: SaveErrors
+  // 失敗の説明を閉じたか。閉じても、直るまでは小さな印を残す
+  isSaveErrorClosed: boolean
+  setSaveError: (record: keyof SaveErrors, error: SaveError | null) => void
+  setSaveErrorClosed: (isClosed: boolean) => void
+  // 開いているページの、いまの内容を保存する。内容を書き出せなければ false
+  saveCurrentPage: () => boolean
+  // 利用者が頼んだ保存。終わるのを待って、結果を知らせる
+  saveNow: () => Promise<void>
   // 閉じるまで残る
   loadNotice: LoadNotice | null
   setLoadNotice: (notice: LoadNotice | null) => void
@@ -67,12 +88,28 @@ export interface PagesSlice {
 }
 
 export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (set, get) => {
+  let saving: Promise<void> = Promise.resolve()
+
+  // 空きができたら、前に書けなかった部品とトークンも、もう一度保存する
+  const retryOthers = async () => {
+    const { saveErrors, tokensData, components, restoreTokens } = get()
+    if (saveErrors.tokens) restoreTokens(tokensData)
+    if (saveErrors.library) await saveLibraryRecord(COMPONENTS_STORAGE_KEY, components)
+  }
   // ページの一覧を更新し、裏で保存する
   const commit = (pages: Page[], patch: Partial<CanvasStore> = {}) => {
     set({ pages, ...patch })
-    savePagesToDB(pages).catch((error) => {
-      console.error('Failed to save pages:', error)
-    })
+    saving = savePagesToDB(pages)
+      .then(retryOthers)
+      .catch((error) => {
+        console.error('Failed to save:', error)
+      })
+  }
+  // 待っている間に次の保存が始まったら、それも待つ
+  const waitForSave = async (): Promise<void> => {
+    const current = saving
+    await current
+    if (saving !== current) await waitForSave()
   }
   const updatePage = (id: string, patch: Partial<Page>) =>
     commit(get().pages.map((page) => (page.id === id ? { ...page, ...patch } : page)))
@@ -83,8 +120,43 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
     loadedPageId: null,
     pagesInitialized: false,
     pagesInitStarted: false,
-    saveStatus: 'saved' as SaveStatus,
-    saveError: null,
+    saveErrors: {},
+    isSaveErrorClosed: false,
+    setSaveError: (record, error) => {
+      const { saveErrors, isSaveErrorClosed } = get()
+      if ((saveErrors[record] ?? null) === error) return
+      const next = { ...saveErrors, [record]: error }
+      // 理由が変わったら、閉じてあっても、もう一度説明を出す
+      const isSame = getSaveError(next) === getSaveError(saveErrors)
+      set({ saveErrors: next, isSaveErrorClosed: isSaveErrorClosed && isSame })
+    },
+    setSaveErrorClosed: (isSaveErrorClosed) => set({ isSaveErrorClosed }),
+    saveCurrentPage: () => {
+      const { fabricCanvas: canvas, currentPageId, loadedPageId, layers } = get()
+      // canvas が現在ページの内容を保持しているとき（loadedPageId === currentPageId）のみ保存する。
+      // 高速切替(A→B→A)中は canvas がまだ旧ページを表示しているため、無条件に保存すると
+      // 別ページの内容で誤上書きしデータが壊れる。
+      if (!canvas || loadedPageId !== currentPageId) return true
+      let canvasData: string
+      try {
+        canvasData = stringifyCanvas(canvas)
+      } catch (error) {
+        console.error('Failed to serialize the page:', error)
+        get().setSaveError('pages', toWriteError(error))
+        return false
+      }
+      // 書いている途中でも、一覧の名前は、書いた所までの文字に合わせて残す
+      const writing = getActiveEditor(canvas) && getActiveTarget(canvas)
+      const named = writing ? refreshAutoName(writing, layers) : layers
+      get().updatePageData(currentPageId, canvasData, named)
+      return true
+    },
+    saveNow: async () => {
+      get().saveCurrentPage()
+      await waitForSave()
+      if (getSaveError(get().saveErrors)) set({ isSaveErrorClosed: false })
+      else get().showNotice(NOTICE_LABELS.saved)
+    },
     loadNotice: null,
     setLoadNotice: (loadNotice) => set({ loadNotice }),
     addPage: (name) => {
@@ -117,13 +189,8 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
       get().commitEdits()
 
       // 切り替え前に現在のページデータを即座に保存（デバウンス中の変更を失わないため）。
-      // ただし canvas が現在ページの内容を保持しているとき（loadedPageId === currentPageId）
-      // のみ保存する。高速切替(A→B→A)中は canvas がまだ旧ページを表示しているため、
-      // 無条件に保存すると別ページの内容で誤上書きしデータが壊れる。
-      const { fabricCanvas, currentPageId, layers, loadedPageId } = get()
-      if (fabricCanvas && loadedPageId === currentPageId) {
-        get().updatePageData(currentPageId, stringifyCanvas(fabricCanvas), layers)
-      }
+      // 書き出せなければ、描いたものが無くならないよう、いまのページに残る
+      if (!get().saveCurrentPage()) return
 
       // ページ切り替え時は履歴をクリア
       get().clearHistory()
@@ -161,9 +228,7 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
       set({ pagesInitStarted: true })
 
       // 保存状態リスナーを登録（pagesInitStarted ガードにより初回のみ実行される）
-      onSaveStatusChange((saveStatus, error) => {
-        set(saveStatus === 'saving' ? { saveStatus } : { saveStatus, saveError: error ?? null })
-      })
+      onSaveStatusChange(get().setSaveError)
 
       try {
         const pages = await loadPagesFromDB()

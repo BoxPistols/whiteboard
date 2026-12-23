@@ -99,8 +99,7 @@ beforeEach(() => {
     history: [],
     historyIndex: -1,
     isUndoRedoAction: false,
-    saveStatus: 'saved',
-    saveError: null,
+    saveErrors: {},
     loadNotice: null,
   })
 })
@@ -212,7 +211,7 @@ describe('変更の保存', () => {
     }
     canvas.add(createShape('added', 200))
     await wait(SAVE_DELAY_MS)
-    expect(store()).toMatchObject({ saveStatus: 'error', saveError: 'full' })
+    expect(store().saveErrors).toEqual({ pages: 'full' })
     expect(savedIds('page-a')).toEqual(['a'])
   })
 })
@@ -609,7 +608,7 @@ describe('別のタブで保存されたとき', () => {
 
   it('保存に失敗している間は、手元の内容を残す', async () => {
     await open()
-    useCanvasStore.setState({ saveError: 'full' })
+    useCanvasStore.setState({ saveErrors: { pages: 'full' } })
     await saveElsewhere([pageWith('page-a', 'changed')])
     expect(ids()).toEqual(['a'])
     expect(store().pages).toHaveLength(2)

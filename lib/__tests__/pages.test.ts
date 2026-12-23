@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import type { ComponentEditSession } from '../components/componentTypes'
+import { NOTICE_LABELS } from '../editor/labels'
 import { rememberView } from '../editor/viewMemory'
-import { loadPagesFromDB, savePagesToDB } from '../storage'
+import { loadPagesFromDB, saveLibraryRecord, savePagesToDB } from '../storage'
 import type { Page } from '../storeHelpers'
 import { useCanvasStore } from '../store'
+import { getSaveError } from '../slices/pagesSlice'
+import { TOKENS_STORAGE_KEY } from '../tokens/tokenConstants'
 
 vi.mock('../storage', () => ({
   savePagesToDB: vi.fn().mockResolvedValue(undefined),
@@ -129,6 +132,118 @@ describe('すべてのページを消去する', () => {
     expect(store().currentPageId).toBe(store().pages[0].id)
     expect(lastSaved()).toEqual(store().pages)
     expect(store().canUndo()).toBe(false)
+  })
+})
+
+describe('保存', () => {
+  let canvas: fabric.Canvas
+  const contentOf = (id: string) => store().pages.find((p) => p.id === id)?.canvasData ?? ''
+  const breakCanvas = () =>
+    vi.spyOn(canvas, 'toJSON').mockImplementation(() => {
+      throw new RangeError('Invalid string length')
+    })
+
+  beforeEach(() => {
+    canvas = new fabric.Canvas(null, { renderOnAddRemove: false })
+    canvas.add(new fabric.Rect({ width: 10, height: 10, data: { id: 'drawn' } }))
+    useCanvasStore.setState({
+      fabricCanvas: canvas,
+      pages: [page('page-1'), page('page-2')],
+      loadedPageId: 'page-1',
+      saveErrors: {},
+      isSaveErrorClosed: false,
+      notice: null,
+    })
+    vi.mocked(saveLibraryRecord).mockClear()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.mocked(savePagesToDB).mockResolvedValue(undefined)
+    vi.mocked(saveLibraryRecord).mockResolvedValue(undefined)
+    useCanvasStore.setState({ fabricCanvas: null })
+  })
+
+  it('頼まれたらすぐに保存し、書き終えてから知らせる', async () => {
+    let finish: () => void = () => undefined
+    vi.mocked(savePagesToDB).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    const saving = store().saveNow()
+    expect(contentOf('page-1')).toContain('drawn')
+    expect(savePagesToDB).toHaveBeenCalledTimes(1)
+    await Promise.resolve()
+    expect(store().notice).toBeNull()
+    finish()
+    await saving
+    expect(store().notice?.text).toBe(NOTICE_LABELS.saved)
+  })
+
+  it('保存できなければ、できたとは言わず、閉じてあった説明をもう一度出す', async () => {
+    useCanvasStore.setState({ saveErrors: { pages: 'full' }, isSaveErrorClosed: true })
+    vi.mocked(savePagesToDB).mockRejectedValueOnce(new Error('full'))
+    await store().saveNow()
+    expect(store().notice).toBeNull()
+    expect(store().isSaveErrorClosed).toBe(false)
+  })
+
+  it('ページを保存できたら、前に書けなかった部品とトークンも保存し直す', async () => {
+    store().restoreTokens(store().tokensData)
+    localStorage.clear()
+    useCanvasStore.setState({ saveErrors: { library: 'full', tokens: 'full' } })
+    vi.mocked(saveLibraryRecord).mockImplementationOnce(() => {
+      store().setSaveError('library', null)
+      return Promise.resolve()
+    })
+    await store().saveNow()
+    expect(saveLibraryRecord).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem(TOKENS_STORAGE_KEY)).not.toBeNull()
+    expect(store().notice?.text).toBe(NOTICE_LABELS.saved)
+  })
+
+  it('問題が無ければ、ページを保存しても、部品は書き直さない', async () => {
+    await store().saveNow()
+    expect(saveLibraryRecord).not.toHaveBeenCalled()
+  })
+
+  it('内容を書き出せないときは、描いたものが無くならないよう、ページを替えずに知らせる', () => {
+    breakCanvas()
+    store().setCurrentPage('page-2')
+    expect(store().currentPageId).toBe('page-1')
+    expect(store().saveErrors.pages).toBe('full')
+    expect(savePagesToDB).not.toHaveBeenCalled()
+  })
+
+  it('ページを読み込んでいる途中の内容は、保存しない', async () => {
+    useCanvasStore.setState({ loadedPageId: 'loading' })
+    await store().saveNow()
+    expect(contentOf('page-1')).toBe('')
+  })
+})
+
+describe('保存できない理由', () => {
+  beforeEach(() => useCanvasStore.setState({ saveErrors: {}, isSaveErrorClosed: false }))
+
+  it('説明を閉じた後は、同じ理由で失敗し続けても開き直さず、理由が変われば開き直す', () => {
+    store().setSaveError('pages', 'full')
+    store().setSaveErrorClosed(true)
+    store().setSaveError('pages', 'full')
+    store().setSaveError('library', 'full')
+    expect(store().isSaveErrorClosed).toBe(true)
+    store().setSaveError('pages', 'blocked')
+    expect(store().isSaveErrorClosed).toBe(false)
+  })
+
+  it('直った後に、また失敗したときは、説明を出す', () => {
+    store().setSaveError('pages', 'full')
+    store().setSaveErrorClosed(true)
+    store().setSaveError('pages', null)
+    store().setSaveError('pages', 'full')
+    expect(store().isSaveErrorClosed).toBe(false)
+  })
+
+  it('部品だけが保存できていないときは、ページを保存できても、直ったことにしない', () => {
+    store().setSaveError('library', 'full')
+    store().setSaveError('pages', null)
+    expect(getSaveError(store().saveErrors)).toBe('full')
   })
 })
 

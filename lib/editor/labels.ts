@@ -137,6 +137,7 @@ export const FILE_LABELS = {
   exportPng: 'PNG で書き出す',
   importJson: 'JSON を読み込む',
   darkMode: 'ダークモード',
+  autoSave: '自動で保存しています（このブラウザの中）',
   reset: 'すべてのページを消去',
   resetConfirm:
     'すべてのページの内容を消去しますか？この操作は取り消せません。（部品とトークンは残ります）',
@@ -188,19 +189,24 @@ export const NOTICE_LABELS = {
   show: '戻す',
   locked: 'ロックしました',
   unlock: '解除',
+  saved: '保存しました。この内容は、このブラウザの中にあります',
 } as const
 
-// 保存・読み込みの失敗の種類（lib/storage.ts の SaveError）ごとの知らせ
+// 保存・読み込みの失敗の種類（lib/storage.ts の SaveError）ごとの知らせ。
+// mark は、説明を閉じた後も、直るまで残しておく印
 export const SAVE_LABELS = {
   full: {
+    mark: '保存できていません',
     title: '保存できませんでした',
     hint: 'ブラウザの保存容量がいっぱいです。使わないページや画像を消すと、また保存できます。',
   },
   blocked: {
+    mark: '保存できていません',
     title: '保存できませんでした',
     hint: 'メニューの「全ページを JSON で書き出す」で、作業内容を手元に残してください。',
   },
   unreadable: {
+    mark: '前の内容を読み込めていません',
     title: '前の内容を読み込めませんでした',
     hint: 'この画面を開き直してください。いま描いたものも、別のページとして残ります。',
   },

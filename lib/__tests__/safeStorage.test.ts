@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  isFullError,
   listKeys,
   readItem,
   readJson,
   removeItem,
+  toWriteError,
   writeItem,
   writeJson,
 } from '../dom/safeStorage'
@@ -49,7 +49,7 @@ describe('localStorage の読み書き', () => {
     failToWrite()
     const error = writeItem('a', '1')
     expect(error).toBe(FULL)
-    expect(isFullError(error)).toBe(true)
+    expect(toWriteError(error)).toBe('full')
   })
 
   it('大きすぎて文字列にできないときも、容量の問題として扱う', () => {
@@ -58,7 +58,7 @@ describe('localStorage の読み書き', () => {
         throw new RangeError('Invalid string length')
       },
     }
-    expect(isFullError(writeJson('a', huge))).toBe(true)
+    expect(toWriteError(writeJson('a', huge))).toBe('full')
   })
 
   it('保存を禁じられていても、例外にしない', () => {
@@ -67,7 +67,7 @@ describe('localStorage の読み書き', () => {
     expect(() => removeItem('a')).not.toThrow()
     const error = writeItem('a', '1')
     expect(error).toBe(DENIED)
-    expect(isFullError(error)).toBe(false)
+    expect(toWriteError(error)).toBe('blocked')
   })
 })
 

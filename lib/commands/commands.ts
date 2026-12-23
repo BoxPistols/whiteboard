@@ -126,6 +126,8 @@ const editCommands: CommandTable = {
     isEnabled: ({ active, state }) => !!active || state.selectedLayerIds.length > 0,
     run: ({ state }) => state.deleteSelection(),
   },
+  // 書いている途中の文字は終わらせず、書いた所までを残す
+  save: { isContinuous: true, run: ({ state }) => void state.saveNow() },
   selectAll: { run: selectAll },
   deselect: { run: escape },
   selectNext: { isEnabled: hasSelection, run: (context) => selectSibling(context, 1) },

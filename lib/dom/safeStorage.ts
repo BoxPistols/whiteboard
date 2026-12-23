@@ -1,11 +1,16 @@
 // localStorage の読み書き。容量がいっぱいのときや、ブラウザの設定で保存を禁じられているときは、
 // 触れただけで例外になる。ここで受け止めて、残せなくても、その場の操作は終えられるようにする
 
+// 書けない理由。容量が足りない・書くことを禁じられているなど
+export type WriteError = 'full' | 'blocked'
+
 const FULL_ERROR_NAMES = new Set(['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'])
 
-// 書けなかった理由が、容量か。大きすぎて1つの文字列に収まらないとき（RangeError）も含む
-export const isFullError = (error: unknown): boolean =>
+// 大きすぎて1つの文字列に収まらないとき（RangeError）も、容量の問題として扱う
+export const toWriteError = (error: unknown): WriteError =>
   error instanceof RangeError || (error instanceof DOMException && FULL_ERROR_NAMES.has(error.name))
+    ? 'full'
+    : 'blocked'
 
 const attempt = <T>(action: () => T, fallback: T): T => {
   try {

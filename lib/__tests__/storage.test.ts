@@ -77,7 +77,9 @@ const openTab = async () => {
   vi.resetModules()
   const storage = await import('../storage')
   const statuses: string[] = []
-  storage.onSaveStatusChange((status, error) => statuses.push(error ?? status))
+  storage.onSaveStatusChange((record, error) =>
+    statuses.push(`${record === 'pages' ? '' : `${record}:`}${error ?? 'saved'}`)
+  )
   return { ...storage, statuses }
 }
 
@@ -96,7 +98,7 @@ describe('ページの保存', () => {
     const tab = await openTab()
     expect(await tab.loadPagesFromDB()).toBeNull()
     await tab.savePagesToDB([page('a', '1', 'A')])
-    expect(tab.statuses).toEqual(['saving', 'saved'])
+    expect(tab.statuses).toEqual(['saved'])
     expect(await (await openTab()).loadPagesFromDB()).toEqual([page('a', '1', 'A')])
   })
 
@@ -124,7 +126,7 @@ describe('ページの保存', () => {
       throw FULL
     })
     await expect(tab.savePagesToDB([page('a', '1', 'A')])).rejects.toBe(FULL)
-    expect(tab.statuses).toEqual(['saving', 'full'])
+    expect(tab.statuses).toEqual(['full'])
   })
 
   it('前の内容を読めなかったときは、上書きせずに別に控え、次に開いたとき両方そろえる', async () => {

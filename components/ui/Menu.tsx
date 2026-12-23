@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckIcon } from '@/components/icons'
 import { useDismiss } from '@/hooks/useDismiss'
@@ -25,6 +25,8 @@ interface MenuProps extends Partial<Placement> {
   label: string
   // 区切り線で分けるまとまりごとの項目
   groups: MenuItem[][]
+  // いちばん下に添える、押せない一言
+  note?: string
   // 開く場所。押した位置か、元になったボタン
   at: { x: number; y: number } | HTMLElement
   onSelect: (id: string) => void
@@ -41,6 +43,7 @@ const rectOf = (at: MenuProps['at']) =>
 export default function Menu({
   label,
   groups,
+  note,
   at,
   side = 'bottom',
   align = 'start',
@@ -51,6 +54,7 @@ export default function Menu({
   const opener = at instanceof HTMLElement ? at : null
   const style = useFloating(ref, () => rectOf(at), { side, align, gap: opener ? 6 : 0 })
   useDismiss(ref, onClose, opener)
+  const noteId = useId()
   const hasChecks = groups.flat().some((item) => item.isChecked !== undefined)
 
   useEffect(() => {
@@ -97,6 +101,7 @@ export default function Menu({
       ref={ref}
       role="menu"
       aria-label={label}
+      aria-describedby={note && noteId}
       {...{ [FLOATING_ATTRIBUTE]: '' }}
       tabIndex={-1}
       style={style}
@@ -145,6 +150,11 @@ export default function Menu({
           ))}
         </div>
       ))}
+      {note && (
+        <p id={noteId} className="mt-1 border-t border-line px-2 pb-1 pt-2 text-xs text-sub">
+          {note}
+        </p>
+      )}
     </div>,
     document.body
   )

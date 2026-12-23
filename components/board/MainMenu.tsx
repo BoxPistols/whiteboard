@@ -6,8 +6,9 @@ import MenuButton from '@/components/ui/MenuButton'
 import { useFileActions, type FileAction } from '@/hooks/useFileActions'
 import { useShortcutText } from '@/hooks/useShortcutText'
 import { runCommand } from '@/lib/commands/commands'
-import { FILE_LABELS, HELP_LABELS, PANEL_LABELS } from '@/lib/editor/labels'
+import { FILE_LABELS, HELP_LABELS, PANEL_LABELS, SAVE_LABELS } from '@/lib/editor/labels'
 import { isWideScreen, togglePanel } from '@/lib/editor/panels'
+import { getSaveError } from '@/lib/slices/pagesSlice'
 import { useCanvasStore } from '@/lib/store'
 import { TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
 
@@ -26,6 +27,7 @@ const HIDDEN_INPUT = { type: 'file', className: 'hidden', tabIndex: -1 } as cons
 export default function MainMenu() {
   const files = useFileActions()
   const textOf = useShortcutText()
+  const saveError = useCanvasStore((s) => getSaveError(s.saveErrors))
 
   const getGroups = (): MenuItem[][] => {
     const { gridEnabled, theme, layers, componentEdit } = useCanvasStore.getState()
@@ -78,6 +80,7 @@ export default function MainMenu() {
       <MenuButton
         label={FILE_LABELS.menu}
         getGroups={getGroups}
+        note={saveError ? SAVE_LABELS[saveError].mark : FILE_LABELS.autoSave}
         onSelect={select}
         tipSide="bottom"
         tipAlign="start"

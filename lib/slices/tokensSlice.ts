@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand'
-import { readJson, writeJson } from '../dom/safeStorage'
+import { readJson, toWriteError, writeJson } from '../dom/safeStorage'
 import type { CanvasStore } from '../store'
 import type { TokensData, DesignToken, TokenType, TokenValue, ModeId } from '../tokens/tokenTypes'
 import {
@@ -96,7 +96,8 @@ const roundValue = (value: TokenValue): TokenValue =>
 export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> = (set, get) => {
   // 共通: 新しい TokensData を確定し、永続化 + version bump
   const apply = (next: TokensData) => {
-    writeJson(TOKENS_STORAGE_KEY, next)
+    const error = writeJson(TOKENS_STORAGE_KEY, next)
+    get().setSaveError('tokens', error && toWriteError(error))
     set({ tokensData: next, tokensVersion: get().tokensVersion + 1 })
     // ここまでで、使っている要素の見た目が変わる（useCanvasTheme）。
     // 選んでいる要素の値を、パネルが読み直せるようにする

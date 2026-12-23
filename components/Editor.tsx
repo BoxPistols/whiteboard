@@ -17,6 +17,7 @@ import { useKeyboardInset } from '@/hooks/useKeyboardInset'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useSavedSettings } from '@/hooks/useSavedSettings'
+import { useSaveShortcut } from '@/hooks/useSaveShortcut'
 import { PANEL_LABELS } from '@/lib/editor/labels'
 import { WIDE_QUERY } from '@/lib/editor/panels'
 import { useCanvasStore } from '@/lib/store'
@@ -26,6 +27,7 @@ import { useCanvasStore } from '@/lib/store'
 export default function Editor() {
   useSavedSettings()
   useKeyboardShortcuts()
+  useSaveShortcut()
   useKeyboardInset()
   const isWide = useMediaQuery(WIDE_QUERY)
   const isLeftOpen = useCanvasStore((s) => s.showLeftPanel)
