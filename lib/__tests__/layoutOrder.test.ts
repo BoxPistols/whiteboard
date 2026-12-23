@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { fabric } from 'fabric'
 import { setupComponentBoard, childrenOf } from '@/tests/componentBoard'
+import { internalsOf, type ActiveTransform } from '../canvas/internals'
 import { runCommand } from '../commands/commands'
 import { captureNodes } from '../components/captureNodes'
 import { findDropLines, stepItems } from '../frames/boardLayout'
@@ -161,6 +162,30 @@ describe('自動で並べるフレームの順は、並べ替えるまで変わ�
     await store().duplicateSelection()
     const copy = board.active().data!.id!
     expect(placed()).toEqual(['a', copy, 'b', 'c'])
+  })
+
+  it('Alt を押したドラッグでは、離すまで並べ直さず、離した所に入る', async () => {
+    setupFrame(['a', 'b', 'c'])
+    board.select('a')
+    const dragged = board.find('a')
+    const before = getSceneBox(board.find('b')).left
+    internalsOf(board.canvas)._currentTransform = {} as ActiveTransform
+    dragged.set({ left: (dragged.left ?? 0) + 10 }).setCoords()
+    const held = getSceneBox(dragged).left
+    await store().leaveCopies({ x: 10, y: 0 })
+    expect(getSceneBox(dragged).left).toBeCloseTo(held)
+    expect(getSceneBox(board.find('b')).left).toBeCloseTo(before)
+    internalsOf(board.canvas)._currentTransform = null
+    store().settleFrames([dragged])
+    expect(placed()).toEqual(['a', dragged.data!.id, 'b', 'c'])
+  })
+
+  it('写しができる前に離していても、並べ直す', async () => {
+    setupFrame(['a', 'b'])
+    const before = getSceneBox(board.find('b')).left
+    board.select('a')
+    await store().leaveCopies({ x: 0, y: 0 })
+    expect(getSceneBox(board.find('b')).left).toBeGreaterThan(before)
   })
 
   it('フレームごと複製しても、複製した中で順が変わらない', async () => {

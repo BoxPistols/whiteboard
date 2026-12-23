@@ -23,6 +23,7 @@ import { restack, type StackMode } from '../editor/stackOrder'
 import { getParentPlaneBox } from '../geometry/resize'
 import { boxContainsPoint } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
+import { internalsOf } from '../canvas/internals'
 import { getViewCenter, getVisibleBox } from '../canvas/viewport'
 import { placeCopiesInLayouts } from '../frames/boardLayout'
 import { getFrameMembers, isFrame, moveWithMembers, withFrameMembers } from '../frames/frames'
@@ -72,6 +73,8 @@ interface CopyOptions {
   // 何番目かの複製を差し込む重なり順。省くといちばん手前に置く
   getIndex?: (order: number) => number
   record?: boolean
+  // 自動で並べるフレームの中を、並べ直すか
+  settle?: boolean
   // 複製ができるのを待つ間に、要らなくなったか
   isCancelled?: () => boolean
 }
@@ -214,7 +217,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     set((s) => ({ layers: [...copied, ...s.layers] }))
     if (options.keepParent) placeCopiesInLayouts(canvas, idMap)
     get().syncLayerOrder(options.keepParent ? [] : copies)
-    get().settleFrames()
+    if (options.settle !== false) get().settleFrames()
     if (options.select !== false) {
       const roots = new Set(copied.filter((l) => isTopCopy(l, copied)).map((l) => l.objectId))
       selectObjects(
@@ -368,6 +371,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
           keepParent: true,
           select: false,
           record: false,
+          settle: false,
           getIndex: (order) => canvas.getObjects().indexOf(anchors[order]),
           isCancelled: () => drag.isCancelled,
         }
@@ -376,6 +380,9 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       drag.copies = copies
       copies.forEach((copy, i) => originals[i] && swapIdentity(originals[i], copy))
       get().syncLayerOrder()
+      // ドラッグの途中で並べ直すと、つかんだ要素まで並びへ引き戻す。離したときに並ぶので、
+      // ここで並べるのは、複製ができる前に離していたときだけ
+      if (!internalsOf(canvas)._currentTransform) get().settleFrames()
       lastDuplicate = {
         ids: idsOf(roots),
         from: { x: data.center.x - moved.x, y: data.center.y - moved.y },
