@@ -76,18 +76,17 @@ export const dissolveContainers = (
   isTarget: (obj: fabric.Object) => boolean
 ): fabric.Object[] => {
   const containers = roots.filter(isTarget)
-  const unframed: fabric.Object[] = []
-  const released = roots.flatMap((root) => {
-    if (!containers.includes(root)) return [root]
-    if (!isFrame(root)) return dissolveGroup(get, set, canvas, root as fabric.Group)
-    const members = dissolveFrame(get, set, canvas, root)
-    unframed.push(...members)
-    return members
-  })
+  // フレームと、その中のグループを一緒に選んでいることがある。先にグループをほどくと、
+  // フレームの中身を集めるときには、中から出た要素になっている
+  const parts = containers
+    .filter((o) => !isFrame(o))
+    .flatMap((o) => dissolveGroup(get, set, canvas, o as fabric.Group))
+  const members = containers.filter(isFrame).flatMap((o) => dissolveFrame(get, set, canvas, o))
   // 入れ物そのものにつながっていた線は、つながりを外してその場に残す
   relinkConnectors(canvas, new Set(containers.flatMap((o) => o.data?.id ?? [])))
   get().syncLayerOrder()
   // フレームから出したものは、動かしたときと同じく、下にある別のフレームに入る
-  get().settleFrames(unframed)
-  return released
+  get().settleFrames(members)
+  const kept = roots.filter((o) => !containers.includes(o))
+  return [...new Set([...kept, ...parts, ...members])]
 }

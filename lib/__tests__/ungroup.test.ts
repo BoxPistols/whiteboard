@@ -106,6 +106,18 @@ describe('フレームを外す', () => {
     expect(selectedIds()).toHaveLength(4)
   })
 
+  it('中のグループも一緒に選んでいれば、消えたグループを選ばず、その中身を選ぶ', () => {
+    setupFrame()
+    board.shape('c', box(200))
+    board.select('a', 'b')
+    store().groupSelection()
+    board.select('frame', board.active().data!.id!)
+    runCommand('ungroup')
+    expect(outline()).toBe('front c b a back')
+    expect(selectedIds().sort()).toEqual(['a', 'b', 'c'])
+    expect(boardIds()).toEqual(expect.arrayContaining(selectedIds()))
+  })
+
   it('下に別のフレームがあれば、中身はそのフレームに入る', () => {
     board.shape('a', box(40))
     board.frame('inner', { left: 0, top: 0, width: 200, height: 200 })
