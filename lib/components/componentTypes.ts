@@ -3,6 +3,7 @@ import type { SerializedObject } from '../editor/objectGraph'
 // インスタンスごとの上書き。要素の nodeId をキーに持つ
 export interface NodeOverride {
   text?: string
+  bold?: boolean
   fill?: string
   stroke?: string
 }

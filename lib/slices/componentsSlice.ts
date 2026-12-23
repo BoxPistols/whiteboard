@@ -8,9 +8,9 @@ import type {
 } from '../components/componentTypes'
 import { COMPONENTS_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
 import {
-  applyOverrides,
   buildContent,
   buildInstance,
+  overrideNodes,
   readPlacement,
   replaceInstance,
   resolveVariant,
@@ -191,12 +191,7 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
       ? canvas?.getObjects().find((o) => o.data?.id === instanceId)
       : getActiveTarget(canvas)
     if (!canvas || !isInstance(target) || !target.data) return
-    const overrides = {
-      ...target.data.overrides,
-      [nodeKey]: { ...target.data.overrides?.[nodeKey], ...patch },
-    }
-    target.data = { ...target.data, overrides }
-    applyOverrides(target, { [nodeKey]: patch })
+    overrideNodes(target, { [nodeKey]: patch })
     target.setCoords()
     canvas.requestRenderAll()
     canvas.fire('object:modified', { target })

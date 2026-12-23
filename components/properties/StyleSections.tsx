@@ -12,6 +12,7 @@ import { BoldIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import PanelSection from '@/components/ui/PanelSection'
 import Segmented from '@/components/ui/Segmented'
+import { useShortcutText } from '@/hooks/useShortcutText'
 import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
 import { hasValue, sharedValue } from '@/lib/editor/selectionValues'
 import { useCanvasStore, type ObjectProperties } from '@/lib/store'
@@ -93,6 +94,7 @@ export function StrokeSection({ props }: SectionProps) {
 
 export function TextSection({ props }: SectionProps) {
   const { update, bind } = useStyle()
+  const textOf = useShortcutText()
   if (!hasValue(props, 'fontSize')) return null
   const isBold = !!sharedValue(props, 'bold')
   return (
@@ -116,6 +118,7 @@ export function TextSection({ props }: SectionProps) {
       <div className="flex items-center justify-between gap-1.5">
         <IconButton
           label={STYLE_LABELS.bold}
+          shortcut={textOf('toggleBold').keys}
           isActive={isBold}
           tipAlign="start"
           onClick={() => update('bold', !isBold)}

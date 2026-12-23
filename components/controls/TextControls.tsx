@@ -5,6 +5,7 @@ import IconButton from '@/components/ui/IconButton'
 import NumberInput from '@/components/ui/NumberInput'
 import PopoverButton from '@/components/ui/PopoverButton'
 import Segmented from '@/components/ui/Segmented'
+import { useShortcutText } from '@/hooks/useShortcutText'
 import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
 import { hasValue, sharedValue } from '@/lib/editor/selectionValues'
 import type { ObjectProperties } from '@/lib/store'
@@ -36,6 +37,7 @@ export default function TextControls({ props, onChange }: TextControlsProps) {
   const size = sharedValue(props, 'fontSize')
   const align = sharedValue(props, 'textAlign')
   const isBold = sharedValue(props, 'bold')
+  const textOf = useShortcutText()
   const { Icon: AlignIcon } =
     TEXT_ALIGN_OPTIONS.find((option) => option.value === align) ?? TEXT_ALIGN_OPTIONS[0]
 
@@ -68,6 +70,7 @@ export default function TextControls({ props, onChange }: TextControlsProps) {
       {hasValue(props, 'bold') && (
         <IconButton
           label={STYLE_LABELS.bold}
+          shortcut={textOf('toggleBold').keys}
           isActive={!!isBold}
           onClick={() => onChange('bold', !isBold)}
         >

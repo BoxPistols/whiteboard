@@ -94,20 +94,23 @@ const placeEditor = ({ editor, node }: TextSession): void => {
   editor.setCoords()
 }
 
-const createEditor = (node: fabric.Object): fabric.Textbox => {
-  const options = isTextObject(node)
-    ? {
-        ...Object.fromEntries(COPIED_TEXT_PROPS.map((key) => [key, node[key]])),
-        splitByGrapheme: node.type === 'textbox',
-        data: {
-          isAutoWidth: node.type !== 'textbox' || !!node.data?.isAutoWidth,
-          wrapWidth: node.data?.wrapWidth,
-        },
-      }
+// 入力欄の書式を、文字を持つ要素に合わせる
+const getEditorStyle = (node: fabric.Object): fabric.ITextboxOptions =>
+  isTextObject(node)
+    ? Object.fromEntries(COPIED_TEXT_PROPS.map((key) => [key, node[key]]))
     : labelTextOptions(node, createLabel(node))
+
+const createEditor = (node: fabric.Object): fabric.Textbox => {
   const text = isTextObject(node) ? (node.text ?? '') : createLabel(node).text
   const editor = new fabric.Textbox(text, {
-    ...options,
+    ...getEditorStyle(node),
+    ...(isTextObject(node) && {
+      splitByGrapheme: node.type === 'textbox',
+      data: {
+        isAutoWidth: node.type !== 'textbox' || !!node.data?.isAutoWidth,
+        wrapWidth: node.data?.wrapWidth,
+      },
+    }),
     originX: 'center',
     originY: 'center',
     minWidth: 1,
@@ -138,9 +141,21 @@ const editInPlace = (
   const textBefore = editor.text ?? ''
   let isLeaving = false
   let isRewritten = false
+  let isOverriding = false
 
-  const setOverride = (key: string, text: string | undefined) =>
+  const setOverride = (key: string, text: string | undefined) => {
+    isOverriding = true
     useCanvasStore.getState().setInstanceOverride(key, { text }, owner.data?.id)
+    isOverriding = false
+  }
+
+  const refreshEditor = () => {
+    if (isTextObject(node)) fitTextWidth(editor)
+    else fitLabelWidth(node, editor)
+    placeEditor(session)
+    markDirty(node)
+    canvas.requestRenderAll()
+  }
 
   // 途中で閉じられても残るよう、書くたびに要素へ書き戻す（部品の中では、置いた先での変更として残す）
   const handleChange = () => {
@@ -152,18 +167,15 @@ const editInPlace = (
       node.data = { ...node.data, label: { ...node.data.label, text } }
       fitLabel(node, internalsOf(editor).calcTextHeight())
     }
-    if (isTextObject(node)) fitTextWidth(editor)
-    else fitLabelWidth(node, editor)
-    placeEditor(session)
-    markDirty(node)
-    canvas.requestRenderAll()
+    refreshEditor()
   }
 
   // 書いている途中で書式を変えたら、入力欄にもすぐに反映する
   const handleStyleChange = ({ target }: fabric.IEvent) => {
-    if (target !== node || !node.data?.label) return
-    editor.set(labelTextOptions(node, node.data.label))
-    handleChange()
+    if (target !== owner || isOverriding) return
+    editor.set(getEditorStyle(node))
+    if (overrideKey) refreshEditor()
+    else handleChange()
   }
 
   const handleExit = () => {

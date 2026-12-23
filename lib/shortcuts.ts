@@ -82,6 +82,7 @@ export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
     ],
     ['edit-duplicate', 'duplicate', 'd', 'meta', '複製', '続けて押すと、同じ間隔で並ぶ'],
     ['edit-delete', 'delete', 'backspace', '', '削除', '選んだ要素を消す'],
+    ['edit-bold', 'toggleBold', 'b', 'meta', '太字', '文字を太くする。もう一度押すと戻る'],
   ]),
   ...define('select', [
     ['edit-select-all', 'selectAll', 'a', 'meta', 'すべて選択', 'ボードの要素をすべて選ぶ'],
