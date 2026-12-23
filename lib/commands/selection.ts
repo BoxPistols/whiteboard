@@ -43,7 +43,7 @@ const show = (canvas: fabric.Canvas, objects: fabric.Object[]): void => {
 }
 
 // 同じ階層にある要素を、奥から順に返す（グループやフレームの中にいるときは、その中だけ）
-const getSiblings = (
+export const getSiblings = (
   canvas: fabric.Canvas,
   layers: Layer[],
   active: fabric.Object | null
