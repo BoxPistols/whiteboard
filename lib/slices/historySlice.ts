@@ -12,6 +12,7 @@ import {
   type BoardRecord,
 } from '../canvas/boardRecord'
 import { revealBox } from '../canvas/clearArea'
+import { listen } from '../canvas/events'
 import { keepOnlyImages } from '../canvas/imageRefs'
 import { internalsOf } from '../canvas/internals'
 import { dropGroupSessions } from '../groups/groupEditing'
@@ -135,9 +136,10 @@ const applyHistorySnapshot = async (
   // 戻す（やり直す）変更は、2つの記録のうち新しい方に残っている
   const { selectedIds: changedIds } = history[Math.max(historyIndex, newIndex)]
   set({ isUndoRedoAction: true, historyIndex: newIndex })
+  // 読み込みを待つ間に保存されることもある。グループが壊れた形で残らないよう、控えは内容と同時に捨てる
+  const unlisten = listen(canvas, { 'canvas:cleared': () => dropGroupSessions(canvas) })
   try {
     canvas.discardActiveObject()
-    dropGroupSessions(canvas)
     const json = readBoard(snapshot.board)
     await new Promise<void>((resolve) => canvas.loadFromJSON(json, () => resolve()))
     // loadFromJSON が保存時点の背景を復元するため、現在のユーザー設定を再適用
@@ -154,6 +156,7 @@ const applyHistorySnapshot = async (
     selectRestored(get, canvas, before, changedIds)
     canvas.requestRenderAll()
   } finally {
+    unlisten()
     set({ isUndoRedoAction: false })
   }
 }

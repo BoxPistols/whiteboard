@@ -3,6 +3,7 @@ import { fabric } from 'fabric'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import { readBoard } from '../canvas/boardRecord'
 import { attachImages } from '../canvas/imageRefs'
+import { serializeCanvas } from '../canvas/serialize'
 import { boxToScreen } from '../canvas/viewport'
 import type { ComponentDefinition } from '../components/componentTypes'
 import { isInstance } from '../components/nodePaths'
@@ -388,6 +389,23 @@ describe('グループの中を編集しているときの取り消し', () => {
     const { objects } = readBoard(history[historyIndex].board)
     expect(objects.map((o) => o.data?.id)).toEqual([group])
     expect(objects[0].objects).toHaveLength(2)
+  })
+
+  it('戻し終える前に書き出しても、グループはまとまった形のまま', async () => {
+    const group = groupShapes()
+    store().revealObject('a')
+    nudge(objectOf('a'), 50)
+    const load = canvas.loadFromJSON.bind(canvas)
+    let during: (string | undefined)[] = []
+    canvas.loadFromJSON = ((json: unknown, callback: () => void) => {
+      during = serializeCanvas(canvas).objects!.map((o) => o.data?.id)
+      return load(json as string, callback)
+    }) as typeof canvas.loadFromJSON
+    await undo()
+    expect(during).toEqual([group])
+    // 読み直した後に、前のグループの控えが残っていない
+    store().exitAllGroups()
+    expect(ids()).toEqual([group])
   })
 
   it('グループにまとめる前まで戻ると、グループは閉じて元の2つになる', async () => {
