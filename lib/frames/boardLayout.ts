@@ -1,11 +1,21 @@
 import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
 import { isConnector } from '../connectors/connectors'
-import { getSceneBox, moveInScene, unionBoxes } from '../geometry/absolute'
-import type { Point2D } from '../geometry/linear'
+import { boxContainsBox, getSceneBox, moveInScene, unionBoxes } from '../geometry/absolute'
+import { isLinearObject, type Point2D } from '../geometry/linear'
 import { getOpenContents, getOpenGroupIds } from '../groups/groupEditing'
-import { arrange, findLayoutIndex, isShifted, sortItems, type LayoutItem } from './frameLayout'
-import type { FrameLayout } from './frameTypes'
+import {
+  arrange,
+  findLayoutIndex,
+  guessDirection,
+  isShifted,
+  shiftUnder,
+  sortItems,
+  sortMovedItems,
+  type LayoutItem,
+  type MovedItems,
+} from './frameLayout'
+import type { FrameLayout, LayoutDirection } from './frameTypes'
 import { getFrameMembers, isFrame } from './frames'
 
 // ボードのフレームの中を、自動で並べる。順はフレームが覚えていて（data.layoutOrder）、
@@ -15,17 +25,20 @@ interface BoardItem extends LayoutItem {
   objects: fabric.Object[]
 }
 
-const NONE: ReadonlySet<string> = new Set()
+const NONE: MovedItems = { ids: new Set() }
 
 const idsOf = (objects: fabric.Object[]): Set<string> =>
   new Set(objects.flatMap((o) => o.data?.id ?? []))
+
+// つなぐ線と、要素の上に描いた線は、並べない
+const isArranged = (obj: fabric.Object): boolean => !isConnector(obj) && !obj.data?.isLoose
 
 // 並べる単位。中を編集しているグループは、出してある中身をまとめて、元のグループ1つとして扱う
 const readItems = (canvas: fabric.StaticCanvas, members: fabric.Object[]): BoardItem[] => {
   const opened = new Set(getOpenContents(canvas))
   const contents = members.filter((o) => opened.has(o))
   const items = members
-    .filter((o) => !opened.has(o) && !isConnector(o))
+    .filter((o) => !opened.has(o) && isArranged(o))
     .map((o) => ({
       id: o.data?.id ?? '',
       objects: [o],
@@ -38,18 +51,19 @@ const readItems = (canvas: fabric.StaticCanvas, members: fabric.Object[]): Board
   return [...items, { id: groupId, objects: contents, box, isHidden: false }]
 }
 
-// 並べる順に返す。movedIds は、覚えている順によらず、いまの位置で入れ直すもの
+// 並べる順に返す
 const readSortedItems = (
   canvas: fabric.StaticCanvas,
   layers: Layer[],
   frame: fabric.Object,
   layout: FrameLayout,
-  movedIds = NONE
+  moved = NONE
 ): BoardItem[] =>
-  sortItems(
+  sortMovedItems(
     layout,
     readItems(canvas, getFrameMembers(canvas, layers, frame)),
-    frame.data?.layoutOrder?.filter((id) => !movedIds.has(id))
+    frame.data?.layoutOrder,
+    moved
   )
 
 const rememberOrder = (frame: fabric.Object, layoutOrder: string[]): void => {
@@ -80,22 +94,25 @@ const applyFrameLayout = (
   canvas: fabric.StaticCanvas,
   layers: Layer[],
   frame: fabric.Object,
-  movedIds: ReadonlySet<string>
+  moved: MovedItems
 ): boolean => {
   const layout = frame.data?.layout
   if (!layout) return false
-  const sorted = readSortedItems(canvas, layers, frame, layout, movedIds)
+  const sorted = readSortedItems(canvas, layers, frame, layout, moved)
   rememberOrder(
     frame,
     sorted.map(({ id }) => id)
   )
   const items = sorted.filter(({ isHidden }) => !isHidden)
   if (items.length === 0) return false
-  const { shifts, ...size } = arrange(
-    layout,
-    getSceneBox(frame),
-    items.map(({ box }) => box)
-  )
+  const boxes = items.map(({ box }) => box)
+  const { shifts, ...size } = arrange(layout, getSceneBox(frame), boxes)
+  getFrameMembers(canvas, layers, frame)
+    .filter((o) => o.data?.isLoose)
+    .forEach((mark) => {
+      const shift = shiftUnder(getSceneBox(mark), boxes, shifts)
+      if (shift && isShifted(shift)) moveInScene(mark, shift.x, shift.y)
+    })
   let isMoved = false
   items.forEach(({ objects }, i) => {
     const shift = shifts[i]
@@ -111,19 +128,46 @@ interface LayoutOptions {
   isTarget?: (frame: fabric.Object) => boolean
   // ドラッグして動かしたもの。離した所の位置で、並びに入れ直す
   moved?: fabric.Object[]
+  // そのうち、つかんで動かしたもの
+  lead?: fabric.Object
 }
 
 export const applyAllFrameLayouts = (
   canvas: fabric.StaticCanvas,
   layers: Layer[],
-  { isTarget = () => true, moved = [] }: LayoutOptions = {}
+  { isTarget = () => true, moved = [], lead }: LayoutOptions = {}
 ): boolean => {
-  const movedIds = idsOf(moved)
+  const movedItems = { ids: idsOf(moved), leadId: lead?.data?.id }
   return canvas
     .getObjects()
     .filter((o) => isFrame(o) && !!o.data?.layout && isTarget(o))
-    .map((frame) => applyFrameLayout(canvas, layers, frame, movedIds))
+    .map((frame) => applyFrameLayout(canvas, layers, frame, movedItems))
     .some(Boolean)
+}
+
+// 要素の置き方から、フレームの中を横と縦のどちらに並べるかを決める
+export const guessLayoutDirection = (objects: fabric.Object[]): LayoutDirection =>
+  guessDirection(objects.filter((o) => o.visible !== false && isArranged(o)).map(getSceneBox))
+
+// 並べる要素の上に描いた下線や書き込みに、描いた所に残す印を付ける。並べると、要素の間へ飛んでしまう
+export const keepMarksInPlace = (
+  canvas: fabric.StaticCanvas,
+  layers: Layer[],
+  drawn: fabric.Object[]
+): void => {
+  const marks = drawn.filter((o) => (isLinearObject(o) || o.type === 'path') && isArranged(o))
+  if (marks.length === 0) return
+  const frames = canvas.getObjects().filter((o) => isFrame(o) && !!o.data?.layout)
+  marks.forEach((mark) => {
+    const box = getSceneBox(mark)
+    const members = frames
+      .map((frame) => getFrameMembers(canvas, layers, frame))
+      .find((objects) => objects.includes(mark))
+    const isOver = members?.some(
+      (o) => !drawn.includes(o) && isArranged(o) && boxContainsBox(getSceneBox(o), box)
+    )
+    if (isOver) mark.data = { ...mark.data, isLoose: true }
+  })
 }
 
 // objects がどれも、同じフレームの並びに入っているとき、そのフレーム。
@@ -189,41 +233,38 @@ export const placeCopiesInLayouts = (canvas: fabric.StaticCanvas, ids: Map<strin
     rememberOrder(frame, [...order.slice(0, last + 1), ...copies, ...order.slice(last + 1)])
   })
 
-// 動かしているものを、いま離したら入る所。並べる向きを横切る線の両端で表す
-export const findDropLines = (
+// 動かしているものを、いま離したら入る所。lead は、つかんで動かしているもの。
+// 並べる向きを横切る線の両端で表す
+export const findDropLine = (
   canvas: fabric.StaticCanvas,
   layers: Layer[],
   frame: fabric.Object,
-  moving: fabric.Object[]
-): [Point2D, Point2D][] => {
+  moving: fabric.Object[],
+  lead = moving[0]
+): [Point2D, Point2D] | null => {
   const layout = frame.data?.layout
-  if (!layout) return []
+  if (!layout || !isArranged(lead)) return null
   const movingIds = idsOf(moving)
   const placed = readSortedItems(canvas, layers, frame, layout).filter(
     ({ id, isHidden }) => !isHidden && !movingIds.has(id)
   )
-  if (placed.length === 0) return []
+  if (placed.length === 0) return null
   const { gap, padding } = layout
   const isRow = layout.direction === 'row'
   const { left, top, width, height } = getSceneBox(frame)
-  const start = isRow ? left : top
-  const positions = moving
-    .filter((o) => !isConnector(o))
-    .map((o) => {
-      const index = findLayoutIndex(layout, placed, getSceneBox(o))
-      if (index === 0) return start + Math.max(0, padding - gap / 2)
-      const { box } = placed[index - 1]
-      return (isRow ? box.left + box.width : box.top + box.height) + gap / 2
-    })
-  return [...new Set(positions)].map((at) =>
-    isRow
-      ? [
-          { x: at, y: top + padding },
-          { x: at, y: top + height - padding },
-        ]
-      : [
-          { x: left + padding, y: at },
-          { x: left + width - padding, y: at },
-        ]
-  )
+  const index = findLayoutIndex(layout, placed, getSceneBox(lead))
+  const { box } = placed[Math.max(0, index - 1)]
+  const at =
+    index === 0
+      ? (isRow ? left : top) + Math.max(0, padding - gap / 2)
+      : (isRow ? box.left + box.width : box.top + box.height) + gap / 2
+  return isRow
+    ? [
+        { x: at, y: top + padding },
+        { x: at, y: top + height - padding },
+      ]
+    : [
+        { x: left + padding, y: at },
+        { x: left + width - padding, y: at },
+      ]
 }

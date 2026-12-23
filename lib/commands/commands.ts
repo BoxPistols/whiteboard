@@ -11,7 +11,7 @@ import { getLastPointer } from '../editor/pointerPosition'
 import { canFocusSelectionBar, focusSelectionBar } from '../editor/selectionBar'
 import type { StackMode } from '../editor/stackOrder'
 import { pasteFromMenu, writeSystemClipboard } from '../editor/systemClipboard'
-import { DEFAULT_LAYOUT, isFrame } from '../frames/frames'
+import { isFrame } from '../frames/frames'
 import { useCanvasStore } from '../store'
 import { isUngroupable } from '../slices/ungroup'
 import { getActiveTarget } from '../text/editingOwner'
@@ -195,7 +195,7 @@ const structureCommands: CommandTable = {
       isFrame(context.active) || structureCommands.frameSelection.isEnabled?.(context) === true,
     run: ({ state, active }) => {
       if (isFrame(active)) state.setFrameLayout(active.data?.layout ? null : {})
-      else state.frameSelection(DEFAULT_LAYOUT)
+      else state.frameSelection({})
     },
   },
   // フレームは、1つだけ選んでいても、中身ごと部品にできる

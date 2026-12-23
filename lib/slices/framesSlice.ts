@@ -2,14 +2,15 @@ import type { StateCreator } from 'zustand'
 import type { fabric } from 'fabric'
 import type { CanvasStore } from '../store'
 import { editScopeOf } from '../components/editScope'
-import { applyAllFrameLayouts } from '../frames/boardLayout'
+import { applyAllFrameLayouts, guessLayoutDirection } from '../frames/boardLayout'
 import type { FrameLayout } from '../frames/frameTypes'
 import {
+  createDropParents,
   createFrame,
   DEFAULT_LAYOUT,
   getFrameIndex,
+  getFrameMembers,
   isFrame,
-  settledParentIdFor,
 } from '../frames/frames'
 import { boxContainsBox, getSceneBox, unionBoxes } from '../geometry/absolute'
 import { leaveContainers } from '../editor/boardStack'
@@ -21,19 +22,26 @@ import { getSelectedRoots, refitSelection, takeSelectedRoots } from '../editor/o
 
 const FRAME_PADDING = 24
 
+const dropLooseMark = (obj: fabric.Object): void => {
+  const { isLoose: _isLoose, ...data } = obj.data ?? {}
+  obj.data = data
+}
+
 // フレーム（中の要素と一緒に動く枠）と、中身の自動配置を扱うスライス。
 export interface FramesSlice {
   // 描いたフレームを加える。完全に囲まれた要素は、その中身になる
   addFrame: (frame: fabric.Object) => void
   // 選択中の要素を囲むフレームを作る。layout を渡すと、中を自動で並べる
-  frameSelection: (layout?: FrameLayout) => void
+  // （向きを渡さなければ、いまの置き方から決める）
+  frameSelection: (layout?: Partial<FrameLayout>) => void
   // フレームの自動配置を設定する（null で解除）
   setFrameLayout: (patch: Partial<FrameLayout> | null) => void
   // フレームの見出しを変える（レイヤーの名前も変えるときは updateLayerName を使う）
   renameFrame: (objectId: string, name: string) => void
   // 自動で並べるフレームを整える。moved には、ドラッグして動かした要素を渡す
-  // （属するフレームと、並びの中の順を、離した所の位置から決め直す）
-  settleFrames: (moved?: fabric.Object[]) => void
+  // （属するフレームと、並びの中の順を、離した所の位置から決め直す）。
+  // lead は、つかんで動かしたもの。自動で並べるフレームには、これに合わせて、全部を続けて入れる
+  settleFrames: (moved?: fabric.Object[], lead?: fabric.Object) => void
 }
 
 export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> = (set, get) => ({
@@ -73,7 +81,13 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
       '',
       getBoardTone(get())
     )
-    frame.data = { ...frame.data, name: autoLayerName(frame, layers), ...(layout && { layout }) }
+    frame.data = {
+      ...frame.data,
+      name: autoLayerName(frame, layers),
+      ...(layout && {
+        layout: { ...DEFAULT_LAYOUT, direction: guessLayoutDirection(roots), ...layout },
+      }),
+    }
     const index = canvas.getObjects().indexOf(roots[0])
     get().insertObjects([frame], { parentId: null, members: roots, index })
   },
@@ -81,7 +95,10 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
     const canvas = get().fabricCanvas
     const frame = getActiveTarget(canvas)
     if (!canvas || !isFrame(frame)) return
-    const layout = patch ? { ...DEFAULT_LAYOUT, ...frame.data?.layout, ...patch } : undefined
+    const { layout: current } = frame.data ?? {}
+    const members = () => getFrameMembers(canvas, get().layers, frame)
+    const base = current ?? { ...DEFAULT_LAYOUT, direction: guessLayoutDirection(members()) }
+    const layout = patch ? { ...base, ...patch } : undefined
     const { layoutOrder, ...data } = frame.data ?? {}
     // やめている間に置き直したら、次に並べるときは、その位置から順を決める
     frame.data = { ...data, layout, ...(layout && layoutOrder && { layoutOrder }) }
@@ -96,7 +113,7 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
     frame.data = { ...frame.data, name }
     canvas.requestRenderAll()
   },
-  settleFrames: (moved = []) => {
+  settleFrames: (moved = [], lead) => {
     const { fabricCanvas: canvas, layers, openGroupIds, componentEdit } = get()
     if (!canvas) return
     const isTarget = editScopeOf(componentEdit)
@@ -104,10 +121,11 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
       const byObject = new Map(layers.map((l) => [l.objectId, l]))
       const layerOf = (obj: fabric.Object) => byObject.get(obj.data?.id ?? '')
       const parents = new Map<string, string | null>()
+      const parentOf = createDropParents(canvas, layers, lead, isTarget)
       moved.forEach((obj) => {
         const layer = layerOf(obj)
         if (!layer || isFrame(obj) || !isTarget(obj)) return
-        const next = settledParentIdFor(canvas, layers, obj, isTarget)
+        const next = parentOf(obj)
         if (next !== (layer.parentId ?? null)) parents.set(layer.id, next)
       })
       if (parents.size > 0) {
@@ -117,13 +135,15 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
           ),
         })
         const changed = moved.filter((o) => parents.has(layerOf(o)?.id ?? ''))
+        // ほかへ移した線は、ふつうの要素として並べる
+        changed.filter((o) => o.data?.isLoose).forEach((o) => dropLooseMark(o))
         leaveContainers(canvas, layers, get().layers, changed)
         get().syncLayerOrder(changed)
       }
     }
     // 表の大きさが変わると、それを並べるフレームも変わる
     const isTableChanged = settleTables(canvas)
-    const isMoved = applyAllFrameLayouts(canvas, get().layers, { isTarget, moved })
+    const isMoved = applyAllFrameLayouts(canvas, get().layers, { isTarget, moved, lead })
     if (!isMoved && !isTableChanged) return
     refitSelection(canvas)
     canvas.requestRenderAll()

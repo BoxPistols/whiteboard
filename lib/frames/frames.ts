@@ -156,6 +156,34 @@ export const settledParentIdFor = (
   return frameLayerIdFor(canvas, layers, obj, isTarget)
 }
 
+// 一緒に動かしている要素の、離したら入る親を求める関数を作る。自動で並べるフレームに入るかどうかは、
+// つかんでいるもの（lead）で決める。要素ごとに決めると、片方だけが入ったり、外へ落ちたりする
+export const createDropParents = (
+  canvas: fabric.StaticCanvas,
+  layers: Layer[],
+  lead: fabric.Object | undefined,
+  isTarget = anyFrame
+): ((obj: fabric.Object) => string | null) => {
+  const { byId } = getLayerTree(layers)
+  const isInFolder = (obj: fabric.Object): boolean => {
+    const layer = layers.find((l) => l.objectId === obj.data?.id)
+    const parent = layer?.parentId ? byId.get(layer.parentId) : undefined
+    return !!parent && parent.type !== 'SECTION'
+  }
+  const layoutIds = new Set(
+    canvas.getObjects().flatMap((o) => (isFrame(o) && o.data?.layout ? (o.data.id ?? []) : []))
+  )
+  const isLaidOut = (id: string | null): boolean =>
+    layoutIds.has(byId.get(id ?? '')?.objectId ?? '')
+  const parentOf = (obj: fabric.Object) => settledParentIdFor(canvas, layers, obj, isTarget)
+  if (!lead || isInFolder(lead)) return parentOf
+  const shared = parentOf(lead)
+  return (obj) => {
+    const own = parentOf(obj)
+    return !isInFolder(obj) && (isLaidOut(shared) || isLaidOut(own)) ? shared : own
+  }
+}
+
 // 選択と一緒に動かす要素。選択中のフレームの中身のうち、それ自体は選ばれていないもの
 export const getFollowers = (
   canvas: fabric.StaticCanvas,

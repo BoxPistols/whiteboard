@@ -1,8 +1,9 @@
 import type { fabric } from 'fabric'
 import { isConnector } from '../connectors/connectors'
-import { arrange, isShifted } from '../frames/frameLayout'
+import { arrange, isShifted, shiftUnder } from '../frames/frameLayout'
 import { setFrameSize } from '../frames/boardLayout'
 import type { SceneBox } from '../geometry/absolute'
+import type { Point2D } from '../geometry/linear'
 import { getParentPlaneBox, refitGroupInPlace } from '../geometry/resize'
 import { alignTableRows, isTableCell } from '../geometry/tableRows'
 import { markDirty } from '../label/shapeLabel'
@@ -22,15 +23,21 @@ const arrangeFrame = (frame: fabric.Object, siblings: fabric.Object[], scale: nu
   const byNode = new Map(siblings.map((o) => [o.data?.nodeId, o]))
   const items = members
     .flatMap((nodeId) => byNode.get(nodeId) ?? [])
-    .filter((o) => o.visible !== false && !isConnector(o))
+    .filter((o) => o.visible !== false && !isConnector(o) && !o.data?.isLoose)
   if (items.length === 0) return false
   const scaled = { ...layout, gap: layout.gap * scale, padding: layout.padding * scale }
-  const { shifts, ...size } = arrange(scaled, boxOf(frame), items.map(boxOf))
-  items.forEach((item, i) => {
-    if (!isShifted(shifts[i])) return
-    item.set({ left: (item.left ?? 0) + shifts[i].x, top: (item.top ?? 0) + shifts[i].y })
-    item.setCoords()
-  })
+  const boxes = items.map(boxOf)
+  const { shifts, ...size } = arrange(scaled, boxOf(frame), boxes)
+  const move = (obj: fabric.Object, shift: Point2D | undefined) => {
+    if (!shift || !isShifted(shift)) return
+    obj.set({ left: (obj.left ?? 0) + shift.x, top: (obj.top ?? 0) + shift.y })
+    obj.setCoords()
+  }
+  members
+    .flatMap((nodeId) => byNode.get(nodeId) ?? [])
+    .filter((o) => o.data?.isLoose)
+    .forEach((mark) => move(mark, shiftUnder(boxOf(mark), boxes, shifts)))
+  items.forEach((item, i) => move(item, shifts[i]))
   return setFrameSize(frame, size) || shifts.some(isShifted)
 }
 

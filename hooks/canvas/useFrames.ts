@@ -4,10 +4,11 @@ import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT } from '@/lib/canvas/pointerAction'
 import { boxToScreen, toScreen } from '@/lib/canvas/viewport'
 import { editScopeOf } from '@/lib/components/editScope'
+import { isConnector } from '@/lib/connectors/connectors'
 import { frameLayerAt, getLayerTree } from '@/lib/editor/layerTree'
 import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { SELECTION_COLOR } from '@/lib/editor/uiColors'
-import { findDropLines } from '@/lib/frames/boardLayout'
+import { findDropLine } from '@/lib/frames/boardLayout'
 import { drawFrameTitles } from '@/lib/frames/frameTitle'
 import { getFollowers, isFrame, settledParentIdFor } from '@/lib/frames/frames'
 import { getSceneBox } from '@/lib/geometry/absolute'
@@ -27,12 +28,27 @@ const placeFollowers = (followers: Follower[], dx: number, dy: number): void =>
     obj.setCoords()
   })
 
+// 動かしているもののうち、つかんだもの（押した所にあるか、いちばん近いもの）。
+// フレームは入れ子にしないため、つなぐ線は並べないため、ほかに無いときだけ数える
+const findLead = (objects: fabric.Object[], at: Point2D): fabric.Object | undefined => {
+  const contents = objects.filter((o) => !isFrame(o))
+  const arranged = contents.filter((o) => !isConnector(o))
+  const distanceTo = (obj: fabric.Object): number => {
+    const { left, top, width, height } = getSceneBox(obj)
+    const dx = Math.max(left - at.x, 0, at.x - left - width)
+    const dy = Math.max(top - at.y, 0, at.y - top - height)
+    return Math.hypot(dx, dy)
+  }
+  return (arranged.length > 0 ? arranged : contents)
+    .map((obj) => ({ obj, distance: distanceTo(obj) }))
+    .sort((a, b) => a.distance - b.distance)[0]?.obj
+}
+
 // いま離したら中に入るフレーム
-const findDropFrame = (canvas: fabric.Canvas, moving: fabric.Object[]): fabric.Object | null => {
+const findDropFrame = (canvas: fabric.Canvas, lead: fabric.Object): fabric.Object | null => {
   const { layers, openGroupIds, componentEdit } = useCanvasStore.getState()
-  const [first] = moving.filter((o) => !isFrame(o))
-  if (!first || openGroupIds.length > 0) return null
-  const parentId = settledParentIdFor(canvas, layers, first, editScopeOf(componentEdit))
+  if (openGroupIds.length > 0) return null
+  const parentId = settledParentIdFor(canvas, layers, lead, editScopeOf(componentEdit))
   const layer = frameLayerAt(getLayerTree(layers), parentId)
   return canvas.getObjects().find((o) => !!layer && o.data?.id === layer.objectId) ?? null
 }
@@ -43,25 +59,29 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
     if (!canvas) return
     let followers: Follower[] = []
     let dropFrame: fabric.Object | null = null
-    let dropLines: [Point2D, Point2D][] = []
+    let dropLine: [Point2D, Point2D] | null = null
+    let lead: fabric.Object | undefined
 
     const setDropFrame = (frame: fabric.Object | null, moving: fabric.Object[] = []) => {
       dropFrame = frame
-      dropLines = frame
-        ? findDropLines(canvas, useCanvasStore.getState().layers, frame, moving)
-        : []
+      dropLine = frame
+        ? findDropLine(canvas, useCanvasStore.getState().layers, frame, moving, lead)
+        : null
       // フレームより奥にある要素は、中に入れようとしている間だけ手前に描く（隠れて見えなくなるため）
       const objects = canvas.getObjects()
       const isBehind = !!frame && moving.some((o) => objects.indexOf(o) < objects.indexOf(frame))
       canvas.preserveObjectStacking = !isBehind
     }
 
-    const handleStart = ({ transform }: CanvasEvent) => {
+    const handleStart = ({ transform, e }: CanvasEvent) => {
       followers = []
+      lead = undefined
       setDropFrame(null)
       if (!transform || transform.action !== 'drag') return
       const { layers } = useCanvasStore.getState()
-      followers = getFollowers(canvas, layers, selectedObjectsOf(transform.target)).map((obj) => ({
+      const moving = selectedObjectsOf(transform.target)
+      lead = findLead(moving, canvas.getPointer(e))
+      followers = getFollowers(canvas, layers, moving).map((obj) => ({
         obj,
         start: { x: obj.left ?? 0, y: obj.top ?? 0 },
       }))
@@ -72,7 +92,7 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
       const { left = 0, top = 0 } = transform.original as { left?: number; top?: number }
       placeFollowers(followers, (target.left ?? 0) - left, (target.top ?? 0) - top)
       const moving = selectedObjectsOf(target)
-      setDropFrame(findDropFrame(canvas, moving), moving)
+      setDropFrame(lead ? findDropFrame(canvas, lead) : null, moving)
     }
 
     const finish = () => {
@@ -84,7 +104,8 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
       finish()
       const { settleFrames, isUndoRedoAction } = useCanvasStore.getState()
       if (isUndoRedoAction) return
-      settleFrames(target && transform?.action === 'drag' ? selectedObjectsOf(target) : [])
+      const isDragged = !!target && transform?.action === 'drag'
+      settleFrames(isDragged ? selectedObjectsOf(target) : [], isDragged ? lead : undefined)
     }
 
     const handleAfterRender = (event: CanvasEvent) => {
@@ -97,13 +118,13 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
       ctx.strokeStyle = SELECTION_COLOR
       ctx.lineWidth = DROP_LINE_WIDTH
       ctx.strokeRect(left, top, width, height)
-      ctx.beginPath()
-      dropLines.forEach((line) => {
-        const [from, to] = line.map((p) => toScreen(canvas, p))
+      if (dropLine) {
+        const [from, to] = dropLine.map((p) => toScreen(canvas, p))
+        ctx.beginPath()
         ctx.moveTo(from.x, from.y)
         ctx.lineTo(to.x, to.y)
-      })
-      ctx.stroke()
+        ctx.stroke()
+      }
       ctx.restore()
     }
 

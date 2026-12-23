@@ -3,9 +3,10 @@ import type { fabric } from 'fabric'
 import { setupComponentBoard, childrenOf } from '@/tests/componentBoard'
 import { internalsOf, type ActiveTransform } from '../canvas/internals'
 import { runCommand } from '../commands/commands'
+import { createLinear, type DrawStyle } from '../editor/shapeFactory'
 import { captureNodes } from '../components/captureNodes'
-import { findDropLines, stepItems } from '../frames/boardLayout'
-import { sortItems } from '../frames/frameLayout'
+import { findDropLine, stepItems } from '../frames/boardLayout'
+import { guessDirection, sortItems } from '../frames/frameLayout'
 import type { FrameLayout } from '../frames/frameTypes'
 import { getSceneBox } from '../geometry/absolute'
 import { resizeObjectTo } from '../geometry/resize'
@@ -19,6 +20,10 @@ vi.mock('../storage', () => ({
   loadLibraryRecord: vi.fn().mockResolvedValue(null),
 }))
 
+const STYLE: DrawStyle = {
+  defaults: { fill: '', stroke: '#111111', strokeWidth: 2, textFill: '', stickyColor: '' },
+  theme: 'light',
+}
 const ROW: FrameLayout = { direction: 'row', gap: 16, padding: 24, align: 'center' }
 const COLUMN: FrameLayout = { ...ROW, direction: 'column' }
 
@@ -314,29 +319,117 @@ describe('並べるフレームの中での矢印キー', () => {
   })
 })
 
+describe('いくつか一緒に動かしたとき', () => {
+  // lead をつかんで、全部を dx だけ動かして離す
+  const dragAll = (ids: string[], lead: string, dx: number, dy = 0) => {
+    const objects = ids.map(board.find)
+    objects.forEach((o) => {
+      o.set({ left: o.left! + dx, top: o.top! + dy })
+      o.setCoords()
+    })
+    store().settleFrames(objects, board.find(lead))
+  }
+
+  it('つかんだものが入る所に、元の順のまま続けて入る', () => {
+    setupFrame(['a', 'b', 'c', 'd'])
+    dragAll(['b', 'c'], 'c', 140)
+    expect(placed()).toEqual(['a', 'd', 'b', 'c'])
+    dragAll(['b', 'c'], 'b', -200)
+    expect(placed()).toEqual(['b', 'c', 'a', 'd'])
+  })
+
+  it('外にある2つを、まとめて入れたり、出したりできる', () => {
+    setupFrame(['a', 'b'])
+    board.shape('x', { left: 40, top: 400, width: 40, height: 40 })
+    board.shape('y', { left: 400, top: 400, width: 40, height: 40 })
+    dragAll(['x', 'y'], 'x', 0, -360)
+    expect(placed()).toEqual(expect.arrayContaining(['a', 'b', 'x', 'y']))
+    dragAll(['x', 'y'], 'x', 0, 600)
+    expect(placed()).toEqual(['a', 'b'])
+  })
+})
+
+describe('向きの決め方', () => {
+  const box = (left: number, top: number, width: number, height = 20) => ({
+    left,
+    top,
+    width,
+    height,
+  })
+
+  it('縦に並んだ長さの違う文は縦、横に並んだものは横にする', () => {
+    expect(guessDirection([box(0, 0, 400), box(0, 30, 60), box(0, 60, 200)])).toBe('column')
+    expect(guessDirection([box(0, 0, 40, 300), box(60, 0, 40, 20)])).toBe('row')
+    expect(guessDirection([box(0, 0, 10), box(20, 100, 10), box(40, 200, 10)])).toBe('column')
+    expect(guessDirection([])).toBe('row')
+  })
+
+  it('左をそろえて縦に置いたものは、上からの順のまま縦に並ぶ', () => {
+    board.shape('long', { left: 0, top: 0, width: 300, height: 40 })
+    board.shape('short', { left: 0, top: 60, width: 60, height: 40 })
+    board.shape('middle', { left: 0, top: 120, width: 150, height: 40 })
+    board.select('long', 'short', 'middle')
+    runCommand('autoLayout')
+    expect(board.active().data).toMatchObject({
+      layout: { direction: 'column' },
+      layoutOrder: ['long', 'short', 'middle'],
+    })
+  })
+})
+
+describe('並べた要素の上に描いた線', () => {
+  const draw = ([x1, y1]: [number, number], [x2, y2]: [number, number]) => {
+    const line = createLinear('arrow', { x: x1, y: y1 }, { x: x2, y: y2 }, STYLE)
+    store().insertObjects([line])
+    return line
+  }
+
+  it('並びに入らず描いた所に残り、要素がずれると一緒に動く', () => {
+    const frame = setupFrame(['a', 'b'])
+    const { width } = getSceneBox(frame)
+    const before = getSceneBox(board.find('b'))
+    const y = before.top + 30
+    const mark = draw([before.left + 10, y], [before.left + 60, y])
+    expect(getSceneBox(frame).width).toBeCloseTo(width)
+    expect(frame.data?.layoutOrder).toEqual(['a', 'b'])
+    const { left } = getSceneBox(mark)
+    board.find('a').set({ width: 180 })
+    store().settleFrames()
+    expect(getSceneBox(board.find('b')).left - before.left).toBeCloseTo(100)
+    expect(getSceneBox(mark).left - left).toBeCloseTo(100)
+  })
+
+  it('要素からはみ出す線は、これまでどおり並べる', () => {
+    const frame = setupFrame(['a', 'b'])
+    const { top } = getSceneBox(frame)
+    const line = draw([30, top + 40], [200, top + 40])
+    expect(frame.data?.layoutOrder).toContain(line.data?.id)
+  })
+})
+
 describe('入る所の線', () => {
   it('離したら入る、要素の間に出る', () => {
     const frame = setupFrame(['a', 'b', 'c'])
     const lineFor = (left: number) => {
       const moving = board.find('c')
       moving.set({ left })
-      return findDropLines(board.canvas, store().layers, frame, [moving])
+      return findDropLine(board.canvas, store().layers, frame, [moving])
     }
     const { left, width } = getSceneBox(board.find('a'))
-    const [[between]] = lineFor(80)
+    const [between] = lineFor(80)!
     expect(between.x).toBeCloseTo(left + width + 8)
-    const [[first, end]] = lineFor(-30)
+    const [first, end] = lineFor(-30)!
     expect(first.x).toBeCloseTo(16)
     expect([first.y, end.y]).toEqual([24, getSceneBox(frame).height - 24])
   })
 
   it('自動で並べていないフレームや、ほかに何も無いフレームでは出ない', () => {
     const frame = setupFrame(['a'])
-    expect(findDropLines(board.canvas, store().layers, frame, [board.find('a')])).toEqual([])
+    expect(findDropLine(board.canvas, store().layers, frame, [board.find('a')])).toBeNull()
     board.select('frame')
     store().setFrameLayout(null)
     board.shape('b', { left: 30, top: 30, width: 10, height: 10 })
-    expect(findDropLines(board.canvas, store().layers, frame, [board.find('b')])).toEqual([])
+    expect(findDropLine(board.canvas, store().layers, frame, [board.find('b')])).toBeNull()
   })
 })
 
