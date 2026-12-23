@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { addBoardInput } from '@/tests/boardInput'
 import TextInput from '../TextInput'
 
 type Props = Partial<ComponentProps<typeof TextInput>>
@@ -135,4 +136,17 @@ describe('TextInput（文字の入力欄）', () => {
     show({ isMultiline: true, value })
     expect(input()).toHaveAttribute('rows', String(rows))
   })
+
+  it.each(['Enter', 'Escape'])(
+    'ボードの文字を書いている途中なら、%s で欄を離れた後、続きを書ける',
+    async (key) => {
+      const user = userEvent.setup()
+      const board = addBoardInput()
+      show()
+      await user.keyboard(`ボタン{${key}}`)
+      expect(board).toHaveFocus()
+      expect(board).toHaveValue('')
+      board.remove()
+    }
+  )
 })
