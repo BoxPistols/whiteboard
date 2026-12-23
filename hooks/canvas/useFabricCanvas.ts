@@ -45,6 +45,8 @@ export const useFabricCanvas = (ref: RefObject<HTMLCanvasElement | null>): fabri
       height: container.clientHeight,
       // Shift を押しながら辺のつまみを動かしても、斜めにゆがまないようにする
       altActionKey: 'none',
+      // 縦横比を保つか自由に変えるかは、要素ごとに決める（useSmartResize）
+      uniScaleKey: 'none',
     } as fabric.ICanvasOptions)
     const unlisten = listen(next, {
       'object:added': ({ target }) => {

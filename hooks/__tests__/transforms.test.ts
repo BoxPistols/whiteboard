@@ -2,8 +2,10 @@ import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fabric } from 'fabric'
 import { useRotationSnap } from '@/hooks/canvas/useRotationSnap'
+import { useSmartResize } from '@/hooks/canvas/useSmartResize'
 import { applySelectionStyle } from '@/lib/editor/objectBehavior'
 import { createBoxShape, type DrawStyle } from '@/lib/editor/shapeFactory'
+import { getObjectSize } from '@/lib/geometry/resize'
 import { useCanvasStore } from '@/lib/store'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import { createPointer } from '@/tests/pointer'
@@ -22,6 +24,12 @@ const makeShape = (left: number, top: number, width: number, height: number) => 
   return rect
 }
 
+const makePen = (left: number, top: number) => {
+  const pen = new fabric.Path('M 0 0 L 100 50', { left, top, fill: '', stroke: '#111111' })
+  canvas.add(pen)
+  return pen
+}
+
 const handleOf = (obj: fabric.Object, key: string) => {
   obj.setCoords()
   const { x, y } = (obj.oCoords as unknown as Record<string, { x: number; y: number }>)[key]
@@ -36,6 +44,7 @@ beforeEach(() => {
     height: 600,
     preserveObjectStacking: true,
     uniformScaling: false,
+    uniScaleKey: 'none',
   })
   // 描画の予約が、テストの終了後に実行されないようにする
   canvas.requestRenderAll = () => canvas
@@ -87,5 +96,48 @@ describe('角度をそろえながら回す', () => {
     const group = new fabric.Group([makeShape(100, 100, 120, 40), makeShape(100, 160, 40, 40)])
     canvas.add(group)
     expectTurned(group, rotate(group, 32), 30)
+  })
+})
+
+describe('つまみを引いて大きさを変える', () => {
+  beforeEach(() => {
+    renderHook(() => useSmartResize(canvas))
+  })
+
+  const pull = (obj: fabric.Object, key: string, dx: number, dy: number, init?: MouseEventInit) => {
+    canvas.setActiveObject(obj)
+    const from = handleOf(obj, key)
+    pointer.drag(from, { x: from.x + dx, y: from.y + dy }, init)
+  }
+
+  it('太い線を含むグループも、角がポインターに付いてくる', () => {
+    const pen = makePen(200, 100)
+    pen.set({ strokeWidth: 20, data: { lockAspect: false } })
+    const group = new fabric.Group([makeShape(100, 100, 80, 80), pen])
+    canvas.add(group)
+    const before = getObjectSize(group)
+    pull(group, 'br', 120, 90)
+    const after = getObjectSize(group)
+    expect(after.width - before.width).toBeCloseTo(120, 0)
+    expect(after.height - before.height).toBeCloseTo(90, 0)
+    expect(pen.strokeWidth).toBe(20)
+  })
+
+  it('ペンの線を含む選択は縦横比を保ち、Shift を押している間だけ自由に変わる', () => {
+    const selectWithPen = () => {
+      const pen = makePen(300, 200)
+      const shape = makeShape(100, 200, 100, 50)
+      return { pen, shape, selection: new fabric.ActiveSelection([pen, shape], { canvas }) }
+    }
+    const kept = selectWithPen()
+    pull(kept.selection, 'br', 100, 200)
+    expect(kept.pen.scaleX).toBeCloseTo(kept.pen.scaleY ?? 0)
+    expect(kept.shape.width).toBeGreaterThan(110)
+    canvas.discardActiveObject()
+
+    const free = selectWithPen()
+    pull(free.selection, 'br', 0, 200, { shiftKey: true })
+    expect(free.pen.scaleX).toBeCloseTo(1, 1)
+    expect(free.pen.scaleY).toBeGreaterThan(2)
   })
 })

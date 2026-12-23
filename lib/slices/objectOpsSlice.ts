@@ -22,7 +22,6 @@ import { getActiveTarget } from '../text/editingOwner'
 import { isTextObject } from '../text/textTypes'
 import type { BindableProp } from '../tokens/tokenConstants'
 import { applyResolvedValue, coerceForProp, resolveToken } from '../tokens/tokenResolver'
-import { recordInstanceResize } from './componentsSlice'
 import { getDefaultBackground } from './themeSlice'
 
 const AUTO_INVERT_KEY = 'twb-auto-invert-text'
@@ -88,14 +87,13 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
     // デフォルト ON（既定色テキストのみ背景に応じて自動反転）
     autoInvertText: true,
     updateObjectProperty: (key, value) => {
-      const { fabricCanvas: canvas, layers, theme } = get()
+      const { fabricCanvas: canvas, layers, theme, scaleMode: isScale } = get()
       const active = getActiveTarget(canvas)
       if (!canvas || !active) return
       const targets = selectedObjectsOf(active)
       targets.forEach((obj) => {
         const before = getSceneBox(obj)
-        applyProperty(obj, key, value, theme)
-        if (key === 'width' || key === 'height') recordInstanceResize(obj)
+        applyProperty(obj, key, value, theme, { isScale })
         if (isFrame(obj) && (key === 'left' || key === 'top')) {
           // フレームを動かしたら、中の要素も一緒に動かす
           const after = getSceneBox(obj)

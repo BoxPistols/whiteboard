@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
 import { useCanvasStore } from '../store'
 import { createLayersFor } from '../editor/layerFactory'
+import { isAspectLocked } from '../editor/objectProps'
 import { selectObjects } from '../editor/objectGraph'
 import { applyResize, captureGeometry, getObjectSize } from '../geometry/resize'
 import { recordInstanceResize } from '../slices/componentsSlice'
@@ -141,6 +142,62 @@ describe('コンポーネント', () => {
     expect(childrenOf(instance)[0].fill).toBe('#00ff00')
     expect(getObjectSize(instance)).toEqual({ width: 440, height: 100 })
     expect(getObjectSize(updated)).toEqual(resized)
+  })
+
+  describe('大きさを変えて置いたもの', () => {
+    const addPen = (id: string, left: number) => {
+      const pen = new fabric.Path('M 0 0 L 100 50', { left, fill: '', stroke: '#111' })
+      pen.set({ strokeWidth: 20, data: { id } })
+      canvas.add(pen)
+      useCanvasStore.setState((s) => ({ layers: [...createLayersFor(pen), ...s.layers] }))
+      return pen
+    }
+    const registerSketch = async () => {
+      selectObjects(canvas, [addShape('bg', 0), addPen('pen', 90)])
+      await store().createComponentFromSelection()
+      return canvas.getObjects()[0]
+    }
+    const penOf = (instance: fabric.Object) => childrenOf(instance)[1]
+
+    it('幅や高さは入れた値になり、元の部品を直した後も変わらない', async () => {
+      await registerSketch()
+      store().setLockAspect(false)
+      store().updateObjectProperty('height', 260)
+      store().updateObjectProperty('width', 300)
+      const size = getObjectSize(canvas.getObjects()[0])
+      expect(size.width).toBeCloseTo(300, 1)
+      expect(size.height).toBeCloseTo(260, 1)
+      useCanvasStore.setState(({ components: [c] }) => ({ components: [{ ...c, version: 2 }] }))
+      await store().syncCanvasInstances()
+      const rebuilt = canvas.getObjects()[0]
+      expect(rebuilt.data?.componentVersion).toBe(2)
+      expect(getObjectSize(rebuilt).width).toBeCloseTo(300, 1)
+      expect(getObjectSize(rebuilt).height).toBeCloseTo(260, 1)
+    })
+
+    it('ペンの線を含む部品は、縦横比を保って大きさが変わる', async () => {
+      const instance = await registerSketch()
+      expect(isAspectLocked(instance)).toBe(true)
+      store().updateObjectProperty('width', 420)
+      expect(penOf(instance).scaleX).toBeCloseTo(penOf(instance).scaleY ?? 0)
+      expect(penOf(instance).scaleX).toBeGreaterThan(1.5)
+    })
+
+    it('「線や文字も一緒に拡大縮小」のときは、幅を入れても線の太さごと変わり、作り直しても残る', async () => {
+      const instance = await registerSketch()
+      const { width, height } = getObjectSize(instance)
+      store().setScaleMode(true)
+      store().updateObjectProperty('width', width * 2)
+      store().setScaleMode(false)
+      expect(getObjectSize(instance).height).toBeCloseTo(height * 2, 1)
+      expect(penOf(instance).strokeWidth).toBeCloseTo(40)
+      expect(instance.data?.styleScale).toBeCloseTo(2)
+      useCanvasStore.setState(({ components: [c] }) => ({ components: [{ ...c, version: 2 }] }))
+      await store().syncCanvasInstances()
+      const rebuilt = canvas.getObjects()[0]
+      expect(getObjectSize(rebuilt).width).toBeCloseTo(width * 2, 1)
+      expect(penOf(rebuilt).strokeWidth).toBeCloseTo(40)
+    })
   })
 
   it('切り離したインスタンスは、通常のグループとして中身ごとレイヤーに並ぶ', async () => {

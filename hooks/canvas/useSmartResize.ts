@@ -2,8 +2,8 @@ import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { useCanvasStore } from '@/lib/store'
 import {
-  applyResize,
   captureGeometry,
+  createResizer,
   getOuterSize,
   type GeometrySnapshot,
 } from '@/lib/geometry/resize'
@@ -18,6 +18,8 @@ const VERTICAL_HANDLES = ['mt', 'mb']
 
 interface ResizeSession {
   snapshot: GeometrySnapshot
+  resize: ReturnType<typeof createResizer>
+  isLocked: boolean
   factor: number
   isScale: boolean
 }
@@ -31,44 +33,44 @@ export const useSmartResize = (canvas: fabric.Canvas | null) => {
 
     const handleStart = (e: CanvasEvent) => {
       const target = e.transform?.target
-      session = target
-        ? {
-            snapshot: captureGeometry(target),
-            factor: 1,
-            isScale: false,
-          }
-        : null
+      if (!target) {
+        session = null
+        return
+      }
+      const snapshot = captureGeometry(target)
+      session = {
+        snapshot,
+        resize: createResizer(snapshot),
+        isLocked: isAspectLocked(target),
+        factor: 1,
+        isScale: false,
+      }
     }
 
     const handleScaling = (e: CanvasEvent) => {
       const { transform } = e
       if (!transform || !session || session.snapshot.obj !== transform.target) return
-      const { target, corner } = transform
-      const { snapshot } = session
-      const current = getOuterSize(target)
-      const w = current.width / Math.max(snapshot.outer.width, 1)
-      const h = current.height / Math.max(snapshot.outer.height, 1)
+      const { target, corner, originX, originY } = transform
+      const { snapshot, isLocked } = session
+      const { width, height } = getOuterSize(target)
       const isHorizontal = HORIZONTAL_HANDLES.includes(corner)
       const isVertical = VERTICAL_HANDLES.includes(corner)
       const isCorner = !isHorizontal && !isVertical
 
       const isScale = useCanvasStore.getState().scaleMode
       const isShift = isCorner && !!(e.e as MouseEvent | undefined)?.shiftKey
-      // 比率固定の要素では、Shift を押している間だけ自由変形にする（固定なしなら逆）
-      const isUniform = isScale || isAspectLocked(target) !== isShift
-      const diagonal =
-        (current.width + current.height) / Math.max(snapshot.outer.width + snapshot.outer.height, 1)
-      const uniform = isCorner ? diagonal : isHorizontal ? w : h
-      // 文字の角をつかんだら、箱の幅ではなく文字の大きさを変える
-      const isText = snapshot.kind === 'text' || (snapshot.kind === 'textbox' && isCorner)
-      const fx = isUniform || isText ? uniform : isVertical ? 1 : w
-      const fy = isUniform || isText ? uniform : isHorizontal ? 1 : h
-
-      const { originX, originY } = transform
       const point = target.translateToOriginPoint(target.getCenterPoint(), originX, originY)
-      applyResize(snapshot, fx, fy, isScale ? 'scale' : 'resize', { point, originX, originY })
-
-      session.factor = fx
+      session.factor = session.resize(
+        {
+          mode: isScale ? 'scale' : 'resize',
+          // 比率固定の要素では、Shift を押している間だけ自由変形にする（固定なしなら逆）。
+          // 文字の角をつかんだら、箱の幅ではなく文字の大きさを変える
+          isUniform: isLocked !== isShift || (snapshot.kind === 'textbox' && isCorner),
+          ...(!isVertical && { width }),
+          ...(!isHorizontal && { height }),
+        },
+        { point, originX, originY }
+      )
       session.isScale = isScale
     }
 

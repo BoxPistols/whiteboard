@@ -1,12 +1,19 @@
 import type { fabric } from 'fabric'
 import type { ObjectProperties } from '../store'
+import { recordInstanceResize } from '../slices/componentsSlice'
 import type { StyleDefaults } from '../slices/styleDefaultsSlice'
 import { disconnect } from '../connectors/connectors'
 import { getLinearEndpoints, isLinearObject, setLinearEndpoints } from '../geometry/linear'
-import { refitGroupInPlace, resizeObjectTo, setStrokeWidth } from '../geometry/resize'
+import {
+  captureGeometry,
+  refitGroupInPlace,
+  resizeObjectTo,
+  setStrokeWidth,
+} from '../geometry/resize'
 import { isSticky, markDirty } from '../label/shapeLabel'
 import { writeTextStyle, type TextStyle } from '../text/textStyle'
 import { isTextObject } from '../text/textTypes'
+import { releaseScaledRefs } from '../tokens/releaseScaledRefs'
 import type { LineHeads } from '../canvasUtils'
 import { dashFor } from './dash'
 import { getDisplayPosition, isAspectLocked, kindOfObject } from './objectProps'
@@ -70,6 +77,19 @@ const setHeads = (obj: fabric.Object, heads: LineHeads): void => {
   setLinearEndpoints(obj, ...getLinearEndpoints(obj))
 }
 
+// 幅か高さを変える。つまみを引いたときと同じく、線の太さや文字は変えない。
+// 「線や文字も一緒に拡大縮小」のときは、それらも含めて全体を比例で変える
+const setSize = (
+  obj: fabric.Object,
+  size: { width?: number; height?: number },
+  isScale: boolean
+): void => {
+  const before = captureGeometry(obj)
+  const factor = resizeObjectTo(obj, size, isAspectLocked(obj), isScale ? 'scale' : 'resize')
+  recordInstanceResize(obj, isScale ? factor : undefined)
+  releaseScaledRefs(before)
+}
+
 // 線を動かしたり傾けたりしたら、つながりを外す（外さないと、すぐ元の位置に引き直される）
 const DETACHING_KEYS = new Set<PropertyKey>(['left', 'top', 'width', 'angle'])
 
@@ -78,7 +98,8 @@ export const applyProperty = (
   obj: fabric.Object,
   key: PropertyKey,
   value: PropertyValue,
-  theme: Theme
+  theme: Theme,
+  { isScale = false }: { isScale?: boolean } = {}
 ): void => {
   if (obj.type === 'group' && STYLE_KEYS.has(key)) {
     // インスタンスの見た目は、部品の側か上書きで変える
@@ -98,10 +119,8 @@ export const applyProperty = (
   else if (key === 'heads') setHeads(obj, value as LineHeads)
   else if (key === 'cornerRadius') {
     if (obj.type === 'rect') (obj as fabric.Rect).set({ rx: Number(value), ry: Number(value) })
-  } else if (key === 'width' || key === 'height') {
-    // 拡大率ではなく形状を更新し、線幅・文字・矢じりを変形させない
-    resizeObjectTo(obj, { [key]: value as number }, isAspectLocked(obj))
-  } else if (key === 'angle') obj.rotate(value as number)
+  } else if (key === 'width' || key === 'height') setSize(obj, { [key]: value as number }, isScale)
+  else if (key === 'angle') obj.rotate(value as number)
   else if (key === 'opacity') obj.set({ opacity: value as number })
   else if (key === 'left' || key === 'top') {
     obj.set(key, (obj[key] ?? 0) + (value as number) - getDisplayPosition(obj)[key])

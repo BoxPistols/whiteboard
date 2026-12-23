@@ -11,14 +11,21 @@ import { BINDABLE_PROPS } from '../tokens/tokenConstants'
 // 複数の要素を選んでいるときの選択ID
 export const MULTI_SELECTION_ID = '__multi_selection__'
 
-// 画像とフリーハンドは、既定で縦横比を保つ
+// 画像とペンの線は、ゆがむと別のものに見えるため、既定で縦横比を保つ
 const ASPECT_LOCKED_TYPES = new Set(['image', 'path'])
 
 // fabric の fill/stroke は Pattern/Gradient も取りうるが、本アプリは文字列カラーのみ扱う
 const asColorString = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 
-export const isAspectLocked = (obj: fabric.Object): boolean =>
-  obj.data?.lockAspect ?? (ASPECT_LOCKED_TYPES.has(obj.type ?? '') && !isLinearObject(obj))
+// 縦横比を保って大きさを変えるか。固定していないグループや複数の選択は、中の要素に合わせる
+export const isAspectLocked = (obj: fabric.Object): boolean => {
+  const { lockAspect } = obj.data ?? {}
+  if (lockAspect !== undefined) return lockAspect
+  if (obj.type === 'group' || obj.type === 'activeSelection') {
+    return (obj as fabric.Group).getObjects().some(isAspectLocked)
+  }
+  return ASPECT_LOCKED_TYPES.has(obj.type ?? '') && !isLinearObject(obj)
+}
 
 export const kindOfObject = (obj: fabric.Object): SelectionKind => {
   if (obj.data?.type === 'instance') return 'instance'
