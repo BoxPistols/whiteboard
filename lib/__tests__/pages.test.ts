@@ -22,7 +22,7 @@ const lastSaved = () => vi.mocked(savePagesToDB).mock.lastCall?.[0] as Page[]
 const page = (id: string, name = id): Page => ({ id, name, canvasData: null, layers: [] })
 
 const HISTORY_ENTRY = {
-  canvasJSON: '{}',
+  board: { objects: [], settings: '{}', imageKeys: [], size: 2, addedSize: 2 },
   layers: [],
   components: [],
   tokensData: store().tokensData,

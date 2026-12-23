@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
 import { setupCanvasContext } from '@/tests/canvasContext'
+import { readBoard } from '../canvas/boardRecord'
+import { attachImages } from '../canvas/imageRefs'
 import { isInstance } from '../components/nodePaths'
 import { selectObjects } from '../editor/objectGraph'
 import { selectedObjectsOf } from '../editor/objectProps'
@@ -186,6 +188,74 @@ describe('取り消しとやり直し', () => {
   })
 })
 
+describe('履歴の大きさ', () => {
+  const MB = 1024 * 1024
+  // 書き出すと大きくなる要素
+  const addHeavy = (id: string, size: number) => {
+    const rect = addShape(id, 0)
+    rect.data = { ...rect.data, note: 'x'.repeat(size) } as typeof rect.data
+    store().saveHistory()
+    return rect
+  }
+
+  it('大きなページでも、直した分だけが1つずつ戻る', async () => {
+    addHeavy('heavy', 12 * MB)
+    const a = addShape('a', 0)
+    ;[100, 200, 300].forEach((left) => nudge(a, left))
+    await undo()
+    expect(objectOf('a').left).toBe(200)
+    await undo()
+    expect(objectOf('a').left).toBe(100)
+    expect(objectOf('heavy')).toBeDefined()
+  })
+
+  it('上限を超えたら古いものから捨てるが、直前の1回は必ず戻せる', async () => {
+    const heavy = addHeavy('heavy', 20 * MB)
+    ;[100, 200, 300].forEach((left) => nudge(heavy, left))
+    expect(store().history).toHaveLength(2)
+    await undo()
+    expect(objectOf('heavy').left).toBe(200)
+    expect(store().canUndo()).toBe(false)
+  })
+
+  it('件数の上限を超えたら、古いものから捨てる', () => {
+    const a = addShape('a', 0)
+    for (let left = 1; left <= 120; left += 1) nudge(a, left)
+    expect(store().history).toHaveLength(100)
+  })
+
+  it('記録に失敗したら、それより前へは戻さない', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const a = addShape('a', 0)
+    nudge(a, 100)
+    vi.spyOn(canvas, 'toJSON').mockImplementationOnce(() => {
+      throw new RangeError('大きすぎる')
+    })
+    nudge(a, 200)
+    expect(store().canUndo()).toBe(false)
+    nudge(a, 300)
+    nudge(a, 400)
+    await undo()
+    expect(objectOf('a').left).toBe(300)
+    expect(store().canUndo()).toBe(false)
+  })
+
+  it('消した写真のデータは、記録が無くなったらメモリに残さない', () => {
+    const src = `data:image/png;base64,${'A'.repeat(5000)}`
+    const photo = new fabric.Image(null as unknown as HTMLImageElement, { left: 0, top: 0 })
+    photo.getSrc = () => src
+    photo.data = { id: 'photo' }
+    store().insertObjects([photo])
+    const [key] = store().history.at(-1)!.board.imageKeys
+    const read = () => attachImages({ objects: [{ type: 'image', src: key }] }).objects[0].src
+    store().deleteSelection()
+    store().flushHistory()
+    expect(read()).toBe(src)
+    store().clearHistory()
+    expect(read()).toBe(key)
+  })
+})
+
 describe('グループの中を編集しているときの取り消し', () => {
   it('中の要素の動きだけが戻り、グループは開いたままになる', async () => {
     const group = groupShapes()
@@ -202,10 +272,8 @@ describe('グループの中を編集しているときの取り消し', () => {
     store().revealObject('a')
     nudge(objectOf('a'), 50)
     const { history, historyIndex } = store()
-    const { objects } = JSON.parse(history[historyIndex].canvasJSON) as {
-      objects: { data: { id: string }; objects: unknown[] }[]
-    }
-    expect(objects.map((o) => o.data.id)).toEqual([group])
+    const { objects } = readBoard(history[historyIndex].board)
+    expect(objects.map((o) => o.data?.id)).toEqual([group])
     expect(objects[0].objects).toHaveLength(2)
   })
 
