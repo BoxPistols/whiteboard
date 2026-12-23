@@ -256,6 +256,19 @@ describe('書き終えたら、キーボードのために動かしたボード�
     setKeyboard(0)
     expect(position()).toEqual([0, 0])
   })
+
+  it('下の道具に重なる所へ続けて書いても、ずれがたまらない', () => {
+    for (let i = 0; i < 3; i++) {
+      const sticky = addSticky(200, HEIGHT - 20)
+      startTextEditing(canvas, sticky)
+      settle()
+      setKeyboard(KEYBOARD_HEIGHT)
+      expect(position()[1]).toBeLessThan(-100)
+      stopTextEditing(canvas)
+      setKeyboard(0)
+      expect(position()).toEqual([0, 0])
+    }
+  })
 })
 
 describe('書いている途中の、指での操作', () => {

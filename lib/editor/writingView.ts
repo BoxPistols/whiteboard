@@ -59,6 +59,11 @@ const limitShift = (shift: number, span: Span, room: Span, hidden: number): numb
   return Math.abs(shift) - Math.abs(limit) <= hidden ? shift : limit
 }
 
+const joinSpans = (a: Span, b: Span): Span => ({
+  start: Math.min(a.start, b.start),
+  end: Math.max(a.end, b.end),
+})
+
 const getRoom = (canvas: fabric.Canvas): Area => {
   const { left, top, right, bottom } = getClearArea(canvas)
   return {
@@ -85,6 +90,8 @@ export const createWritingView = (canvas: fabric.Canvas): WritingView => {
   // 最後に動かした後の表示位置。これと違えば、使う人が画面を動かしている
   let last = getPosition()
   let isTouched = false
+  // ボードを動かす前の、書いている要素の位置
+  let origin: { target: fabric.Object; area: Area } | null = null
   let selection: Span = { start: 0, end: 0 }
 
   const checkTouched = (): void => {
@@ -150,12 +157,15 @@ export const createWritingView = (canvas: fabric.Canvas): WritingView => {
     moved = ZERO
     const target = getActiveTarget(canvas)
     if (!target) return move(-x, -y)
-    // 選んでいる要素が隠れない所まで戻す
+    // 選んでいる要素が隠れない所まで戻す。はじめから道具に重なる所にあったのなら、その位置までは戻す
+    // （隠れない所で止めると、下の方に続けて書くたびに、ずれがたまる）
     const box = areaOf(boxToScreen(canvas, getSceneBox(target)))
     const { left, top, right, bottom } = getClearArea(canvas)
+    const clear: Area = { x: { start: left, end: right }, y: { start: top, end: bottom } }
+    const before = origin?.target === target ? origin.area : clear
     move(
-      limitShift(-x, box.x, { start: left, end: right }, HIDDEN_LIMIT.x),
-      limitShift(-y, box.y, { start: top, end: bottom }, HIDDEN_LIMIT.y)
+      limitShift(-x, box.x, joinSpans(clear.x, before.x), HIDDEN_LIMIT.x),
+      limitShift(-y, box.y, joinSpans(clear.y, before.y), HIDDEN_LIMIT.y)
     )
   }
 
@@ -163,6 +173,10 @@ export const createWritingView = (canvas: fabric.Canvas): WritingView => {
     begin: () => {
       checkTouched()
       isTouched = false
+      // 動かしたまま次を書き始めたときの位置は、元の位置ではない
+      if (moved.x || moved.y) return
+      const target = getActiveTarget(canvas)
+      origin = target && { target, area: areaOf(boxToScreen(canvas, getSceneBox(target))) }
     },
     showStart,
     showCaret,
