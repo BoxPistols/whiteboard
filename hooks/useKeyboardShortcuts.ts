@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { isPointerHeld } from '@/lib/canvas/pointerAction'
+import { isPointerActionActive, isPointerHeld } from '@/lib/canvas/pointerAction'
 import { runCommand } from '@/lib/commands/commands'
 import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
 import { isModalOpen } from '@/lib/editor/modals'
@@ -22,8 +22,9 @@ export const useKeyboardShortcuts = () => {
       if (CONTROL_KEYS.has(e.key) && isActivatableTarget(e.target)) return
       const { fabricCanvas: canvas, shortcuts } = useCanvasStore.getState()
       const isHeld = !!canvas && isPointerHeld(canvas)
-      // 引いている途中は、Shift や Alt を押さえたままの Esc でもやめられるようにする
-      const action = isHeld && e.key === 'Escape' ? 'deselect' : findShortcutAction(e, shortcuts)
+      // 引いている・描いている途中は、Shift や Alt を押さえたままの Esc でもやめられるようにする
+      const isBusy = isHeld || (!!canvas && isPointerActionActive(canvas))
+      const action = isBusy && e.key === 'Escape' ? 'deselect' : findShortcutAction(e, shortcuts)
       if (!action || (!isHeld && CLIPBOARD_ACTIONS.has(action))) return
       if (e.repeat && !REPEATABLE.test(action)) {
         e.preventDefault()
