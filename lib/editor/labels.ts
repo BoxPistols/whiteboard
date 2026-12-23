@@ -249,6 +249,8 @@ export const NOTICE_LABELS = {
   locked: 'ロックしました',
   unlock: '解除',
   saved: '保存しました。この内容は、このブラウザの中にあります',
+  notSavedYet: 'ページを開き終えていないため、まだ保存できません',
+  exportFailed: '書き出せませんでした',
   copied: 'コピーしました',
   copyFailed: 'コピーできませんでした',
   imageCopied: '画像をコピーしました',

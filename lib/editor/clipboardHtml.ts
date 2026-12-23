@@ -1,5 +1,6 @@
-import type { Layer } from '@/types'
 import type { ClipboardData, SerializedObject } from './objectGraph'
+import { isPoint, isRecord } from './rawValue'
+import { isLayer, isSafeObject } from './safeObject'
 
 // システムのクリップボードには、本文のほかに目印つきの HTML を書く。
 // 別のタブへも貼り付けられ、最後にコピーしたものがこのアプリの要素かどうかも見分けられる
@@ -27,6 +28,7 @@ const escapeHtml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 const textOf = (node: SerializedObject): string[] => {
+  if (node.visible === false) return []
   const own = typeof node.text === 'string' ? node.text : node.data?.label?.text
   return [...(own ? [own] : []), ...(node.objects ?? []).flatMap(textOf)]
 }
@@ -41,35 +43,17 @@ export const toClipboardHtml = (data: ClipboardData): string => {
   return `<div ${CLIP_ATTRIBUTE}="${escapeHtml(payload)}">${text}</div>`
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-// 外から来たデータなので、知っている種類の要素だけを受け付け、外部の画像を読みに行かせない
-const isSafeObject = (value: unknown): value is SerializedObject => {
-  if (!isRecord(value) || typeof value.type !== 'string' || !OBJECT_TYPES.has(value.type)) {
-    return false
-  }
-  if (value.type === 'image') {
-    return typeof value.src === 'string' && value.src.startsWith('data:image/')
-  }
-  if ([value.fill, value.stroke].some((v) => isRecord(v) && 'source' in v)) return false
-  if (value.clipPath && !isSafeObject(value.clipPath)) return false
-  if (value.type !== 'group') return true
-  return Array.isArray(value.objects) && value.objects.every(isSafeObject)
-}
-
-const isLayer = (value: unknown): value is Layer =>
-  isRecord(value) &&
-  [value.id, value.name, value.objectId, value.type].every((v) => typeof v === 'string')
-
-const isPoint = (value: unknown): value is { x: number; y: number } =>
-  isRecord(value) && Number.isFinite(value.x) && Number.isFinite(value.y)
+// 貼り付けでは、知っている種類の要素だけを受け付ける
+const isKnownObject = ({ type, objects = [] }: SerializedObject): boolean =>
+  OBJECT_TYPES.has(type) &&
+  (type === 'group' ? Array.isArray(objects) && objects.every(isKnownObject) : true)
 
 const isClipboardData = (value: unknown): value is ClipboardData => {
   if (!isRecord(value) || typeof value.id !== 'string' || !isPoint(value.center)) return false
   const { objects, layers } = value
   if (!Array.isArray(objects) || objects.length === 0 || objects.length > MAX_OBJECTS) return false
-  if (!Array.isArray(layers) || !objects.every(isSafeObject) || !layers.every(isLayer)) return false
+  if (!objects.every((o) => isSafeObject(o) && isKnownObject(o))) return false
+  if (!Array.isArray(layers) || !layers.every(isLayer)) return false
   const known = new Set(layers.map((l) => l.objectId))
   return objects.every((o) => typeof o.data?.id === 'string' && known.has(o.data.id))
 }

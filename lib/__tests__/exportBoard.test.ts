@@ -11,6 +11,7 @@ import {
   importBoardFile,
   saveSelectionAsImage,
 } from '../editor/exportBoard'
+import { installLabelRendering } from '../label/labelRender'
 import type { Page } from '../storeHelpers'
 import { useCanvasStore } from '../store'
 import { createEmptyTokensData, STARTER_TOKENS } from '../tokens/tokenConstants'
@@ -95,6 +96,7 @@ const contentOf = (id: string) => ({
 })
 
 setupCanvasContext()
+installLabelRendering()
 beforeEach(() => {
   canvas = createCanvas()
   useCanvasStore.setState({
@@ -147,6 +149,21 @@ describe('SVG の書き出し', () => {
     )
     // 背景は付けていないので、図形の1つだけになる
     expect(svg.querySelectorAll('g > rect')).toHaveLength(1)
+  })
+
+  it('グループの中で隠した図形の文字は、書き出さない', async () => {
+    const labeled = (id: string, text: string) => {
+      const shape = addShape(id, 0, 0)
+      shape.data = { id, label: { text, fontSize: 16, align: 'center' } }
+      return shape
+    }
+    const shapes = [labeled('a', 'HIDDEN'), labeled('b', 'SHOWN')]
+    canvas.setActiveObject(new fabric.ActiveSelection(shapes, { canvas }))
+    store().groupSelection()
+    shapes[0].visible = false
+    const svg = await readSvg()
+    expect(svg.textContent).toContain('SHOWN')
+    expect(svg.textContent).not.toContain('HIDDEN')
   })
 
   it('何も置いていなければ、書き出すものが無い', () => {
@@ -328,6 +345,17 @@ describe('JSON の読み込み', () => {
     expect(added.name).toBe('ページ 2')
     expect(added.layers.map((l) => l.id)).toEqual(['x'])
     expect(store().tokensData).toEqual(createEmptyTokensData())
+  })
+
+  it('形の合わない名前・メモ・レイヤーは使わない', async () => {
+    addShape('a', 0, 0)
+    const layers = [{ id: 'x', objectId: 'x', name: '図形', type: 'UNKNOWN' }]
+    await importBoardFile(
+      fileOf({ pages: [{ name: { a: 1 }, notes: ['x'], canvas: contentOf('x'), layers }] })
+    )
+    const added = store().pages[1]
+    expect(added).toMatchObject({ name: 'ページ 2', layers: [] })
+    expect(added.notes).toBeUndefined()
   })
 
   it('書き出したファイルを読み込むと、同じ内容のページになる', async () => {

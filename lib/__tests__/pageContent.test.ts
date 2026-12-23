@@ -61,6 +61,54 @@ describe('ページをボードに広げる', () => {
     expect(idsOf(canvas)).toEqual(['r1', 'r2'])
   })
 
+  it('以前の版で、選択の枠ごと複製されたものは、同じ所に1つずつ置く', async () => {
+    const canvas = createBoard()
+    const child = (left: number) => ({
+      ...rect(''),
+      data: undefined,
+      left,
+      top: -5,
+      strokeWidth: 0,
+    })
+    const copied = { left: 100, top: 50, width: 40, height: 10, strokeWidth: 0 }
+    const selection = { type: 'activeSelection', ...copied, objects: [child(-20), child(10)] }
+    expect(await showPage(canvas, [rect('r1'), selection, rect('r2')])).toBe(0)
+    expect(canvas.getObjects().map((o) => o.type)).toEqual(['rect', 'rect', 'rect', 'rect'])
+    const [, first, second] = canvas.getObjects()
+    expect([first.group, second.group]).toEqual([undefined, undefined])
+    expect(second.left! - first.left!).toBeCloseTo(30)
+    expect(first.left).toBeCloseTo(100)
+  })
+
+  it('以前の版の付箋は、文字がはみ出さない高さで開く', async () => {
+    const canvas = createBoard()
+    const bg = { type: 'rect', width: 180, height: 180, scaleY: 1.2, fill: '#FEF3B5' }
+    const nodes = parsePage(
+      withObjects([
+        { ...bg, data: { id: 's1', stickyId: 'k', stickyRole: 'bg' } },
+        { type: 'textbox', text: '一行\n'.repeat(30), data: { stickyId: 'k', stickyRole: 'text' } },
+        { ...bg, data: { id: 's2', stickyId: 'm', stickyRole: 'bg' } },
+      ])
+    )
+    await showPage(canvas, nodes)
+    const [long, short] = canvas.getObjects()
+    expect(long.height).toBeGreaterThan(30 * 16)
+    expect(long.data?.minHeight).toBe(216)
+    expect(short.height).toBe(216)
+  })
+
+  it('読み終わらない要素は、待つのをやめて除く', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const canvas = createBoard()
+    const endless = { type: 'image', src: '', filters: [{ type: 'NoSuchFilter' }], data: {} }
+    const opened = showPage(canvas, [rect('r1'), endless])
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(await opened).toBe(1)
+    expect(idsOf(canvas)).toEqual(['r1'])
+    vi.useRealTimers()
+  })
+
   it('空のページを開くと、前のページの内容は残らない', async () => {
     const canvas = createBoard('前のページ')
     expect(await showPage(canvas, [])).toBe(0)

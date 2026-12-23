@@ -157,8 +157,11 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
     saveNow: async () => {
       get().saveCurrentPage()
       await waitForSave()
-      if (getSaveError(get().saveErrors)) set({ isSaveErrorClosed: false })
-      else get().showNotice(NOTICE_LABELS.saved)
+      const { saveErrors, currentPageId, loadedPageId, showNotice } = get()
+      if (getSaveError(saveErrors)) set({ isSaveErrorClosed: false })
+      // ページを開き終えるまでは、描いたものをまだ保存できない
+      else if (loadedPageId !== currentPageId) showNotice(NOTICE_LABELS.notSavedYet)
+      else showNotice(NOTICE_LABELS.saved)
     },
     loadNotice: null,
     setLoadNotice: (loadNotice) => set({ loadNotice }),

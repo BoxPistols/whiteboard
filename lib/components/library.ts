@@ -1,5 +1,7 @@
 import type { fabric } from 'fabric'
 import { enliven, type SerializedObject } from '../editor/objectGraph'
+import { isRecord } from '../editor/rawValue'
+import { isEmbeddedImage, isSafeObject } from '../editor/safeObject'
 import { mergeLegacyStickies } from '../label/legacySticky'
 import type { ComponentContent, ComponentDefinition } from './componentTypes'
 import { describeGroup, indexDefinitions, refreshInGroup } from './instance'
@@ -89,8 +91,8 @@ export const refreshNestedDefinitions = async (
 }
 
 const hasNode = (raw: unknown): raw is ComponentContent => {
-  const node = (raw as Partial<ComponentContent> | null)?.node
-  return !!node && Array.isArray(node.objects)
+  const node = isRecord(raw) ? raw.node : null
+  return isSafeObject(node) && Array.isArray(node.objects)
 }
 
 const isDefinition = (raw: unknown): raw is ComponentDefinition => {
@@ -118,6 +120,8 @@ export const mapContents = (
 
 const migrateContent = <T extends ComponentContent>(content: T): T => ({
   ...content,
+  // 外部の画像は読みに行かせない。絵は、一覧を開いたときに描き直される
+  thumbnail: isEmbeddedImage(content.thumbnail) ? content.thumbnail : '',
   node: { ...content.node, objects: mergeLegacyStickies(content.node.objects ?? []) },
 })
 

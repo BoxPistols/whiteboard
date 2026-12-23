@@ -5,7 +5,7 @@ import { serializeCanvas, type SerializedCanvas } from '../canvas/serialize'
 import { boxToScreen } from '../canvas/viewport'
 import { mapContents, readDefinitions } from '../components/library'
 import { downloadBlob } from '../dom/download'
-import { getFollowers, isFrame } from '../frames/frames'
+import { isFrame, withFrameMembers } from '../frames/frames'
 import { getSceneBox, unionBoxes, type SceneBox } from '../geometry/absolute'
 import { withClosedGroups } from '../groups/groupEditing'
 import { getPaintedBox } from '../label/lineLabel'
@@ -15,6 +15,8 @@ import { stopTextEditing } from '../text/writing'
 import { replaceTokenRefs } from '../tokens/mergeTokens'
 import { NOTICE_LABELS } from './labels'
 import { getSelectedRoots } from './objectGraph'
+import { isLayer } from './safeObject'
+import { toSafeSvg } from './safeSvg'
 
 const FILE_VERSION = '1.3.0'
 // 書き出す範囲のまわりの余白。選んだ要素だけのときは、影が切れない分だけにする
@@ -39,10 +41,18 @@ const isPageContent = (raw: unknown): raw is PageContent => {
   return isBoard && (layers === undefined || Array.isArray(layers))
 }
 
+// 形の合わない名前・メモ・レイヤーは、画面を表示できなくするため使わない。レイヤーは要素から作り直される
+const cleanPage = ({ name, notes, canvas, layers }: PageContent): PageContent => ({
+  ...(typeof name === 'string' && { name }),
+  ...(typeof notes === 'string' && { notes }),
+  canvas,
+  ...(layers && { layers: layers.filter(isLayer) }),
+})
+
 // 以前の形式は、開いていた1ページの中身だけを持つ
 const readPages = (file: BoardFile): PageContent[] => {
   const pages = Array.isArray(file.pages) ? file.pages : [file]
-  return pages.every(isPageContent) ? pages : []
+  return pages.every(isPageContent) ? pages.map(cleanPage) : []
 }
 
 const isExported = (obj: fabric.Object): boolean => !obj.excludeFromExport && obj.visible !== false
@@ -103,8 +113,7 @@ export const exportPng = (canvas: fabric.Canvas): Blob | null => {
 // 選んだ要素だけを、背景なしの画像にする。フレームなら、中身ごと枠ちょうどで切り取る
 const drawSelection = (canvas: fabric.Canvas): HTMLCanvasElement | null => {
   const roots = getSelectedRoots(canvas)
-  const followers = getFollowers(canvas, useCanvasStore.getState().layers, roots)
-  const included = new Set([...roots, ...followers])
+  const included = new Set(withFrameMembers(canvas, useCanvasStore.getState().layers, roots))
   const objects = canvas.getObjects().filter((o) => included.has(o) && isExported(o))
   if (objects.length === 0) return null
   const isWholeFrame = roots.length === 1 && isFrame(roots[0])
@@ -154,7 +163,7 @@ export const exportSvg = (canvas: fabric.Canvas): Blob | null => {
       // fabric は背景を原点から塗るため、書き出す範囲の位置に合わせる
       .replace('<rect x="0" y="0" width="100%"', `<rect x="${x}" y="${y}" width="100%"`)
   )
-  return svg ? new Blob([svg], { type: 'image/svg+xml' }) : null
+  return svg ? new Blob([toSafeSvg(svg)], { type: 'image/svg+xml' }) : null
 }
 
 // 開けないページがあっても、ほかのページは書き出せるようにする

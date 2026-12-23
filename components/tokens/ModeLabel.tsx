@@ -1,6 +1,6 @@
 import { MoonIcon, SunIcon } from '@/components/icons'
 import { MODE_DARK, MODE_LIGHT } from '@/lib/tokens/tokenConstants'
-import { getModeLabel } from '@/lib/tokens/tokenNames'
+import { getModeLabel, isBaseMode } from '@/lib/tokens/tokenNames'
 import type { TokenMode } from '@/lib/tokens/tokenTypes'
 
 const ICONS = { [MODE_LIGHT]: SunIcon, [MODE_DARK]: MoonIcon }
@@ -13,7 +13,7 @@ interface ModeLabelProps {
 
 // 「ライト」「ダーク」など、どの明るさのときの値か
 export default function ModeLabel({ mode, isCompact }: ModeLabelProps) {
-  const Icon = ICONS[mode.id as keyof typeof ICONS]
+  const Icon = isBaseMode(mode.id) ? ICONS[mode.id] : null
   return (
     <span className="flex min-w-0 items-center gap-1 text-xs text-sub">
       {Icon && <Icon size={14} className="flex-shrink-0" />}

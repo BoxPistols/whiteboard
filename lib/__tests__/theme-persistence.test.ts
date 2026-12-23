@@ -121,4 +121,58 @@ describe('Theme Persistence', () => {
     expect(useCanvasStore.getState().canvasBackground).toBe(custom)
     expect(localStorage.getItem('twb-canvas-bg')).toBeNull()
   })
+
+  describe('保存したボードの背景', () => {
+    const load = (theme: string | null, background: string): string => {
+      if (theme) localStorage.setItem('twb-theme', theme)
+      localStorage.setItem('twb-canvas-bg', background)
+      useCanvasStore.getState().loadSavedTheme()
+      useCanvasStore.getState().loadSavedCanvasBackground()
+      return useCanvasStore.getState().canvasBackground
+    }
+
+    // 以前の版の初期色は、小文字の #1f2937（暗い）と #f5f5f5（明るい）
+    it.each([
+      ['dark', '#1f2937', DARK_CANVAS_BG],
+      [null, '#1f2937', DARK_CANVAS_BG],
+      ['light', '#f5f5f5', LIGHT_CANVAS_BG],
+    ])('明暗 %s と同じ側の、以前の初期色 %s は、いまの初期色 %s になる', (theme, saved, shown) => {
+      expect(load(theme, saved)).toBe(shown)
+    })
+
+    it.each([
+      ['dark', '#f5f5f5'],
+      [null, '#f5f5f5'],
+      ['light', '#1f2937'],
+      ['dark', LIGHT_CANVAS_BG],
+      ['light', DARK_CANVAS_BG],
+    ])('画面と反対の明るさのボード（明暗 %s・背景 %s）は、そのまま開く', (theme, saved) => {
+      expect(load(theme, saved)).toBe(saved)
+    })
+
+    it.each([
+      ['dark', '#1F2937'],
+      ['light', '#F5F5F5'],
+    ])('明暗 %s で、以前の初期色と同じ %s を選んでも、開き直すと戻ることはない', (theme, saved) => {
+      expect(load(theme, saved)).toBe(saved)
+    })
+
+    it.each([
+      ['dark', '#f5f5f5'],
+      ['light', '#1f2937'],
+    ])('画面と反対の明るさ（明暗 %s・背景 %s）は、明暗を往復しても変わらない', (theme, saved) => {
+      load(theme, saved)
+      useCanvasStore.getState().toggleTheme()
+      expect(useCanvasStore.getState().canvasBackground).toBe(saved)
+      useCanvasStore.getState().toggleTheme()
+      expect(useCanvasStore.getState()).toMatchObject({ theme, canvasBackground: saved })
+    })
+
+    it('以前の初期色のまま開いた後は、明暗と一緒に変わる', () => {
+      load('dark', '#1f2937')
+      useCanvasStore.getState().toggleTheme()
+      expect(useCanvasStore.getState().canvasBackground).toBe(LIGHT_CANVAS_BG)
+      expect(localStorage.getItem('twb-canvas-bg')).toBe(LIGHT_CANVAS_BG)
+    })
+  })
 })

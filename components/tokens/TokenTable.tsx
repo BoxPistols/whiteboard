@@ -5,8 +5,8 @@ import { quote } from '@/lib/editor/labels'
 import { TrashIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import { useCanvasStore } from '@/lib/store'
-import { MODE_LABELS, TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
-import { getModeLabel } from '@/lib/tokens/tokenNames'
+import { TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
+import { getModeLabel, isBaseMode } from '@/lib/tokens/tokenNames'
 import type { TokenMode } from '@/lib/tokens/tokenTypes'
 import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 import CollectionRows from './CollectionRows'
@@ -26,7 +26,7 @@ export default function TokenTable({ newId, onCreate }: TokenTableProps) {
   const { modes, collections, tokens } = useCanvasStore((s) => withoutRemoved(s.tokensData))
   const { removeMode } = useCanvasStore.getState()
   // ライトとダークは画面の明暗に使うため消せない。読み込みで増えたものだけを消せる
-  const isExtra = ({ id }: TokenMode) => !(id in MODE_LABELS)
+  const isExtra = ({ id }: TokenMode) => !isBaseMode(id)
   const deleteMode = (mode: TokenMode) => {
     if (window.confirm(`${quote(getModeLabel(mode))}${TOKEN_LABELS.removeModeConfirm}`))
       removeMode(mode.id)

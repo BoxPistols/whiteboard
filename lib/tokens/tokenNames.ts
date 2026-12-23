@@ -1,7 +1,9 @@
 import type { DesignToken, TokenCollection, TokenMode } from './tokenTypes'
 import {
   DEFAULT_COLLECTION_NAME,
+  MODE_DARK,
   MODE_LABELS,
+  MODE_LIGHT,
   TOKEN_LABELS,
   TOKEN_USAGES,
   type TokenUsageSpec,
@@ -50,7 +52,12 @@ export const usageOf = (
   return usage?.type === 'color' ? undefined : usage
 }
 
-export const getModeLabel = ({ id, name }: TokenMode): string => MODE_LABELS[id] ?? name
+// はじめからあるモードか。読み込んだモードの ID は、どんな文字列のこともある
+export const isBaseMode = (id: string): id is typeof MODE_LIGHT | typeof MODE_DARK =>
+  id === MODE_LIGHT || id === MODE_DARK
+
+export const getModeLabel = ({ id, name }: TokenMode): string =>
+  isBaseMode(id) ? (MODE_LABELS[id] ?? name) : name
 
 // はじめからあるコレクションは、名前を変えるまで日本語で出す
 export const getCollectionLabel = ({ name }: TokenCollection): string =>

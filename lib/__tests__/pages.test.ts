@@ -7,7 +7,7 @@ import { rememberView } from '../editor/viewMemory'
 import { loadPagesFromDB, saveLibraryRecord, savePagesToDB } from '../storage'
 import type { Page } from '../storeHelpers'
 import { useCanvasStore } from '../store'
-import { getSaveError } from '../slices/pagesSlice'
+import { getSaveError, LOADING_PAGE_ID } from '../slices/pagesSlice'
 import { TOKENS_STORAGE_KEY } from '../tokens/tokenConstants'
 
 vi.mock('../storage', () => ({
@@ -176,6 +176,12 @@ describe('保存', () => {
     finish()
     await saving
     expect(store().notice?.text).toBe(NOTICE_LABELS.saved)
+  })
+
+  it('ページを開き終えていない間は、保存したと言わない', async () => {
+    useCanvasStore.setState({ loadedPageId: LOADING_PAGE_ID })
+    await store().saveNow()
+    expect(store().notice?.text).toBe(NOTICE_LABELS.notSavedYet)
   })
 
   it('保存できなければ、できたとは言わず、閉じてあった説明をもう一度出す', async () => {

@@ -144,6 +144,14 @@ describe('reconcileLayers（保存したレイヤーと、実際の要素の食�
     expect(obj).toMatchObject({ selectable: false, evented: false, lockMovementX: true })
   })
 
+  it('以前の版で、右クリックから要素だけをロックしたものは、ロックしたまま開く', () => {
+    const obj = addShape('rectangle', 'a')
+    obj.set({ selectable: false, evented: false, lockMovementX: true })
+    const [layer] = reconcileLayers(canvas, [layerOf('a', { type: 'RECTANGLE' })])
+    expect(layer.locked).toBe(true)
+    expect(obj).toMatchObject({ selectable: false, lockMovementX: true })
+  })
+
   it('フレームは、ロックしていなくても回せないまま', () => {
     const frame = addShape('frame', 'frame')
     reconcileLayers(canvas, [layerOf('frame', { type: 'SECTION' })])

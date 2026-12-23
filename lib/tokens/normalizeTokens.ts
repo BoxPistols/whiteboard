@@ -48,9 +48,10 @@ const fillModeValues = (
   values: Record<ModeId, TokenValue>,
   modeIds: ModeId[]
 ): Record<ModeId, TokenValue> => {
-  const first = modeIds.find((id) => id in values)
+  const hasValue = (id: ModeId) => Object.prototype.hasOwnProperty.call(values, id)
+  const first = modeIds.find(hasValue)
   const seed = first === undefined ? Object.values(values)[0] : values[first]
-  return Object.fromEntries(modeIds.map((id) => [id, id in values ? values[id] : seed]))
+  return Object.fromEntries(modeIds.map((id) => [id, hasValue(id) ? values[id] : seed]))
 }
 
 // 重なった名前に番号を付け、空の名前は fallback にする

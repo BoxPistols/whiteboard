@@ -14,14 +14,16 @@ import {
 // テーマ系の定数なので themeSlice に集約し、store.ts からは re-export して後方互換を維持する。
 export const DARK_CANVAS_BG = '#272726'
 export const LIGHT_CANVAS_BG = '#f2f2f1'
-// 以前の初期色。背景を選んでいない人のブラウザにも保存されているため、初期色として扱う
-const LEGACY_DEFAULTS = ['#1f2937', '#f5f5f5']
-
-const isDefaultBackground = (color: string): boolean =>
-  !color || [DARK_CANVAS_BG, LIGHT_CANVAS_BG, ...LEGACY_DEFAULTS].includes(color.toLowerCase())
+// 以前の版の初期色。背景を選んでいない人のブラウザにも、明暗と組で保存されている。
+// この版で同じ色を選ぶと大文字で残るため、小文字のものだけを初期色とみなす
+const LEGACY_DEFAULTS: Record<Theme, string> = { dark: '#1f2937', light: '#f5f5f5' }
 
 export const getDefaultBackground = (theme: Theme): string =>
   theme === 'dark' ? DARK_CANVAS_BG : LIGHT_CANVAS_BG
+
+// 背景を選んでいないか。画面と反対の明るさの初期色は、ボードだけを明るく（暗く）した人が選んだ色
+const isDefaultBackground = (color: string, theme: Theme): boolean =>
+  !color || color.toLowerCase() === getDefaultBackground(theme)
 
 const CANVAS_BG_KEY = 'twb-canvas-bg'
 
@@ -47,9 +49,9 @@ export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (
       writeItem(THEME_KEY, newTheme)
     }
 
-    // カスタム色が未設定（＝どちらかのデフォルト値のまま）の場合のみ、新テーマのデフォルトへ連動
-    const nextBg = getDefaultBackground(newTheme)
-    if (isDefaultBackground(currentBg) && currentBg !== nextBg) {
+    // 背景を選んでいなければ、明暗と一緒に変える
+    if (isDefaultBackground(currentBg, currentTheme)) {
+      const nextBg = getDefaultBackground(newTheme)
       writeItem(CANVAS_BG_KEY, nextBg)
       set({ theme: newTheme, canvasBackground: nextBg })
       return
@@ -71,9 +73,10 @@ export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (
     set({ canvasBackground: color })
   },
   loadSavedCanvasBackground: () => {
-    const saved = readItem(CANVAS_BG_KEY)
+    const { theme } = get()
+    const saved = readItem(CANVAS_BG_KEY) ?? ''
     // 選んだ色があればそれを使う。無ければ、いまのテーマの初期色に揃える
-    const isCustom = !!saved && !isDefaultBackground(saved)
-    set({ canvasBackground: isCustom ? saved : getDefaultBackground(get().theme) })
+    const isDefault = isDefaultBackground(saved, theme) || saved === LEGACY_DEFAULTS[theme]
+    set({ canvasBackground: isDefault ? getDefaultBackground(theme) : saved })
   },
 })

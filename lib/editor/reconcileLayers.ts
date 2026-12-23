@@ -6,7 +6,7 @@ import { applyLock } from './lock'
 import { nodeTypeOf } from './nodeType'
 
 // 読み込んだ内容とレイヤーの食い違いを直す。要素の無いレイヤーは外し、レイヤーの無い要素には作り、
-// 選択やロックの状態はレイヤーに合わせる（描画中に保存された古いデータでは、選べないままのことがある）
+// 選択やロックの状態はレイヤーに合わせる（以前の版の右クリックのロックは、要素だけに記録されている。描画中に保存された古いデータでは、選べないままのことがある）
 export const reconcileLayers = (canvas: fabric.StaticCanvas, layers: Layer[]): Layer[] => {
   const index = indexObjects(canvas)
   const kept = layers
@@ -15,7 +15,8 @@ export const reconcileLayers = (canvas: fabric.StaticCanvas, layers: Layer[]): L
       // 以前の版では、矢印が「ペンの線」として記録されていた
       const obj = index.get(l.objectId)
       const type = obj ? nodeTypeOf(obj) : l.type
-      return type === l.type ? l : { ...l, type }
+      const locked = l.locked || !!obj?.lockMovementX
+      return type === l.type && locked === l.locked ? l : { ...l, type, locked }
     })
   const known = new Set(kept.map((l) => l.objectId))
   const created = canvas

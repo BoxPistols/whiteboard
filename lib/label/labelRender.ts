@@ -67,7 +67,8 @@ const renderLabel = (obj: fabric.Object, ctx: CanvasRenderingContext2D): void =>
 }
 
 const labelToSvg = (obj: fabric.Object): string[] => {
-  const layout = getTextLayout(obj)
+  // グループの中で隠した要素も、fabric は見えない印を付けて書き出す。文字は書き出さない
+  const layout = obj.visible === false ? null : getTextLayout(obj)
   if (!layout) return []
   layout.textbox.set({ left: 0, top: 0 })
   return [

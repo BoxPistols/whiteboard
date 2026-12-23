@@ -7,13 +7,18 @@ const DEFAULT_TEXT_COLORS = new Set(['#000000', '#000', 'black', '#ffffff', '#ff
 const numberOr = (value: unknown, fallback: number): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback
 
+// まとめて作った付箋。文字の行の高さが以前と違うため、開くときに、文字が収まる高さまで伸ばす
+const merged = new WeakSet<SerializedObject>()
+
+export const isMergedSticky = (node: SerializedObject): boolean => merged.has(node)
+
 const mergePair = (bg: SerializedObject, text: SerializedObject | undefined): SerializedObject => {
   const { stickyId: _id, stickyRole: _role, stickyMinHeight, ...data } = bg.data ?? {}
   const scaleX = numberOr(bg.scaleX, 1)
   const scaleY = numberOr(bg.scaleY, 1)
   const fill = typeof text?.fill === 'string' ? text.fill : undefined
   const { fill: textFill, fontSize } = text?.data?.tokenRefs ?? {}
-  return {
+  const sticky: SerializedObject = {
     ...bg,
     width: numberOr(bg.width, STICKY_SIZE) * scaleX,
     height: numberOr(bg.height, STICKY_SIZE) * scaleY,
@@ -22,7 +27,7 @@ const mergePair = (bg: SerializedObject, text: SerializedObject | undefined): Se
     data: {
       ...data,
       type: 'sticky',
-      minHeight: stickyMinHeight ?? STICKY_SIZE,
+      minHeight: (stickyMinHeight ?? STICKY_SIZE) * scaleY,
       ...((textFill || fontSize) && {
         tokenRefs: {
           ...data.tokenRefs,
@@ -41,6 +46,8 @@ const mergePair = (bg: SerializedObject, text: SerializedObject | undefined): Se
       },
     },
   }
+  merged.add(sticky)
+  return sticky
 }
 
 // 背景と本文が別要素だった旧形式の付箋を、文字を持つ1つの図形にまとめる
