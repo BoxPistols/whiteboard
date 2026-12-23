@@ -42,8 +42,8 @@ describe('「ここだけ変える」の一覧', () => {
       { type: 'textbox', text: '説明', fill: '#111' }
     )
     expect(labelsOf(node)).toEqual([
-      { colors: ['長方形の塗り', '長方形の線', '長方形の文字の色'], text: '送信' },
-      { colors: ['円の塗り'], text: undefined },
+      { colors: ['四角の塗り', '四角の線', '四角の文字の色'], text: '送信' },
+      { colors: ['丸の塗り'], text: undefined },
       { colors: ['図形の線'], text: undefined },
       { colors: ['矢印の色'], text: undefined },
       { colors: ['ペンの色'], text: undefined },
@@ -58,7 +58,7 @@ describe('「ここだけ変える」の一覧', () => {
       { type: 'rect', fill: '#fff', strokeWidth: 0, visible: false },
       { type: 'rect', fill: '#fff', strokeWidth: 0 }
     )
-    expect(labelsOf(node)).toEqual([{ colors: ['長方形の塗り'], text: undefined }])
+    expect(labelsOf(node)).toEqual([{ colors: ['四角の塗り'], text: undefined }])
   })
 
   it('見本の色は、トークンの値を変えた後も、ボードに置いた実物と同じになる', async () => {

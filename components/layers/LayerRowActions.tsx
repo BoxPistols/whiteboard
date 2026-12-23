@@ -37,6 +37,7 @@ export default function LayerRowActions({
     <span className="flex flex-shrink-0">
       <IconButton
         label={layer.locked ? LAYER_LABELS.unlock : LAYER_LABELS.lock}
+        value={layer.name}
         size="sm"
         tabIndex={tabIndex}
         onClick={() => toggleLayerLock(layer.id)}
@@ -46,6 +47,7 @@ export default function LayerRowActions({
       </IconButton>
       <IconButton
         label={layer.visible ? LAYER_LABELS.hide : LAYER_LABELS.show}
+        value={layer.name}
         size="sm"
         tabIndex={tabIndex}
         onClick={() => toggleLayerVisibility(layer.id)}
@@ -57,6 +59,7 @@ export default function LayerRowActions({
         <span className="hidden touch:contents">
           <MenuButton
             label={LAYER_LABELS.menu}
+            value={layer.name}
             getGroups={getMenu}
             onSelect={onMenuSelect}
             align="end"

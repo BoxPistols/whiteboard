@@ -44,12 +44,12 @@ describe('部品の中の要素の名前', () => {
     rename('a', '背景')
     rename('b', '写真の枠')
     const definition = await board.create('a', 'b', 'c')
-    expect(labels(definition)).toEqual(['背景', '写真の枠', '長方形'])
-    expect(await edit()).toEqual(['長方形 1', '写真の枠', '背景'])
+    expect(labels(definition)).toEqual(['背景', '写真の枠', '四角'])
+    expect(await edit()).toEqual(['四角 1', '写真の枠', '背景'])
     // 開き直しても同じ
-    expect(await edit()).toEqual(['長方形 1', '写真の枠', '背景'])
+    expect(await edit()).toEqual(['四角 1', '写真の枠', '背景'])
     store().detachInstance()
-    expect(names()).toEqual(['部品 1', '長方形 1', '写真の枠', '背景'])
+    expect(names()).toEqual(['部品 1', '四角 1', '写真の枠', '背景'])
     // ボードではレイヤーの方が名前を持つ
     expect(childrenOf(board.active()).some((o) => o.data?.name)).toBe(false)
   })
@@ -62,7 +62,7 @@ describe('部品の中の要素の名前', () => {
     const [, back] = store().layers
     store().updateLayerName(back.id, '下地')
     await store().finishComponentEdit()
-    expect(labels(board.definition(id))).toEqual(['下地', '長方形'])
+    expect(labels(board.definition(id))).toEqual(['下地', '四角'])
   })
 
   it('グループの中の要素も、付けた名前のまま戻る', async () => {
@@ -73,7 +73,7 @@ describe('部品の中の要素の名前', () => {
     const group = board.active().data!.id!
     rename(group, '写真')
     await board.create(group, 'c')
-    expect(await edit()).toEqual(['長方形 2', '写真', '長方形 1', '影'])
+    expect(await edit()).toEqual(['四角 2', '写真', '四角 1', '影'])
   })
 
   it('部品の中の部品は、元の部品の名前で呼ぶ。利用者が付けた名前なら、それを使う', async () => {
@@ -85,17 +85,17 @@ describe('部品の中の要素の名前', () => {
     const second = board.active().data!.id!
     rename(second, '右のアイコン')
     await board.create(first, second, 'b')
-    expect(await edit()).toEqual(['右のアイコン', '長方形 1', 'アイコン'])
+    expect(await edit()).toEqual(['右のアイコン', '四角 1', 'アイコン'])
     // 置いてある部品の中の名前も、元の部品に付いてくる
     store().renameComponent(inner.id, '印')
-    expect(await edit()).toEqual(['右のアイコン', '長方形 1', '印'])
+    expect(await edit()).toEqual(['右のアイコン', '四角 1', '印'])
   })
 
   it('名前を持たない前のデータは、種類の名前にし、同じ種類が並ぶときだけ番号を付ける', async () => {
     addShapes('a', 'b')
     board.text('t', '送信', 0, 100)
     const definition = await board.create('a', 'b', 't')
-    expect(labels(definition)).toEqual(['長方形 1', '長方形 2', '文字'])
+    expect(labels(definition)).toEqual(['四角 1', '四角 2', '文字'])
   })
 
   it('部品をじかにグループ解除しても、名前は残り、番号は重ならない', async () => {
@@ -103,7 +103,7 @@ describe('部品の中の要素の名前', () => {
     rename('a', '背景')
     await board.create('a', 'b', 'c')
     store().ungroupSelection()
-    expect(names()).toEqual(['長方形 2', '長方形 1', '背景'])
+    expect(names()).toEqual(['四角 2', '四角 1', '背景'])
   })
 })
 

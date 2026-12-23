@@ -30,8 +30,12 @@ function TokenDialog() {
               {message.text}
             </p>
           )}
-          <Button onClick={chooseFile}>{TOKEN_LABELS.importDTCG}</Button>
-          <Button onClick={exportFile}>{TOKEN_LABELS.exportDTCG}</Button>
+          <Button title={TOKEN_LABELS.fileFormat} onClick={chooseFile}>
+            {TOKEN_LABELS.importDTCG}
+          </Button>
+          <Button title={TOKEN_LABELS.fileFormat} onClick={exportFile}>
+            {TOKEN_LABELS.exportDTCG}
+          </Button>
           <Button
             className="ml-auto"
             onClick={() => setNewId(addCollection(TOKEN_LABELS.newCollectionName))}

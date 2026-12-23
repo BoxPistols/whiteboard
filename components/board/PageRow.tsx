@@ -74,6 +74,7 @@ export default function PageRow({ id, name, isCurrent, isRemovable, onSelect }: 
             <IconButton
               ref={renameRef}
               label={PAGE_LABELS.rename}
+              value={name}
               size="sm"
               tipAlign="end"
               onClick={() => startRenaming(id)}
@@ -81,7 +82,13 @@ export default function PageRow({ id, name, isCurrent, isRemovable, onSelect }: 
               <EditIcon size={16} />
             </IconButton>
             {isRemovable && (
-              <IconButton label={PAGE_LABELS.remove} size="sm" tipAlign="end" onClick={remove}>
+              <IconButton
+                label={PAGE_LABELS.remove}
+                value={name}
+                size="sm"
+                tipAlign="end"
+                onClick={remove}
+              >
                 <TrashIcon size={16} />
               </IconButton>
             )}

@@ -39,7 +39,7 @@ export default function ColorRow({ label, face, value, onChange, ...picker }: Co
         onChange={(next) => onChange(toColor(next, percent || 100))}
       />
       <NumberInput
-        label={`${label}の${PANEL_LABELS.opacity}`}
+        label={`${label}${PANEL_LABELS.opacityOf}`}
         value={value === undefined ? undefined : percent}
         onChange={(next) => onChange(toColor(hex, next))}
         min={0}

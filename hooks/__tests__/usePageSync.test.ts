@@ -523,7 +523,7 @@ describe('別のタブで保存されたとき', () => {
       await drawElsewhere('elsewhere')
       const editor = getActiveEditor(canvas)!
       expect(objectOf('elsewhere')).toBeDefined()
-      expect(store().layers.map((l) => l.name)).toEqual(['長方形 1', '書きかけ'])
+      expect(store().layers.map((l) => l.name)).toEqual(['四角 1', '書きかけ'])
       expect(editor.text).toBe('書きかけ')
       expect([editor.selectionStart, editor.selectionEnd]).toEqual([4, 4])
 

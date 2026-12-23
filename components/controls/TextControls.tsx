@@ -6,7 +6,7 @@ import NumberInput from '@/components/ui/NumberInput'
 import PopoverButton from '@/components/ui/PopoverButton'
 import Segmented from '@/components/ui/Segmented'
 import { useShortcutText } from '@/hooks/useShortcutText'
-import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
+import { STYLE_LABELS } from '@/lib/editor/labels'
 import { hasValue, sharedValue } from '@/lib/editor/selectionValues'
 import type { ObjectProperties } from '@/lib/store'
 
@@ -58,7 +58,7 @@ export default function TextControls({ props, onChange }: TextControlsProps) {
             onChange={(next) => onChange('fontSize', next)}
           />
           <NumberInput
-            label={PANEL_LABELS.fontSize}
+            label={STYLE_LABELS.textSize}
             value={size === undefined ? undefined : Math.round(size)}
             onChange={(next) => onChange('fontSize', next)}
             min={MIN_FONT_SIZE}

@@ -3,8 +3,8 @@ import type { Layer, NodeType } from '@/types'
 import { nodeTypeOf } from './nodeType'
 
 const TYPE_NAMES: Record<NodeType, string> = {
-  RECTANGLE: '長方形',
-  ELLIPSE: '円',
+  RECTANGLE: '四角',
+  ELLIPSE: '丸',
   POLYGON: '図形',
   LINE: '線',
   ARROW: '矢印',
@@ -16,11 +16,12 @@ const TYPE_NAMES: Record<NodeType, string> = {
   SECTION: 'フレーム',
   INSTANCE: '部品',
 }
-const SHAPE_NAMES: Record<string, string> = { diamond: 'ひし形', triangle: '三角形' }
+const SHAPE_NAMES: Record<string, string> = { diamond: 'ひし形', triangle: '三角' }
 const IMAGE_NAME = '画像'
 const MAX_NAME_LENGTH = 24
 // 旧バージョンが自動で付けていた名前（利用者が付けた名前と区別する）
-const LEGACY_AUTO_NAME = /^(rectangle|circle|line|arrow|text|sticky|pencil|image|vector) \d+$/
+const LEGACY_AUTO_NAME =
+  /^(rectangle|circle|line|arrow|text|sticky|pencil|image|vector|長方形|円|三角形) \d+$/
 
 export const typeNameOf = (obj: fabric.Object): string =>
   obj.type === 'image'
@@ -37,7 +38,7 @@ const headline = (text: string): string =>
     .find(Boolean)
     ?.slice(0, MAX_NAME_LENGTH) ?? ''
 
-// 「長方形 3」のような、同じ種類の中で重ならない名前
+// 「四角 3」のような、同じ種類の中で重ならない名前
 export const nextTypeName = (base: string, layers: Layer[]): string => {
   const pattern = new RegExp(`^${base} (\\d+)$`)
   const used = layers.map((l) => Number(pattern.exec(l.name)?.[1] ?? 0))

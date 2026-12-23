@@ -2,8 +2,13 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { keepBoardFocus } from '@/lib/dom/focus'
 import { tipProps, type TipAlign, type TipSide } from './tip'
 
-type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title' | 'aria-label'> & {
+type IconButtonProps = Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  'title' | 'aria-label' | 'value'
+> & {
   label: string
+  // 読み上げの名前にだけ添える、いまの値や、どの行のものか（「文字の大きさ: 16」）
+  value?: string
   // 説明に添えるキー（例: ⌘Z）
   shortcut?: string
   // オン・オフのあるボタンの状態。無いボタンでは指定しない
@@ -28,11 +33,15 @@ const ACTIVE_CLASS = {
   soft: 'bg-accent/15 text-accent-ink',
 }
 
+export const nameWithValue = (label: string, value?: string): string =>
+  value ? `${label}: ${value}` : label
+
 // アイコンのボタン。マウスを重ねると、名前とキーを出す。
 // 押してもフォーカスを奪わないため、文字を書いている途中でも使える
 const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
   {
     label,
+    value,
     shortcut,
     isActive,
     size = 'md',
@@ -50,7 +59,7 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
     <button
       ref={ref}
       type="button"
-      aria-label={label}
+      aria-label={nameWithValue(label, value)}
       aria-pressed={isActive}
       onMouseDown={keepBoardFocus}
       {...(hasTip && tipProps({ label, shortcut, side: tipSide, align: tipAlign }))}

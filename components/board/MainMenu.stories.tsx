@@ -7,7 +7,7 @@ import MainMenu from './MainMenu'
 const LAYER: Layer = {
   id: 'layer',
   objectId: 'shape',
-  name: '長方形 1',
+  name: '四角 1',
   type: 'RECTANGLE',
   visible: true,
   locked: false,

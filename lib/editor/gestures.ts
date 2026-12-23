@@ -1,5 +1,5 @@
 import { getModifierKeys, type Modifier } from '../shortcuts'
-import { HELP_LABELS } from './labels'
+import { EDITOR_LABELS, HELP_LABELS } from './labels'
 
 // 操作の1手。キーは札で、マウスや指の動きは言葉で見せる
 export type GestureStep = { key: Modifier | 'space' } | { move: string }
@@ -42,7 +42,7 @@ const ADD = '選択に足す・外す'
 // 図形と線は、開いた小窓の「続けて使う」で同じことができるため、ここでは付箋と文字について書く
 const KEEP: Gesture = {
   id: 'keep',
-  label: '続けて貼る・書く',
+  label: EDITOR_LABELS.lockTool,
   ways: [[{ move: 'ツールをもう一度押す' }]],
 }
 

@@ -127,7 +127,7 @@ export const Board: Story = {
 }
 
 export const Shape: Story = {
-  decorators: withSelected(createLayer('長方形 1', 'RECTANGLE'), {
+  decorators: withSelected(createLayer('四角 1', 'RECTANGLE'), {
     kind: 'shape',
     ...PLACEMENT,
     fill: '#C7E0FB',
@@ -140,7 +140,7 @@ export const Shape: Story = {
 /** 値をトークンに結び付けると、見出しの横にトークンの名前が出る */
 export const BoundToToken: Story = {
   decorators: withSelected(
-    createLayer('長方形 1', 'RECTANGLE'),
+    createLayer('四角 1', 'RECTANGLE'),
     {
       kind: 'shape',
       ...PLACEMENT,

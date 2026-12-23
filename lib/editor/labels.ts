@@ -1,3 +1,22 @@
+// アプリの名前と紹介文（検索結果や、アプリとして追加する画面に出る）
+export const APP_LABELS = {
+  name: 'The White Board',
+  shortName: 'White Board',
+  description:
+    '図形・付箋・矢印をすぐに描ける、日本語のホワイトボード。登録はいりません。描いた内容は、このブラウザの中に保存されます。',
+  keywords: [
+    'whiteboard',
+    'ホワイトボード',
+    '図形',
+    '付箋',
+    '矢印',
+    'フレーム',
+    'ペン',
+    '部品',
+    'デザイントークン',
+  ],
+} as const
+
 // キャンバス編集まわりの i18n 対象文言
 export const EDITOR_LABELS = {
   board: 'ボード',
@@ -18,7 +37,7 @@ export const EDITOR_LABELS = {
   frameName: 'フレームの名前',
 } as const
 
-// 選択が変わったときに読み上げる文（「長方形 1、3個中2個目」）
+// 選択が変わったときに読み上げる文（「四角 1、3個中2個目」）
 export const SELECTION_LABELS = {
   none: '選択なし',
   separator: '、',
@@ -30,7 +49,7 @@ export const PANEL_LABELS = {
   layers: 'レイヤー',
   assets: '部品',
   tokens: 'トークン',
-  leftPanel: 'レイヤー・部品',
+  leftPanel: 'レイヤー・部品・トークン',
   properties: '詳しい設定',
   multiple: '個を選択中',
   mixed: '混在',
@@ -42,11 +61,10 @@ export const PANEL_LABELS = {
   cornerRadius: '角丸',
   lockAspect: '縦横比を固定',
   opacity: '不透明度',
+  opacityOf: 'の不透明度',
   fill: '塗り',
   stroke: '線',
-  strokeWidth: '線の太さ',
   text: '文字',
-  fontSize: '文字サイズ',
   groupColors: 'グループ内の色',
   close: '閉じる',
   done: '完了',
@@ -73,23 +91,23 @@ export const LAYER_LABELS = {
   name: 'レイヤーの名前',
   open: '中を開く',
   close: '中を閉じる',
-  show: 'レイヤーを表示する',
-  hide: 'レイヤーを非表示にする',
-  lock: 'レイヤーをロックする',
-  unlock: 'レイヤーのロックを解除する',
+  show: '表示する',
+  hide: '隠す',
+  lock: 'ロック',
+  unlock: 'ロックを解除',
   menu: 'レイヤーの操作',
 } as const
 
 // レイヤーの右クリックメニュー
 export const LAYER_MENU_LABELS = {
-  rename: '名前を変更',
+  rename: '名前を変える',
   group: 'フォルダにまとめる',
   dissolve: 'フォルダをほどく',
   forward: '前面へ',
   backward: '背面へ',
   show: '表示する',
   hide: '隠す',
-  lock: 'ロックする',
+  lock: 'ロック',
   unlock: 'ロックを解除',
   duplicate: '複製',
   remove: '削除',
@@ -103,7 +121,7 @@ export const STYLE_LABELS = {
   stroke: '線の色',
   textFill: '文字の色',
   lineStyle: '線の太さと種類',
-  lineWidth: '太さ',
+  lineWidth: '線の太さ',
   solid: '実線',
   dashed: '破線',
   heads: '矢じり',

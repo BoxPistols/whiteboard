@@ -12,7 +12,7 @@ function WidthInput() {
   const [width, setWidth] = useState(2)
   return (
     <NumberInput
-      label={PANEL_LABELS.strokeWidth}
+      label={STYLE_LABELS.lineWidth}
       mark={STYLE_LABELS.lineWidth}
       value={width}
       onChange={setWidth}

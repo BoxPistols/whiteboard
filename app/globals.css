@@ -62,10 +62,6 @@ body {
 }
 
 @layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
-
   /* スクロールバーを隠す */
   .scrollbar-hide {
     -ms-overflow-style: none;

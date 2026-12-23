@@ -1,25 +1,16 @@
 import type { Metadata, Viewport } from 'next'
+import { APP_LABELS } from '@/lib/editor/labels'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'The White Board',
-  description:
-    'Figmaの利点を抽出した高速・軽量AIフレンドリーなホワイトボードツール。Claude Code Agentとの連携に最適化。',
-  applicationName: 'The White Board',
-  keywords: [
-    'whiteboard',
-    'ホワイトボード',
-    'AI',
-    'Claude',
-    'fabric.js',
-    'Next.js',
-    'デザインツール',
-    'コラボレーション',
-  ],
+  title: APP_LABELS.name,
+  description: APP_LABELS.description,
+  applicationName: APP_LABELS.name,
+  keywords: [...APP_LABELS.keywords],
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'The White Board',
+    title: APP_LABELS.name,
   },
   formatDetection: {
     telephone: false,
