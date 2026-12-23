@@ -78,6 +78,10 @@ export const useEdgePan = (canvas: fabric.Canvas | null) => {
       last = startedAt
       frame = requestAnimationFrame(run)
     }
+    // 終えた操作で送った分は、次の操作をやめたときに戻さない
+    const handleUp = () => {
+      moved = STILL
+    }
     // 途中でやめたら、画面も始めた所へ戻す（元に戻った要素が、見えない所に残らないように）
     const handleCancel = () => {
       if (!isStill(moved)) pan(-moved.x, -moved.y)
@@ -86,6 +90,7 @@ export const useEdgePan = (canvas: fabric.Canvas | null) => {
     const unlisten = listen(canvas, {
       'mouse:down': handleDown,
       'mouse:move': handleMove,
+      'mouse:up': handleUp,
       [ACTION_CANCEL_EVENT]: handleCancel,
     })
     return () => {
