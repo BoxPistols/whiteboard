@@ -8,13 +8,17 @@ import {
   setLinearLength,
   type Point2D,
 } from './linear'
+import { setPolygonSize } from './polygon'
+import { fitLabel } from '../label/shapeLabel'
+import { fitTextWidth } from '../text/textObject'
+import { dashFor } from '../editor/dash'
 
 // Figma と同じく「リサイズ」と「拡大縮小」を分ける。
 // - resize: 形だけを変え、線幅・角丸・矢じり・文字サイズは保つ
 // - scale : それらも含めてすべて比例で拡大縮小する（K ツール）
 export type ResizeMode = 'resize' | 'scale'
 
-type NodeKind = 'rect' | 'ellipse' | 'linear' | 'text' | 'textbox' | 'group' | 'generic'
+type NodeKind = 'rect' | 'ellipse' | 'polygon' | 'linear' | 'text' | 'textbox' | 'group' | 'generic'
 
 interface Size {
   width: number
@@ -43,6 +47,7 @@ export interface GeometrySnapshot {
   rx: number
   ry: number
   headScale: number
+  labelFontSize: number
   endpoints?: [Point2D, Point2D]
   children: GeometrySnapshot[]
   containerIndex: number
@@ -68,6 +73,8 @@ const kindOf = (obj: fabric.Object): NodeKind => {
       return 'rect'
     case 'ellipse':
       return 'ellipse'
+    case 'polygon':
+      return 'polygon'
     case 'i-text':
     case 'text':
       return 'text'
@@ -111,7 +118,11 @@ export const captureGeometry = (obj: fabric.Object): GeometrySnapshot => {
     if (child.kind !== 'text' && child.kind !== 'textbox') return
     let best = -1
     children.forEach((candidate, i) => {
-      if (!['rect', 'ellipse', 'generic'].includes(candidate.kind) || candidate.angle % 360) return
+      if (
+        !['rect', 'ellipse', 'polygon', 'generic'].includes(candidate.kind) ||
+        candidate.angle % 360
+      )
+        return
       if (!boxContains(candidate.box, child.box)) return
       if (best < 0 || boxArea(candidate.box) < boxArea(children[best].box)) best = i
     })
@@ -132,6 +143,7 @@ export const captureGeometry = (obj: fabric.Object): GeometrySnapshot => {
     rx: shape.rx ?? 0,
     ry: shape.ry ?? 0,
     headScale: obj.data?.headScale ?? 1,
+    labelFontSize: obj.data?.label?.fontSize ?? 0,
     endpoints: kind === 'linear' ? getLinearEndpoints(obj) : undefined,
     children,
     containerIndex: -1,
@@ -196,6 +208,20 @@ const offsetFrom = (center: Point2D, offset: Point2D, obj: fabric.Object): Point
   }
 }
 
+// 図形の中の文字を、変形後の大きさに合わせる。手で決めた高さは、文字が減ったときに戻る高さになる
+const applyLabel = (snap: GeometrySnapshot, ay: number, styleScale: number): void => {
+  const { obj } = snap
+  const { data } = obj
+  if (!data || (!data.label && data.minHeight === undefined)) return
+  const isHeightKept = ay === 1 && styleScale === 1
+  obj.data = {
+    ...data,
+    minHeight: isHeightKept ? data.minHeight : (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1),
+    ...(data.label && { label: { ...data.label, fontSize: snap.labelFontSize * styleScale } }),
+  }
+  fitLabel(obj)
+}
+
 // オブジェクト自身の軸に沿って (ax, ay) 倍の寸法にする。styleScale は線幅・文字などの倍率
 const applyOwnAxes = (
   snap: GeometrySnapshot,
@@ -228,6 +254,10 @@ const applyOwnAxes = (
         scaleY: 1,
       })
       break
+    case 'polygon':
+      setPolygonSize(obj, width, height)
+      obj.set({ strokeWidth })
+      break
     case 'text':
       ;(obj as fabric.IText).set({
         fontSize: Math.max(MIN_SIZE, snap.fontSize * snap.scaleY * styleScale),
@@ -242,6 +272,11 @@ const applyOwnAxes = (
         scaleX: 1,
         scaleY: 1,
       })
+      // 幅を変えたら、文字に合わせて幅が伸びる状態は終わりにする
+      if (obj.data?.isAutoWidth && ax !== styleScale) {
+        obj.data = { ...obj.data, isAutoWidth: false }
+      }
+      fitTextWidth(obj)
       break
     case 'group': {
       snap.children.forEach((child) =>
@@ -260,8 +295,17 @@ const applyOwnAxes = (
         ...(snap.strokeWidth > 0 && { strokeUniform: true }),
       })
   }
+  if (obj.data?.isDashed) obj.set({ strokeDashArray: dashFor(strokeWidth) })
+  applyLabel(snap, ay, styleScale)
   obj.dirty = true
   return ZERO
+}
+
+const setLineWidth = (obj: fabric.Object, strokeWidth: number): void => {
+  obj.set({
+    strokeWidth,
+    ...(obj.data?.isDashed && { strokeDashArray: dashFor(strokeWidth) }),
+  })
 }
 
 const applyInGroup = (
@@ -274,7 +318,7 @@ const applyInGroup = (
   const { obj } = child
   if (child.kind === 'linear' && child.endpoints) {
     if (obj.data) obj.data.headScale = child.headScale * styleScale
-    obj.set({ strokeWidth: child.strokeWidth * styleScale })
+    setLineWidth(obj, child.strokeWidth * styleScale)
     const [a, b] = child.endpoints
     setLinearEndpoints(obj, { x: a.x * sx, y: a.y * sy }, { x: b.x * sx, y: b.y * sy })
     return
@@ -325,14 +369,15 @@ export const applyResize = (
 ): void => {
   const { obj } = snap
   // 単体の文字は常に比例。横や縦だけ伸びて字形が崩れることを防ぐ
-  const isText = snap.kind === 'text'
+  // （折り返す文字の幅だけを変えるときは、fabric が幅を直接書き換えるためここを通らない）
+  const isText = snap.kind === 'text' || (snap.kind === 'textbox' && fx === fy)
   const uniform = mode === 'scale' || isText
   const factor = Math.max(Math.abs(fx), 0.001)
   const factorY = uniform ? factor : Math.max(Math.abs(fy), 0.001)
   if (snap.kind === 'linear' && snap.endpoints) {
     if (mode === 'scale') {
       if (obj.data) obj.data.headScale = snap.headScale * factor
-      obj.set({ strokeWidth: snap.strokeWidth * factor })
+      setLineWidth(obj, snap.strokeWidth * factor)
     }
     const [a, b] = snap.endpoints
     setLinearEndpoints(obj, a, b)

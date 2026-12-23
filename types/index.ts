@@ -1,12 +1,17 @@
 // ツール選択用の型定義
 export type Tool =
   | 'select'
+  | 'hand'
+  | 'frame'
   | 'rectangle'
   | 'circle'
+  | 'diamond'
+  | 'triangle'
   | 'line'
   | 'arrow'
   | 'text'
   | 'pencil'
+  | 'eraser'
   | 'sticky'
 
 // Figma互換のノード型定義
@@ -21,6 +26,8 @@ export type NodeType =
   | 'ARROW'
   | 'STICKY'
   | 'INSTANCE'
+  | 'POLYGON'
+  | 'SECTION' // 中の要素と一緒に動くフレーム。'FRAME' はレイヤーだけのフォルダを指す（旧データとの互換）
 
 // レイヤー管理用の型定義
 export interface Layer {
@@ -34,6 +41,7 @@ export interface Layer {
   parentId?: string | null
   children?: string[] // 子レイヤーのID配列
   expanded?: boolean // グループの展開状態
+  isAutoNamed?: boolean // 名前を自動で付けたか（中の文字に合わせて更新してよい）
 }
 
 // ショートカット関連の型定義

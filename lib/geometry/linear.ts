@@ -53,7 +53,8 @@ export const getLinearEndpoints = (obj: fabric.Object): [Point2D, Point2D] => {
     start = { x: x1 - cx, y: y1 - cy }
     end = { x: x2 - cx, y: y2 - cy }
   } else {
-    const half = Math.abs(pathOf(obj).path[0][1])
+    // 先頭の点は矢じりの付け根のことがあるため、いちばん外側の点を端とみなす
+    const half = Math.max(...pathOf(obj).path.map((c) => Math.abs(c[1] ?? 0)))
     start = { x: -half, y: 0 }
     end = { x: half, y: 0 }
   }
@@ -78,12 +79,30 @@ export const setLinearEndpoints = (obj: fabric.Object, start: Point2D, end: Poin
     ;(obj as fabric.Line).set({ x1: start.x, y1: start.y, x2: end.x, y2: end.y, angle: 0 })
   } else {
     const length = Math.max(MIN_LINEAR_LENGTH, Math.hypot(dx, dy))
-    pathOf(obj)._setPath(createArrowPathData(length, obj.data?.headScale ?? 1), { left: 0, top: 0 })
+    const { headScale = 1, heads } = obj.data ?? {}
+    pathOf(obj)._setPath(createArrowPathData(length, headScale, heads), { left: 0, top: 0 })
     obj.set({ angle: (Math.atan2(dy, dx) * 180) / Math.PI })
   }
   obj.setPositionByOrigin(center, 'center', 'center')
   obj.dirty = true
   obj.setCoords()
+}
+
+// fixed から見た向きを、決まった角度の刻みにそろえる（Shift を押しながら線を引くとき）
+export const snapToAngle = (fixed: Point2D, point: Point2D, degrees: number): Point2D => {
+  const step = (degrees * Math.PI) / 180
+  const angle = Math.round(Math.atan2(point.y - fixed.y, point.x - fixed.x) / step) * step
+  const length = Math.hypot(point.x - fixed.x, point.y - fixed.y)
+  return { x: fixed.x + Math.cos(angle) * length, y: fixed.y + Math.sin(angle) * length }
+}
+
+export const distanceToSegment = (p: Point2D, a: Point2D, b: Point2D): number => {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const lengthSquared = dx * dx + dy * dy
+  const t = lengthSquared === 0 ? 0 : ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared
+  const clamped = Math.max(0, Math.min(1, t))
+  return Math.hypot(p.x - (a.x + dx * clamped), p.y - (a.y + dy * clamped))
 }
 
 export const getLinearLength = (obj: fabric.Object): number => {

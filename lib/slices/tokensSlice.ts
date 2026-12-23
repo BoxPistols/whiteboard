@@ -42,6 +42,8 @@ export interface TokensSlice {
   updateToken: (id: string, updates: Partial<Omit<DesignToken, 'id'>>) => void
   removeToken: (id: string) => void
   setTokensData: (data: TokensData) => void
+  // Undo/Redo で以前の内容に戻す
+  restoreTokens: (data: TokensData) => void
   loadSavedTokens: () => void
 }
 
@@ -69,9 +71,14 @@ const isValidTokensData = (raw: unknown): raw is TokensData => {
 
 export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> = (set, get) => {
   // 共通: 新しい TokensData を確定し、永続化 + version bump
-  const commit = (next: TokensData) => {
+  const apply = (next: TokensData) => {
     persistTokens(next)
     set({ tokensData: next, tokensVersion: get().tokensVersion + 1 })
+  }
+  // 利用者による変更。取り消せるよう履歴にも残す
+  const commit = (next: TokensData) => {
+    apply(next)
+    get().scheduleHistory()
   }
 
   return {
@@ -225,6 +232,7 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
       // DTCG インポート等の一括置換
       commit(data)
     },
+    restoreTokens: apply,
     loadSavedTokens: () => {
       if (typeof window === 'undefined') return
       try {

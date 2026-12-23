@@ -1,0 +1,73 @@
+import { useEffect } from 'react'
+import type { fabric } from 'fabric'
+import { ENDPOINT_MOVE_EVENT, listen } from '@/lib/canvas/events'
+import { MULTI_SELECTION_ID, readSelectionProps, selectedObjectsOf } from '@/lib/editor/objectProps'
+import { useCanvasStore } from '@/lib/store'
+import { getActiveTarget } from '@/lib/text/editingOwner'
+
+const CHANGE_EVENTS = [
+  'object:moving',
+  'object:scaling',
+  'object:rotating',
+  'object:resizing',
+  ENDPOINT_MOVE_EVENT,
+  'object:modified',
+  'text:changed',
+]
+
+// 新しく置いた要素は、選択された後にレイヤーが作られることがある。後から対応付ける
+const syncLayerIds = (canvas: fabric.Canvas): void => {
+  const active = getActiveTarget(canvas)
+  if (!active) return
+  const { layers, selectedLayerIds, setSelectedLayerIds } = useCanvasStore.getState()
+  const ids = new Set(selectedObjectsOf(active).flatMap((o) => o.data?.id ?? []))
+  const next = layers.filter((l) => ids.has(l.objectId)).map((l) => l.id)
+  const isSame =
+    next.length === selectedLayerIds.length && next.every((id, i) => id === selectedLayerIds[i])
+  if (!isSame) setSelectedLayerIds(next)
+}
+
+// ボードで選んでいるものを、パネルや操作バーが読むストアへ伝える
+export const useSelectionSync = (canvas: fabric.Canvas | null) => {
+  useEffect(() => {
+    if (!canvas) return
+    let frame = 0
+
+    const syncProps = () => {
+      frame = 0
+      const active = getActiveTarget(canvas)
+      const { setSelectedObjectProps } = useCanvasStore.getState()
+      setSelectedObjectProps(active ? readSelectionProps(active) : null)
+    }
+
+    const syncSelection = () => {
+      const active = getActiveTarget(canvas)
+      const { layers, setSelectedObjectId, setSelectedLayerIds } = useCanvasStore.getState()
+      const ids = new Set(active ? selectedObjectsOf(active).flatMap((o) => o.data?.id ?? []) : [])
+      if (active?.type === 'activeSelection') setSelectedObjectId(MULTI_SELECTION_ID)
+      else setSelectedObjectId(active?.data?.id ?? null)
+      setSelectedLayerIds(layers.filter((l) => ids.has(l.objectId)).map((l) => l.id))
+      syncProps()
+    }
+
+    // ドラッグ中は何度も呼ばれるため、画面の更新1回につき1度だけ読み直す
+    const scheduleProps = () => {
+      if (!frame) frame = requestAnimationFrame(syncProps)
+    }
+
+    const unlisten = listen(canvas, {
+      'selection:created': syncSelection,
+      'selection:updated': syncSelection,
+      'selection:cleared': syncSelection,
+      ...Object.fromEntries(CHANGE_EVENTS.map((name) => [name, scheduleProps])),
+    })
+    const unsubscribe = useCanvasStore.subscribe((state, previous) => {
+      if (state.layers !== previous.layers && canvas.getActiveObject()) syncLayerIds(canvas)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      unlisten()
+      unsubscribe()
+    }
+  }, [canvas])
+}

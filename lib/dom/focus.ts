@@ -1,0 +1,40 @@
+// 文字を打ち込む欄（この間は、1文字キーのショートカットを止める）
+const TEXT_INPUT_TYPES = new Set([
+  'text',
+  'search',
+  'url',
+  'tel',
+  'email',
+  'password',
+  'number',
+  'date',
+  'time',
+])
+// Space や Enter を、要素自身の操作に使う部品
+const ACTIVATABLE = [
+  'button',
+  'a[href]',
+  'summary',
+  'input',
+  '[role="button"]',
+  '[role="menuitem"]',
+  '[role="menuitemradio"]',
+  '[role="menuitemcheckbox"]',
+  '[role="tab"]',
+  '[role="option"]',
+  '[role="switch"]',
+  '[role="treeitem"]',
+].join(',')
+
+const elementOf = (target: EventTarget | null): HTMLElement | null =>
+  target instanceof HTMLElement ? target : null
+
+export const isTypingTarget = (target: EventTarget | null): boolean => {
+  const el = elementOf(target)
+  if (!el) return false
+  if (el instanceof HTMLInputElement) return TEXT_INPUT_TYPES.has(el.type)
+  return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
+}
+
+export const isActivatableTarget = (target: EventTarget | null): boolean =>
+  !!elementOf(target)?.closest(ACTIVATABLE)

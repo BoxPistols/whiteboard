@@ -1,21 +1,29 @@
 import type { StateCreator } from 'zustand'
+import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
 import type { CanvasStore } from '../store'
+import { relinkConnectors } from '../connectors/connectors'
+import { isFrame } from '../frames/frames'
+import { syncContainers } from '../groups/containers'
+import { getGroupMembers } from '../groups/groupEditing'
+import { markDirty } from '../label/shapeLabel'
 import {
   persistLayersToStorage,
   flattenLayerTree,
   nextFolderName,
   getDescendantIds,
+  refreshChildren,
   syncFabricZOrder,
   sortLayersByCanvas,
   findFabricObject,
   removeFabricObject,
-  findStickyPartnerOnCanvas,
   getCanvasData,
 } from '../storeHelpers'
 
-// レイヤーツリー操作のスライス。store.ts(モノリス)からの段階的分割（fabric 依存）。
-// fabricCanvas / pages / currentPageId / selectedObjectId 等は get() 経由で参照する。
+// 中に別のレイヤーを入れられる種類
+const CONTAINER_TYPES = new Set<Layer['type']>(['FRAME', 'GROUP', 'SECTION'])
+
+// レイヤーツリー操作のスライス。キャンバス上の要素と、レイヤーの並び・親子関係をそろえる。
 export interface LayersSlice {
   layers: Layer[]
   // レイヤーパネルの複数選択（Cmd/Shift+クリック）。単一選択時も常に同期する
@@ -31,451 +39,256 @@ export interface LayersSlice {
   toggleLayerLock: (id: string) => void
   updateLayerName: (id: string, name: string) => void
   reorderLayers: (startIndex: number, endIndex: number) => void
+  // targetIndex は、動かすレイヤーを除いた兄弟の中での位置（負の値は末尾）
   moveLayer: (layerId: string, targetParentId: string | null, targetIndex: number) => void
   toggleLayerExpanded: (id: string) => void
-  updateLayerChildren: (parentId: string, childIds: string[]) => void
   createFolder: (name?: string) => void
   // canvas の重なり順に合わせてレイヤーの並びを揃える
   syncLayerOrder: () => void
   setLayers: (layers: Layer[]) => void
 }
 
-export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> = (set, get) => ({
-  layers: [],
-  selectedLayerIds: [],
-  setSelectedLayerIds: (ids) => set({ selectedLayerIds: ids }),
-  removeLayers: (ids) =>
-    set((state) => {
-      const { fabricCanvas } = get()
-      if (ids.length === 0) return {}
+const ancestorsOf = (layers: Layer[], layer: Layer | undefined): Layer[] => {
+  const parent = layer?.parentId ? layers.find((l) => l.id === layer.parentId) : undefined
+  return parent ? [parent, ...ancestorsOf(layers, parent)] : []
+}
 
-      // 削除対象（指定IDとその子孫すべて）をまとめて収集し、1回のsetで処理する
-      const allIdsToRemove = new Set<string>()
-      ids.forEach((id) => {
-        allIdsToRemove.add(id)
-        getDescendantIds(id, state.layers).forEach((descId) => allIdsToRemove.add(descId))
+const createFolderLayer = (layers: Layer[], name?: string, parentId?: string | null): Layer => {
+  const id = crypto.randomUUID()
+  return {
+    id,
+    name: name || nextFolderName(layers),
+    visible: true,
+    locked: false,
+    objectId: id,
+    type: 'FRAME',
+    parentId: parentId ?? undefined,
+    children: [],
+    expanded: true,
+  }
+}
+
+export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> = (set, get) => {
+  // レイヤーの変更を、いまのキャンバスの状態と一緒に保存する。
+  // 重なり順・表示・ロックは canvasData 側にも入るため、書き出し直さないと再読込で巻き戻る
+  const commit = (layers: Layer[], action: string) => {
+    const state = get()
+    const { fabricCanvas, pages, currentPageId, loadedPageId } = state
+    const saved = pages.find((p) => p.id === currentPageId)?.canvasData ?? null
+    // ページの読み込み中は、画面に残っている前のページの内容を保存しない
+    const isLoaded = !loadedPageId || loadedPageId === currentPageId
+    const canvasData = isLoaded ? getCanvasData(fabricCanvas, saved) : saved
+    set(persistLayersToStorage(state, layers, canvasData, action))
+    get().scheduleHistory()
+  }
+
+  // レイヤーの並びと親子関係に合わせて、キャンバスの要素を出し入れし、重なり順をそろえる
+  const rearrange = (layers: Layer[], action: string) => {
+    const canvas = get().fabricCanvas
+    let next = flattenLayerTree(layers)
+    if (canvas) {
+      next = syncContainers(canvas, next)
+      syncFabricZOrder(canvas, next)
+      canvas.renderAll()
+    }
+    set({ layers: refreshChildren(next) })
+    get().settleFrames()
+    commit(get().layers, action)
+  }
+
+  const deselectHidden = (canvas: fabric.Canvas, objects: fabric.Object[]) => {
+    const active = canvas.getActiveObject()
+    if (active && objects.some((o) => o === active || o.group === active)) {
+      canvas.discardActiveObject()
+    }
+  }
+
+  // レイヤーとその子孫に、キャンバス上の要素への変更をまとめて行う
+  const updateBranch = (
+    id: string,
+    patch: Partial<Layer>,
+    apply: (obj: fabric.Object) => void,
+    isDeselected: boolean,
+    action: string
+  ) => {
+    const { fabricCanvas: canvas, layers } = get()
+    const ids = new Set([id, ...getDescendantIds(id, layers)])
+    if (canvas) {
+      const objects = layers
+        .filter((l) => ids.has(l.id))
+        .flatMap((l) => findFabricObject(canvas, l.objectId) ?? [])
+      if (isDeselected) deselectHidden(canvas, objects)
+      objects.forEach((obj) => {
+        apply(obj)
+        markDirty(obj)
       })
+      canvas.renderAll()
+    }
+    commit(
+      layers.map((l) => (ids.has(l.id) ? { ...l, ...patch } : l)),
+      action
+    )
+  }
 
-      // Canvasオブジェクトを一括削除（FRAMEはCanvas上にないのでスキップ）
-      if (fabricCanvas) {
+  const canContain = (layers: Layer[], parent: Layer | undefined, layer: Layer): boolean => {
+    if (!parent || !CONTAINER_TYPES.has(parent.type)) return false
+    const inside = new Set([layer.id, ...getDescendantIds(layer.id, layers)])
+    if (inside.has(parent.id)) return false
+    // フレームは、グループや別のフレームの中には入れない
+    const hasFrame = layers.some((l) => inside.has(l.id) && l.type === 'SECTION')
+    return !hasFrame || [parent, ...ancestorsOf(layers, parent)].every((l) => l.type === 'FRAME')
+  }
+
+  return {
+    layers: [],
+    selectedLayerIds: [],
+    setSelectedLayerIds: (ids) => set({ selectedLayerIds: ids }),
+    // 新規オブジェクトは最前面に置かれるため、パネルでも先頭に追加する
+    addLayer: (layer) => commit([layer, ...get().layers], 'layer addition'),
+    removeLayer: (id) => get().removeLayers([id]),
+    removeLayers: (ids) => {
+      const { fabricCanvas: canvas, layers, selectedObjectId } = get()
+      if (ids.length === 0) return
+      const removed = new Set(ids.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
+      const targets = layers.filter((l) => removed.has(l.id))
+      const objectIds = new Set(targets.map((l) => l.objectId))
+      let rest = layers.filter((l) => !removed.has(l.id))
+      if (canvas) {
         // 削除前にactiveを破棄し、stale な activeSelection を残さない
-        fabricCanvas.discardActiveObject()
-        allIdsToRemove.forEach((removeId) => {
-          const layer = state.layers.find((l) => l.id === removeId)
-          if (!layer || layer.type === 'FRAME') return
-          removeFabricObject(fabricCanvas, layer.objectId)
-        })
-        fabricCanvas.renderAll()
-      }
-
-      // レイヤー配列から除去しつつ、親のchildrenからも除去
-      let updatedLayers = state.layers.filter((l) => !allIdsToRemove.has(l.id))
-      updatedLayers = updatedLayers.map((l) =>
-        l.children?.some((cid) => allIdsToRemove.has(cid))
-          ? { ...l, children: l.children.filter((cid) => !allIdsToRemove.has(cid)) }
-          : l
-      )
-
-      const currentCanvasData =
-        state.pages.find((p) => p.id === state.currentPageId)?.canvasData || null
-      const canvasData = getCanvasData(fabricCanvas, currentCanvasData)
-
-      // 選択中オブジェクトが削除対象なら selectedObjectId/Props も合わせてクリア
-      const removedObjectIds = new Set(
-        state.layers.filter((l) => allIdsToRemove.has(l.id)).map((l) => l.objectId)
-      )
-      const clearSelected = !!state.selectedObjectId && removedObjectIds.has(state.selectedObjectId)
-
-      return {
-        ...persistLayersToStorage(state, updatedLayers, canvasData, 'batch layer removal'),
-        selectedLayerIds: [],
-        ...(clearSelected ? { selectedObjectId: null, selectedObjectProps: null } : {}),
-      }
-    }),
-  addLayer: (layer) =>
-    set((state) => {
-      const { fabricCanvas } = get()
-      // 新規オブジェクトは最前面に置かれるため、パネルでも先頭に追加する
-      const updatedLayers = [layer, ...state.layers]
-      const currentCanvasData =
-        state.pages.find((p) => p.id === state.currentPageId)?.canvasData || null
-      const canvasData = getCanvasData(fabricCanvas, currentCanvasData)
-      return persistLayersToStorage(state, updatedLayers, canvasData, 'layer addition')
-    }),
-  removeLayer: (id) =>
-    set((state) => {
-      const { fabricCanvas } = get()
-
-      // 削除対象のIDリスト（自分自身＋子孫すべて）
-      const idsToRemove = [id, ...getDescendantIds(id, state.layers)]
-
-      // Canvasからもオブジェクトを削除（子孫含む、FRAMEはCanvas上にオブジェクトがないのでスキップ）
-      if (fabricCanvas) {
-        for (const removeId of idsToRemove) {
-          const layer = state.layers.find((l) => l.id === removeId)
-          if (!layer || layer.type === 'FRAME') continue
-          removeFabricObject(fabricCanvas, layer.objectId)
-        }
-        fabricCanvas.renderAll()
-      }
-
-      // 親のchildrenからも除去
-      const removedLayer = state.layers.find((l) => l.id === id)
-      let updatedLayers = state.layers.filter((l) => !idsToRemove.includes(l.id))
-      if (removedLayer?.parentId) {
-        updatedLayers = updatedLayers.map((l) => {
-          if (l.id === removedLayer.parentId && l.children) {
-            return { ...l, children: l.children.filter((cid) => cid !== id) }
-          }
-          return l
-        })
-      }
-
-      const currentCanvasData =
-        state.pages.find((p) => p.id === state.currentPageId)?.canvasData || null
-      const canvasData = getCanvasData(fabricCanvas, currentCanvasData)
-      return persistLayersToStorage(state, updatedLayers, canvasData, 'layer removal')
-    }),
-  toggleLayerVisibility: (id) =>
-    set((state) => {
-      const { fabricCanvas } = get()
-      const layer = state.layers.find((l) => l.id === id)
-      if (!layer) return {}
-
-      const newVisible = !layer.visible
-      // グループの場合は子孫もカスケード
-      const descendantIds = getDescendantIds(id, state.layers)
-      const idsToUpdate = [id, ...descendantIds]
-
-      const updatedLayers = state.layers.map((l) =>
-        idsToUpdate.includes(l.id) ? { ...l, visible: newVisible } : l
-      )
-
-      // Fabric.jsオブジェクトの表示/非表示を切り替え（FRAMEはCanvas上にないのでスキップ）
-      if (fabricCanvas) {
-        for (const updateId of idsToUpdate) {
-          const targetLayer = state.layers.find((l) => l.id === updateId)
-          if (!targetLayer || targetLayer.type === 'FRAME') continue
-
-          const obj = findFabricObject(fabricCanvas, targetLayer.objectId)
-          if (obj) {
-            obj.visible = newVisible
-            // 付箋 bg と text は同じレイヤーに属さないが、視覚的に一体なので
-            // visibility を相棒にも伝播
-            const partner = findStickyPartnerOnCanvas(fabricCanvas, obj)
-            if (partner) partner.visible = newVisible
-          }
-        }
-        fabricCanvas.renderAll()
-      }
-
-      // 可視状態は fabric の既定 toJSON に乗るが、canvasData を更新しないと
-      // リロード時に旧 visible が復元される。新しい canvas 状態を再シリアライズして保存。
-      const currentCanvasData =
-        state.pages.find((p) => p.id === state.currentPageId)?.canvasData || null
-      const canvasData = getCanvasData(fabricCanvas, currentCanvasData)
-      return persistLayersToStorage(state, updatedLayers, canvasData, 'layer visibility change')
-    }),
-  toggleLayerLock: (id) =>
-    set((state) => {
-      const { fabricCanvas } = get()
-      const layer = state.layers.find((l) => l.id === id)
-      if (!layer) return {}
-
-      const newLockState = !layer.locked
-      // グループの場合は子孫もカスケード
-      const descendantIds = getDescendantIds(id, state.layers)
-      const idsToUpdate = [id, ...descendantIds]
-
-      if (fabricCanvas) {
-        const lockProps = {
-          lockMovementX: newLockState,
-          lockMovementY: newLockState,
-          lockRotation: newLockState,
-          lockScalingX: newLockState,
-          lockScalingY: newLockState,
-          hasControls: !newLockState,
-          selectable: !newLockState,
-          evented: !newLockState,
-        }
-        for (const updateId of idsToUpdate) {
-          const targetLayer = state.layers.find((l) => l.id === updateId)
-          if (!targetLayer || targetLayer.type === 'FRAME') continue
-
-          const obj = findFabricObject(fabricCanvas, targetLayer.objectId)
-          if (obj) {
-            obj.set(lockProps)
-            // 付箋 bg と text は同じレイヤーに属さないが、一体で操作できるよう
-            // lock 状態を相棒にも伝播
-            const partner = findStickyPartnerOnCanvas(fabricCanvas, obj)
-            if (partner) partner.set(lockProps)
-            if (newLockState && fabricCanvas.getActiveObject() === obj) {
-              fabricCanvas.discardActiveObject()
-            }
-          }
-        }
-        fabricCanvas.renderAll()
-      }
-
-      const updatedLayers = state.layers.map((l) =>
-        idsToUpdate.includes(l.id) ? { ...l, locked: newLockState } : l
-      )
-
-      // ロック系プロパティ(selectable/evented/lock*)は CANVAS_SERIALIZE_PROPS により
-      // canvasData へ round-trip する。新しい canvas 状態を再シリアライズして保存。
-      const currentCanvasData =
-        state.pages.find((p) => p.id === state.currentPageId)?.canvasData || null
-      const canvasData = getCanvasData(fabricCanvas, currentCanvasData)
-      return persistLayersToStorage(state, updatedLayers, canvasData, 'layer lock change')
-    }),
-  updateLayerName: (id, name) =>
-    set((state) => {
-      const updatedLayers = state.layers.map((layer) =>
-        layer.id === id ? { ...layer, name } : layer
-      )
-      return persistLayersToStorage(state, updatedLayers, undefined, 'layer name change')
-    }),
-  reorderLayers: (startIndex, endIndex) =>
-    set((state) => {
-      const result = Array.from(state.layers)
-      const [removed] = result.splice(startIndex, 1)
-      result.splice(endIndex, 0, removed)
-
-      // Fabric.jsでのオブジェクトの描画順序も更新
-      const { fabricCanvas } = get()
-      if (fabricCanvas) {
-        syncFabricZOrder(fabricCanvas, result)
-        fabricCanvas.renderAll()
-      }
-
-      // z-order は canvasData のオブジェクト配列順そのもの。canvasData を更新しないと
-      // 新しい並び順とシリアライズ済み順序がズレてリロードで巻き戻る。
-      const currentCanvasData =
-        state.pages.find((p) => p.id === state.currentPageId)?.canvasData || null
-      const canvasData = getCanvasData(fabricCanvas, currentCanvasData)
-      return persistLayersToStorage(state, result, canvasData, 'layer reorder')
-    }),
-  moveLayer: (layerId, targetParentId, targetIndex) =>
-    set((state) => {
-      const { fabricCanvas } = get()
-      const layer = state.layers.find((l) => l.id === layerId)
-      if (!layer) return {}
-
-      // 自分自身や自分の子孫の中には移動できない
-      if (targetParentId) {
-        const descendantIds = getDescendantIds(layerId, state.layers)
-        if (targetParentId === layerId || descendantIds.includes(targetParentId)) {
-          return {}
-        }
-      }
-
-      let updatedLayers = [...state.layers]
-
-      // 1. 旧親のchildrenからlayerIdを除去
-      if (layer.parentId) {
-        updatedLayers = updatedLayers.map((l) => {
-          if (l.id === layer.parentId && l.children) {
-            return { ...l, children: l.children.filter((cid) => cid !== layerId) }
-          }
-          return l
-        })
-      }
-
-      // 2. 移動元レイヤーのparentIdを更新
-      updatedLayers = updatedLayers.map((l) => {
-        if (l.id === layerId) {
-          return { ...l, parentId: targetParentId || undefined }
-        }
-        return l
-      })
-
-      // 3. 新親のchildrenにlayerIdを挿入
-      if (targetParentId) {
-        updatedLayers = updatedLayers.map((l) => {
-          if (l.id === targetParentId) {
-            const currentChildren = (l.children || []).filter((cid) => cid !== layerId)
-            const insertIdx = targetIndex < 0 ? currentChildren.length : targetIndex
-            const newChildren = [...currentChildren]
-            newChildren.splice(insertIdx, 0, layerId)
-            return { ...l, children: newChildren, expanded: true }
-          }
-          return l
-        })
-      }
-
-      // 4. 全体の配列順序もツリーの表示順に合わせて並べ替え
-      // 兄弟間の順序をtargetIndexに基づいて更新
-      const siblings = targetParentId
-        ? updatedLayers.filter((l) => l.parentId === targetParentId && l.id !== layerId)
-        : updatedLayers.filter((l) => !l.parentId && l.id !== layerId)
-
-      const insertIdx = targetIndex < 0 ? siblings.length : Math.min(targetIndex, siblings.length)
-      siblings.splice(insertIdx, 0, updatedLayers.find((l) => l.id === layerId)!)
-
-      // 配列全体をツリー順に再構成
-      const reordered: Layer[] = []
-      const rootLayers = updatedLayers.filter((l) => !l.parentId)
-      // ルートの順序をsiblingsで更新（targetParentIdがnullの場合）
-      const orderedRoots = targetParentId === null ? siblings : rootLayers
-
-      function reorderTraverse(currentLayerId: string) {
-        const l = updatedLayers.find((x) => x.id === currentLayerId)
-        if (!l) return
-        reordered.push(l)
-        // 子の順序
-        const childrenOrder =
-          targetParentId === currentLayerId
-            ? siblings
-            : updatedLayers.filter((x) => x.parentId === currentLayerId)
-        childrenOrder.forEach((child) => reorderTraverse(child.id))
-      }
-      orderedRoots.forEach((root) => reorderTraverse(root.id))
-
-      // reorderedに含まれなかったレイヤーも追加（安全対策）
-      const reorderedIds = new Set(reordered.map((l) => l.id))
-      const remaining = updatedLayers.filter((l) => !reorderedIds.has(l.id))
-      const finalLayers = [...reordered, ...remaining]
-
-      // 5. fabric.jsのz-orderをツリーの深さ優先走査順に同期
-      if (fabricCanvas) {
-        syncFabricZOrder(fabricCanvas, flattenLayerTree(finalLayers))
-        fabricCanvas.renderAll()
-      }
-
-      // z-order を canvasData に反映（更新しないとリロードでスタッキングが巻き戻る）
-      const currentCanvasData =
-        state.pages.find((p) => p.id === state.currentPageId)?.canvasData || null
-      const canvasData = getCanvasData(fabricCanvas, currentCanvasData)
-      return persistLayersToStorage(state, finalLayers, canvasData, 'layer move')
-    }),
-  toggleLayerExpanded: (id) =>
-    set((state) => {
-      const updatedLayers = state.layers.map((layer) =>
-        layer.id === id ? { ...layer, expanded: !layer.expanded } : layer
-      )
-      return persistLayersToStorage(state, updatedLayers, undefined, 'layer expanded state')
-    }),
-  updateLayerChildren: (parentId, childIds) =>
-    set((state) => {
-      const updatedLayers = state.layers.map((layer) => {
-        if (layer.id === parentId) {
-          return { ...layer, children: childIds }
-        }
-        if (childIds.includes(layer.id)) {
-          return { ...layer, parentId }
-        }
-        return layer
-      })
-      return persistLayersToStorage(state, updatedLayers, undefined, 'layer children')
-    }),
-  createFolder: (name) =>
-    set((state) => {
-      const folderId = crypto.randomUUID()
-      const folderLayer: Layer = {
-        id: folderId,
-        name: name || nextFolderName(state.layers),
-        visible: true,
-        locked: false,
-        objectId: folderId,
-        type: 'FRAME',
-        children: [],
-        expanded: true,
-      }
-      const updatedLayers = [folderLayer, ...state.layers]
-      return persistLayersToStorage(state, updatedLayers, undefined, 'folder creation')
-    }),
-  groupLayersIntoFolder: (layerIds, name) =>
-    set((state) => {
-      if (!layerIds || layerIds.length === 0) return {}
-      const { fabricCanvas } = get()
-      const idSet = new Set(layerIds)
-
-      // 別の選択レイヤーの子孫は親ごと移動されるので除外（二重移動防止）
-      // while条件で cur と cur.parentId を確認し、非null断言を避ける
-      const isDescendantOfSelected = (id: string): boolean => {
-        let cur = state.layers.find((l) => l.id === id)
-        while (cur && cur.parentId) {
-          // parentId をconstに取り出し、クロージャ内での型の絞り込みを保つ
-          const parentId = cur.parentId
-          if (idSet.has(parentId)) return true
-          cur = state.layers.find((l) => l.id === parentId)
-        }
-        return false
-      }
-      const targets = layerIds.filter((id) => !isDescendantOfSelected(id))
-      if (targets.length === 0) return {}
-      const targetSet = new Set(targets)
-
-      // フォルダは最初の選択レイヤーの親階層に配置する
-      const firstLayer = state.layers.find((l) => l.id === targets[0])
-      const folderParentId = firstLayer?.parentId
-
-      const folderId = crypto.randomUUID()
-      const folderLayer: Layer = {
-        id: folderId,
-        name: name || nextFolderName(state.layers),
-        visible: true,
-        locked: false,
-        objectId: folderId,
-        type: 'FRAME',
-        parentId: folderParentId ?? undefined,
-        children: [...targets],
-        expanded: true,
-      }
-
-      // 選択レイヤーの parentId を folderId に変更し、旧親 children からは除去
-      let updatedLayers = state.layers.map((l) => {
-        if (targetSet.has(l.id)) return { ...l, parentId: folderId }
-        if (l.children?.some((cid) => targetSet.has(cid))) {
-          return { ...l, children: l.children.filter((cid) => !targetSet.has(cid)) }
-        }
-        return l
-      })
-
-      // 新親の children にフォルダを追加
-      if (folderParentId) {
-        updatedLayers = updatedLayers.map((l) =>
-          l.id === folderParentId
-            ? { ...l, children: [...(l.children || []), folderId], expanded: true }
-            : l
+        canvas.discardActiveObject()
+        targets
+          .filter((l) => l.type !== 'FRAME')
+          .forEach((l) => removeFabricObject(canvas, l.objectId))
+        relinkConnectors(canvas, objectIds)
+        // 中身が無くなって消えたグループは、レイヤーも残さない
+        const { openGroupIds } = get()
+        rest = rest.filter(
+          (l) =>
+            l.type !== 'GROUP' ||
+            openGroupIds.includes(l.objectId) ||
+            !!findFabricObject(canvas, l.objectId)
         )
+        canvas.renderAll()
       }
-
-      // 表示順は配列順に依存するため、フォルダを最初の選択レイヤーの位置へ挿入
-      const firstIdx = updatedLayers.findIndex((l) => l.id === targets[0])
-      updatedLayers.splice(Math.max(firstIdx, 0), 0, folderLayer)
-
-      // 非連続レイヤーのグループ化で表示順が変わるため、Fabric.jsのz-orderを
-      // ツリーの深さ優先走査順に同期する（moveLayerと同じ手法）
-      if (fabricCanvas) {
-        syncFabricZOrder(fabricCanvas, flattenLayerTree(updatedLayers))
-        fabricCanvas.renderAll()
+      set({
+        layers: refreshChildren(rest),
+        selectedLayerIds: [],
+        ...(selectedObjectId &&
+          objectIds.has(selectedObjectId) && { selectedObjectId: null, selectedObjectProps: null }),
+      })
+      while (canvas && get().openGroupIds.length > 0 && getGroupMembers(canvas).length === 0) {
+        get().exitGroup()
       }
-
-      // グループ化で z-order が変わるため canvasData も更新（リロードで巻き戻さない）
-      const currentCanvasData =
-        state.pages.find((p) => p.id === state.currentPageId)?.canvasData || null
-      const canvasData = getCanvasData(fabricCanvas, currentCanvasData)
-      return {
-        ...persistLayersToStorage(state, updatedLayers, canvasData, 'group into folder'),
-        selectedLayerIds: [folderId],
-        selectedObjectId: folderId,
-      }
-    }),
-  syncLayerOrder: () => {
-    const { fabricCanvas, layers } = get()
-    if (fabricCanvas) set({ layers: sortLayersByCanvas(fabricCanvas, layers) })
-  },
-  setLayers: (layers) => {
-    // 重複排除：同じidを持つレイヤーを削除
-    const seenIds = new Set<string>()
-    const uniqueLayers = layers.filter((layer) => {
-      if (seenIds.has(layer.id)) {
-        return false
-      }
-      seenIds.add(layer.id)
-      return true
-    })
-    set({ layers: uniqueLayers })
-  },
-})
+      get().settleFrames()
+      commit(get().layers, 'layer removal')
+    },
+    toggleLayerVisibility: (id) => {
+      const layer = get().layers.find((l) => l.id === id)
+      if (!layer) return
+      const visible = !layer.visible
+      updateBranch(id, { visible }, (obj) => (obj.visible = visible), !visible, 'visibility')
+    },
+    toggleLayerLock: (id) => {
+      const layer = get().layers.find((l) => l.id === id)
+      if (!layer) return
+      const locked = !layer.locked
+      const lock = (obj: fabric.Object) =>
+        obj.set({
+          lockMovementX: locked,
+          lockMovementY: locked,
+          lockRotation: locked || isFrame(obj),
+          lockScalingX: locked,
+          lockScalingY: locked,
+          hasControls: !locked,
+          selectable: !locked,
+          evented: !locked,
+        })
+      updateBranch(id, { locked }, lock, locked, 'lock')
+    },
+    updateLayerName: (id, name) => {
+      const { layers } = get()
+      const layer = layers.find((l) => l.id === id)
+      if (!layer) return
+      if (layer.type === 'SECTION') get().renameFrame(layer.objectId, name)
+      commit(
+        layers.map((l) => (l === layer ? { ...l, name, isAutoNamed: false } : l)),
+        'layer name change'
+      )
+    },
+    reorderLayers: (startIndex, endIndex) => {
+      const next = [...get().layers]
+      const [moved] = next.splice(startIndex, 1)
+      if (!moved) return
+      next.splice(endIndex, 0, moved)
+      rearrange(next, 'layer reorder')
+    },
+    moveLayer: (layerId, targetParentId, targetIndex) => {
+      get().exitAllGroups()
+      const { layers } = get()
+      const layer = layers.find((l) => l.id === layerId)
+      if (!layer) return
+      const parent = layers.find((l) => l.id === targetParentId)
+      if (targetParentId && !canContain(layers, parent, layer)) return
+      const rest = layers.filter((l) => l !== layer)
+      const siblings = rest.filter((l) => (l.parentId ?? null) === targetParentId)
+      const next = targetIndex < 0 ? undefined : siblings[targetIndex]
+      rest.splice(next ? rest.indexOf(next) : rest.length, 0, {
+        ...layer,
+        parentId: targetParentId ?? undefined,
+      })
+      rearrange(
+        rest.map((l) => (l === parent ? { ...l, expanded: true } : l)),
+        'layer move'
+      )
+    },
+    // 開閉は見た目だけの状態なので、取り消しの対象にしない
+    toggleLayerExpanded: (id) =>
+      set((state) =>
+        persistLayersToStorage(
+          state,
+          state.layers.map((l) => (l.id === id ? { ...l, expanded: !(l.expanded ?? true) } : l)),
+          undefined,
+          'layer expanded state'
+        )
+      ),
+    createFolder: (name) => {
+      const { layers } = get()
+      commit([createFolderLayer(layers, name), ...layers], 'folder creation')
+    },
+    groupLayersIntoFolder: (layerIds, name) => {
+      get().exitAllGroups()
+      const { layers } = get()
+      const picked = new Set(layerIds)
+      // 別の選択レイヤーの子孫は親ごと移動されるので除外（二重移動防止）
+      const targets = layers.filter(
+        (l) => picked.has(l.id) && !ancestorsOf(layers, l).some((a) => picked.has(a.id))
+      )
+      if (targets.length === 0) return
+      // フォルダは、いちばん手前の選択レイヤーと同じ階層に置く
+      const parent = layers.find((l) => l.id === targets[0].parentId)
+      const isAllowed = !parent || targets.every((l) => canContain(layers, parent, l))
+      const folder = createFolderLayer(layers, name, isAllowed ? parent?.id : null)
+      const moved = new Set(targets)
+      const next = layers.map((l) => (moved.has(l) ? { ...l, parentId: folder.id } : l))
+      next.splice(layers.indexOf(targets[0]), 0, folder)
+      rearrange(next, 'group into folder')
+      set({ selectedLayerIds: [folder.id], selectedObjectId: folder.id })
+    },
+    syncLayerOrder: () => {
+      const { fabricCanvas, layers } = get()
+      if (fabricCanvas) set({ layers: sortLayersByCanvas(fabricCanvas, layers) })
+    },
+    setLayers: (layers) => {
+      // 重複排除：同じidを持つレイヤーを削除
+      const seenIds = new Set<string>()
+      const uniqueLayers = layers.filter((layer) => {
+        if (seenIds.has(layer.id)) {
+          return false
+        }
+        seenIds.add(layer.id)
+        return true
+      })
+      set({ layers: uniqueLayers })
+    },
+  }
+}

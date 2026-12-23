@@ -1,0 +1,165 @@
+import { useEffect } from 'react'
+import type { fabric } from 'fabric'
+import { internalsOf } from '@/lib/canvas/internals'
+import { cancelPointerAction } from '@/lib/canvas/pointerAction'
+import { panBy, zoomAt } from '@/lib/canvas/viewport'
+import { openTarget } from '@/lib/editor/openTarget'
+import type { Point2D } from '@/lib/geometry/linear'
+import { useCanvasStore } from '@/lib/store'
+import { getActiveEditor } from '@/lib/text/inlineEditor'
+
+const LONG_PRESS_MS = 500
+const DOUBLE_TAP_MS = 300
+// 指の揺れとみなす距離（px）
+const TAP_SLOP = 10
+const DOUBLE_TAP_SLOP = 24
+
+type Gesture = 'none' | 'touch' | 'pan' | 'pinch' | 'menu'
+
+const pointOf = (touch: Touch): Point2D => ({ x: touch.clientX, y: touch.clientY })
+const middleOf = (a: Point2D, b: Point2D): Point2D => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+const distance = (a: Point2D, b: Point2D): number => Math.hypot(a.x - b.x, a.y - b.y)
+
+// 指での操作。2本指で移動と拡大、何もない場所の1本指ドラッグで移動、
+// 長押しでメニュー、ダブルタップで中身を開く。1本指のタップとドラッグは fabric に任せる
+export const useTouchGestures = (canvas: fabric.Canvas | null) => {
+  useEffect(() => {
+    if (!canvas) return
+    const { wrapperEl, upperCanvasEl } = internalsOf(canvas)
+    let gesture: Gesture = 'none'
+    let start: Point2D = { x: 0, y: 0 }
+    let last: Point2D = start
+    let spread = 0
+    let pressTimer: ReturnType<typeof setTimeout> | null = null
+    let lastTap: { at: Point2D; time: number } | null = null
+    // 触れたときに、もう文字を入力していたか
+    let wasEditing = false
+
+    const stopPress = () => {
+      if (pressTimer) clearTimeout(pressTimer)
+      pressTimer = null
+    }
+
+    const openMenu = () => {
+      pressTimer = null
+      if (useCanvasStore.getState().selectedTool !== 'select' || getActiveEditor(canvas)) return
+      gesture = 'menu'
+      lastTap = null
+      cancelPointerAction(canvas)
+      upperCanvasEl.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: start.x,
+          clientY: start.y,
+        })
+      )
+    }
+
+    const startPinch = (touches: TouchList) => {
+      const [a, b] = [pointOf(touches[0]), pointOf(touches[1])]
+      cancelPointerAction(canvas)
+      gesture = 'pinch'
+      last = middleOf(a, b)
+      spread = distance(a, b)
+    }
+
+    const handleStart = (e: TouchEvent) => {
+      stopPress()
+      if (e.touches.length > 1) {
+        // 2本目の指が触れたら、描きかけや移動の途中でも、画面の移動と拡大に切り替える
+        e.preventDefault()
+        e.stopPropagation()
+        startPinch(e.touches)
+        return
+      }
+      start = pointOf(e.touches[0])
+      last = start
+      if (useCanvasStore.getState().selectedTool === 'hand') {
+        e.preventDefault()
+        e.stopPropagation()
+        gesture = 'pan'
+        return
+      }
+      gesture = 'touch'
+      wasEditing = !!getActiveEditor(canvas)
+      pressTimer = setTimeout(openMenu, LONG_PRESS_MS)
+    }
+
+    const handlePinch = (e: TouchEvent) => {
+      const [a, b] = [pointOf(e.touches[0]), pointOf(e.touches[1])]
+      const middle = middleOf(a, b)
+      panBy(canvas, middle.x - last.x, middle.y - last.y)
+      const rect = upperCanvasEl.getBoundingClientRect()
+      const at = { x: middle.x - rect.left, y: middle.y - rect.top }
+      const nextSpread = distance(a, b)
+      if (spread > 0) {
+        const percent = zoomAt(canvas, at, canvas.getZoom() * 100 * (nextSpread / spread))
+        useCanvasStore.getState().setZoomValue(Math.round(percent))
+      }
+      last = middle
+      spread = nextSpread
+    }
+
+    const handleMove = (e: TouchEvent) => {
+      const point = pointOf(e.touches[0])
+      if (gesture === 'touch') {
+        const isMoved = distance(point, start) > TAP_SLOP
+        if (isMoved) stopPress()
+        if (!isMoved || !internalsOf(canvas)._groupSelector) {
+          last = point
+          return
+        }
+        // 何もない場所をドラッグし始めたら、範囲選択の代わりに画面を動かす
+        cancelPointerAction(canvas)
+        gesture = 'pan'
+        last = start
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      if (gesture === 'pinch' && e.touches.length > 1) handlePinch(e)
+      else if (gesture === 'pan') {
+        panBy(canvas, point.x - last.x, point.y - last.y)
+        last = point
+      }
+      canvas.requestRenderAll()
+    }
+
+    // fabric の後始末が済んでから判断する（文字の入力を始めるには、指を離した瞬間に行う必要がある）
+    const handleEnd = (e: TouchEvent) => {
+      stopPress()
+      if (e.touches.length > 0) {
+        last = pointOf(e.touches[0])
+        // ピンチの後に残った1本の指では、続けて画面を動かす
+        if (gesture === 'pinch') gesture = 'pan'
+        return
+      }
+      const isTap = gesture === 'touch' && distance(last, start) < TAP_SLOP
+      gesture = 'none'
+      if (!isTap || wasEditing || useCanvasStore.getState().selectedTool !== 'select') return
+      const at = pointOf(e.changedTouches[0])
+      const time = Date.now()
+      const isDouble =
+        !!lastTap &&
+        time - lastTap.time < DOUBLE_TAP_MS &&
+        distance(at, lastTap.at) < DOUBLE_TAP_SLOP
+      lastTap = isDouble ? null : { at, time }
+      if (!isDouble) return
+      const target = canvas.findTarget(e, true) as fabric.Object | undefined
+      openTarget(canvas, target, canvas.getPointer(e))
+    }
+
+    const options = { capture: true, passive: false }
+    wrapperEl.addEventListener('touchstart', handleStart, options)
+    wrapperEl.addEventListener('touchmove', handleMove, options)
+    window.addEventListener('touchend', handleEnd)
+    window.addEventListener('touchcancel', handleEnd)
+    return () => {
+      stopPress()
+      wrapperEl.removeEventListener('touchstart', handleStart, options)
+      wrapperEl.removeEventListener('touchmove', handleMove, options)
+      window.removeEventListener('touchend', handleEnd)
+      window.removeEventListener('touchcancel', handleEnd)
+    }
+  }, [canvas])
+}

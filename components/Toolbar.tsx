@@ -63,7 +63,7 @@ export default function Toolbar() {
     canvasBackground,
     setCanvasBackground,
     loadSavedCanvasBackground,
-    resetView,
+    resetZoom,
     zoomToFit,
     setShowShortcutsModal,
     scaleMode,
@@ -76,9 +76,7 @@ export default function Toolbar() {
     canUndo,
     canRedo,
     loadSavedStyleDefaults,
-    duplicateMode,
-    setDuplicateMode,
-    duplicateSelected,
+    duplicateSelection,
     selectedObjectId,
     loadSavedAutoInvertText,
   } = useCanvasStore()
@@ -192,7 +190,7 @@ export default function Toolbar() {
                 </div>
                 <button
                   onClick={() => {
-                    resetView()
+                    resetZoom()
                     setMobileMenuOpen(false)
                   }}
                   className="w-full px-3 py-2 flex items-center gap-3 text-left hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors touch-manipulation"
@@ -365,7 +363,7 @@ export default function Toolbar() {
             <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-1" />
             {/* 選択中オブジェクトを複製 */}
             <button
-              onClick={duplicateSelected}
+              onClick={() => void duplicateSelection()}
               disabled={!selectedObjectId}
               className="p-1.5 rounded transition-colors touch-manipulation disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
               title="複製 (⌘D)"
@@ -383,33 +381,6 @@ export default function Toolbar() {
               >
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
-            </button>
-            {/* 複製モード: オンにすると Alt を押さなくても選択中オブジェクトのドラッグで複製 */}
-            <button
-              onClick={() => setDuplicateMode(!duplicateMode)}
-              className={`p-1.5 rounded transition-colors touch-manipulation ${
-                duplicateMode
-                  ? 'bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400'
-                  : 'hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
-              }`}
-              title={`複製モード ${duplicateMode ? 'ON' : 'OFF'}（ドラッグで常に複製 / Altでも複製）`}
-              aria-label="複製モードを切り替え"
-              aria-pressed={duplicateMode}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M8 17l4 4 4-4" />
-                <path d="M12 12v9" />
-                <path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29" />
               </svg>
             </button>
           </div>

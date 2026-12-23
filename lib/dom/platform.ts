@@ -1,0 +1,8 @@
+export const isMac = (): boolean =>
+  typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.userAgent)
+
+// Mac では ⌘、それ以外では Ctrl を押しているか（Mac の Ctrl+クリックは右クリックになるため分ける）
+export const isCommandPressed = (e: Event): boolean => {
+  const { metaKey, ctrlKey } = e as MouseEvent
+  return isMac() ? !!metaKey : !!ctrlKey
+}

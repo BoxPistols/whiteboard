@@ -1,26 +1,42 @@
 import 'fabric'
+import type { ShapeLabel } from '@/lib/label/labelTypes'
+import type { ConnectorEnds } from '@/lib/connectors/connectorTypes'
+import type { FrameLayout } from '@/lib/frames/frameTypes'
+import type { InstanceOverrides } from '@/lib/components/componentTypes'
+import type { LineHeads } from '@/lib/canvasUtils'
 
 declare module 'fabric' {
   namespace fabric {
     interface Object {
       data?: {
         id?: string // グループ/インスタンスの子要素は持たないことがある
-        type?: 'arrow' | 'sticky' | 'instance' // オブジェクトの種別識別子
+        // オブジェクトの種別識別子
+        type?: 'arrow' | 'sticky' | 'instance' | 'frame' | 'diamond' | 'triangle'
+        label?: ShapeLabel // 図形の中の文字
+        minHeight?: number // 文字に合わせて伸びた図形が、文字が減ったときに戻る高さ
+        connect?: ConnectorEnds // 線・矢印の両端がつながっている相手
+        name?: string // フレームの見出し
+        layout?: FrameLayout // フレーム内の自動配置
+        heads?: LineHeads // 矢じりを付ける端（未指定は終点のみ）
+        isDashed?: boolean // 破線（間隔は線の太さに合わせて決める）
+        isAutoWidth?: boolean // 文字の長さに合わせて幅が伸びる文字
         headScale?: number // 矢じりの倍率（K ツールでの拡大時のみ変化する）
         lockAspect?: boolean // 縦横比を固定してリサイズする
-        stickyMinHeight?: number // 付箋を手動リサイズしたときの最小高さ
         nodeId?: string // コンポーネント内の要素を版をまたいで対応付けるID
         componentId?: string // インスタンスの参照元コンポーネント
         componentVersion?: number // 最後に同期したコンポーネントの版
-        overrides?: Record<string, { text?: string; fill?: string; stroke?: string }>
+        variantId?: string // インスタンスが表示しているバリアント
+        overrides?: InstanceOverrides
         size?: { width: number; height: number } // インスタンスを手動リサイズしたサイズ
         styleScale?: number // K ツールによるインスタンスの累積倍率
         baseFill?: string // テーマ切り替え用の基本色（fill）
         baseStroke?: string // テーマ切り替え用の基本色（stroke）
         baseTheme?: 'light' | 'dark' // 基本色のテーマ
         stickyColor?: string // 付箋の背景色（自動反転判定等に利用）
-        stickyId?: string // 付箋ペアを紐付ける識別子（bg と text で共有）
-        stickyRole?: 'bg' | 'text' // 付箋パーツの役割
+        // 以下3つは、付箋が背景と本文の2要素だった頃の旧データにだけ残る（読込時に1要素へまとめる）
+        stickyId?: string
+        stickyRole?: 'bg' | 'text'
+        stickyMinHeight?: number
         // デザイントークン参照（値はトークンID）。data は CANVAS_SERIALIZE_PROPS 経由で
         // 保存/復元/Undo/エクスポートに round-trip するため、参照も自動的に永続化される
         tokenRefs?: {
@@ -29,8 +45,13 @@ declare module 'fabric' {
           strokeWidth?: string
           fontSize?: string
           cornerRadius?: string
+          textFill?: string
         }
       }
+    }
+    // 型定義に入っていない fabric の関数
+    interface IUtil {
+      applyTransformToObject(object: Object, transform: number[]): void
     }
     // fabric 5.2+ で Group に追加された `interactive` プロパティを型に含める
     interface IGroupOptions {

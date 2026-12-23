@@ -2,26 +2,58 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 画面の色。明るさ・彩度・色相（oklch）で持ち、tailwind.config.ts から名前で参照する。
+   中立色は彩度をほぼ持たせず、色は「選択中」「主な操作」「部品」「削除」の意味を伝えるときだけ使う */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --board: 0.96 0.002 100;
+  --panel: 0.995 0.001 100;
+  --raised: 1 0 0;
+  --hover: 0.945 0.002 100;
+  --line: 0.9 0.003 100;
+  --ink: 0.27 0.004 100;
+  --sub: 0.5 0.004 100;
+  --accent: 0.55 0.17 255;
+  --accent-hover: 0.5 0.17 255;
+  --accent-ink: 0.5 0.17 255;
+  --component: 0.52 0.22 295;
+  --danger: 0.53 0.2 27;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+.dark {
+  color-scheme: dark;
+  --board: 0.27 0.003 100;
+  --panel: 0.31 0.003 100;
+  --raised: 0.35 0.003 100;
+  --hover: 0.385 0.003 100;
+  --line: 0.42 0.003 100;
+  --ink: 0.92 0.003 100;
+  --sub: 0.76 0.003 100;
+  --accent: 0.565 0.17 255;
+  --accent-hover: 0.61 0.17 255;
+  --accent-ink: 0.77 0.12 250;
+  --component: 0.79 0.12 300;
+  --danger: 0.78 0.13 25;
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
+  color: oklch(var(--ink));
+  background: oklch(var(--board));
   font-family:
     'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic UI', Meiryo, Arial,
     sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@layer base {
+  /* キー操作でフォーカスした部品は、どこでも同じ枠で示す */
+  :focus-visible {
+    outline: 2px solid oklch(var(--accent));
+    outline-offset: 1px;
+  }
 }
 
 @layer utilities {
@@ -50,12 +82,12 @@ body {
     -webkit-user-select: none;
     user-select: none;
   }
+}
 
-  /* モバイル向けのスムーズスクロール */
-  @media (max-width: 768px) {
-    * {
-      -webkit-overflow-scrolling: touch;
-    }
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }
 

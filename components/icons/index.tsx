@@ -722,3 +722,35 @@ export const GroupIcon = ({ className, size = 20 }: IconProps) => (
     <path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z" />
   </svg>
 )
+
+export const FrameIcon = ({ className, size = 20 }: IconProps) => (
+  <svg
+    className={className}
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M7 3v18M17 3v18M3 7h18M3 17h18" />
+  </svg>
+)
+
+export const PolygonIcon = ({ className, size = 20 }: IconProps) => (
+  <svg
+    className={className}
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M12 3l9 9-9 9-9-9z" />
+  </svg>
+)

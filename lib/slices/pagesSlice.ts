@@ -8,7 +8,10 @@ import {
   onSaveStatusChange,
   type SaveStatus,
 } from '../storage'
-import { type Page, CANVAS_SERIALIZE_PROPS } from '../storeHelpers'
+import type { Page } from '../storeHelpers'
+import { stringifyCanvas } from '../canvas/serialize'
+import { dropGroupSessions } from '../groups/groupEditing'
+import { migrateCanvasJson } from '../label/legacySticky'
 
 export const defaultPageId = 'page-1'
 
@@ -97,12 +100,12 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
     // のみ保存する。高速切替(A→B→A)中は canvas がまだ旧ページを表示しているため、
     // 無条件に保存すると別ページの内容で誤上書きしデータが壊れる。
     if (fabricCanvas && currentPageId !== id && loadedPageId === currentPageId) {
-      const json = JSON.stringify(fabricCanvas.toJSON(CANVAS_SERIALIZE_PROPS))
-      get().updatePageData(currentPageId, json, layers)
+      get().updatePageData(currentPageId, stringifyCanvas(fabricCanvas), layers)
     }
 
     // ページ切り替え時は履歴をクリア
-    set({ currentPageId: id, history: [], historyIndex: -1 })
+    get().clearHistory()
+    set({ currentPageId: id })
   },
   setLoadedPageId: (id) => set({ loadedPageId: id }),
   updatePageNotes: (id, notes) => {
@@ -133,9 +136,12 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
     const { fabricCanvas: canvas, componentEdit, currentPageId } = get()
     if (!canvas || componentEdit) return
     const { backgroundColor } = canvas
-    set({ isUndoRedoAction: true })
+    canvas.discardActiveObject()
+    dropGroupSessions(canvas)
+    set({ isUndoRedoAction: true, openGroupIds: [] })
     try {
-      await new Promise<void>((resolve) => canvas.loadFromJSON(canvasJson, () => resolve()))
+      const json = migrateCanvasJson(canvasJson)
+      await new Promise<void>((resolve) => canvas.loadFromJSON(json, () => resolve()))
       canvas.backgroundColor = backgroundColor
       set({ layers })
       await get().syncCanvasInstances()
@@ -144,11 +150,7 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
       set({ isUndoRedoAction: false })
     }
     get().saveHistory()
-    get().updatePageData(
-      currentPageId,
-      JSON.stringify(canvas.toJSON(CANVAS_SERIALIZE_PROPS)),
-      get().layers
-    )
+    get().updatePageData(currentPageId, stringifyCanvas(canvas), get().layers)
   },
   initializePages: async () => {
     if (typeof window === 'undefined') return

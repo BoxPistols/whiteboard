@@ -10,16 +10,25 @@ import {
   getSelectedRoots,
   remapIds,
   selectObjects,
-  serializeObject,
+  serializeOnCanvas,
   takeSelectedRoots,
   type ClipboardData,
 } from '../editor/objectGraph'
 import { createLayersFor } from '../editor/layerFactory'
-import { isStickyText, renewStickyIds, syncStickyPosition } from '../editor/sticky'
+import { autoLayerName, nextTypeName, typeNameOf } from '../editor/layerNames'
 import { EDITOR_LABELS } from '../editor/labels'
 import { getParentPlaneBox } from '../geometry/resize'
+import { boxContainsPoint } from '../geometry/absolute'
+import type { Point2D } from '../geometry/linear'
+import { getViewCenter, getVisibleBox } from '../canvas/viewport'
+import { getFrameMembers, isFrame, moveWithMembers, withFrameMembers } from '../frames/frames'
+import { isConnector } from '../connectors/connectors'
+import { isInstance, releaseInstance } from '../components/nodePaths'
+import { parentIdFor } from './groupEditSlice'
 
-const PASTE_OFFSET = 10
+const COPY_OFFSET = 20
+// 同じ場所への連続した貼り付けとみなす距離（画面上の px）
+const SAME_SPOT_PX = 4
 
 export type AlignMode =
   | 'left'
@@ -34,139 +43,294 @@ export type StackMode = 'front' | 'back' | 'forward' | 'backward'
 
 export interface PasteOptions {
   inPlace?: boolean
-  at?: { x: number; y: number } | null
+  at?: Point2D | null
+  // 別のタブなど、このアプリの外から受け取ったデータ
+  data?: ClipboardData
 }
 
-// 選択オブジェクトの複製・グループ化・整列・重なり順を扱うスライス。
-// 単体/複数/グループ/付箋/インスタンスを同じ経路で処理し、ID とレイヤーの整合を保つ。
+interface InsertOptions {
+  name?: string
+  parentId?: string | null
+  // フレームを作るとき、最初から中に入れる要素
+  members?: fabric.Object[]
+  select?: boolean
+  record?: boolean
+}
+
+interface CopyOptions {
+  keepParent?: boolean
+  select?: boolean
+  index?: number
+  record?: boolean
+}
+
+// 選択オブジェクトの追加・複製・削除・グループ化・整列・重なり順を扱うスライス。
+// 単体/複数/グループ/付箋/インスタンス/フレームを同じ経路で処理し、ID とレイヤーの整合を保つ。
 export interface EditSlice {
   clipboard: ClipboardData | null
   setClipboard: (data: ClipboardData | null) => void
-  copySelection: () => void
+  // 新しい要素をボードに置き、レイヤー・所属・選択・履歴までそろえる
+  insertObjects: (objects: fabric.Object[], options?: InsertOptions) => void
+  copySelection: () => ClipboardData | null
+  cutSelection: () => ClipboardData | null
   pasteClipboard: (options?: PasteOptions) => Promise<void>
   duplicateSelection: () => Promise<void>
-  // Alt+ドラッグ用: 指定位置に複製を残し、ドラッグ中の選択は変えない
-  leaveCopyAt: (obj: fabric.Object, left: number, top: number) => Promise<void>
+  // Alt+ドラッグ用: 動かす前の位置に複製を残し、ドラッグ中の選択は変えない
+  leaveCopies: (moved: Point2D) => Promise<void>
+  deleteSelection: () => void
   groupSelection: () => void
   ungroupSelection: () => void
   alignSelection: (mode: AlignMode) => void
   restackSelection: (mode: StackMode) => void
 }
 
-export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (set, get) => {
-  const copyRoots = (canvas: fabric.Canvas, roots: fabric.Object[]): ClipboardData => ({
-    objects: roots.map(serializeObject),
-    layers: collectLayers(
-      get().layers,
-      roots.flatMap((o) => o.data?.id ?? [])
-    ),
-    center: getObjectsCenter(roots),
-    pasteCount: 0,
+const idsOf = (objects: fabric.Object[]): string[] => objects.flatMap((o) => o.data?.id ?? [])
+const distance = (a: Point2D, b: Point2D): number => Math.hypot(a.x - b.x, a.y - b.y)
+
+// 複製した側と元の側で、要素IDと線のつながりを入れ替える。
+// Alt+ドラッグでは元の要素が動いて離れるため、つながった線は残った側に付ける
+const swapIdentity = (a: fabric.Object, b: fabric.Object): void => {
+  const { id, connect } = a.data ?? {}
+  a.data = { ...a.data, id: b.data?.id, connect: b.data?.connect }
+  b.data = { ...b.data, id, connect }
+  if (a.type !== 'group' || isInstance(a)) return
+  const others = (b as fabric.Group).getObjects()
+  ;(a as fabric.Group).getObjects().forEach((child, i) => {
+    if (others[i]) swapIdentity(child, others[i])
   })
+}
+
+export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (set, get) => {
+  let lastPaste: { id: string; at: Point2D; count: number } | null = null
+  let lastDuplicate: { ids: string[]; from: Point2D } | null = null
+
+  const copyRoots = (canvas: fabric.Canvas, roots: fabric.Object[]): ClipboardData => {
+    const objects = withFrameMembers(canvas, get().layers, roots)
+    return {
+      id: crypto.randomUUID(),
+      objects: objects.map((o) => serializeOnCanvas(canvas, o)),
+      layers: collectLayers(get().layers, idsOf(objects)),
+      center: getObjectsCenter(roots),
+    }
+  }
+
+  // 複製したレイヤーの名前と親を決める。自動で付いた名前は、内容か次の番号で付け直す
+  const settleCopiedLayers = (
+    copied: Layer[],
+    objects: fabric.Object[],
+    keepParent: boolean
+  ): Layer[] => {
+    const inside = new Set(copied.map((l) => l.id))
+    const byId = new Map(objects.map((o) => [o.data?.id, o]))
+    const known = [...get().layers]
+    return copied.map((layer) => {
+      const obj = byId.get(layer.objectId)
+      const isRoot = !layer.parentId || !inside.has(layer.parentId)
+      const next = { ...layer }
+      if (layer.isAutoNamed && obj) next.name = autoLayerName(obj, known)
+      else if (isRoot) next.name = `${layer.name}${EDITOR_LABELS.copySuffix}`
+      if (isRoot && !keepParent) {
+        next.parentId = obj ? (parentIdFor(get(), obj) ?? undefined) : undefined
+      }
+      if (isFrame(obj)) obj.data = { ...obj.data, name: next.name }
+      known.push(next)
+      return next
+    })
+  }
 
   const insertCopies = async (
     data: ClipboardData,
-    offset: { x: number; y: number },
-    options: { suffix?: string; keepParent?: boolean; select?: boolean; index?: number }
-  ): Promise<void> => {
+    offset: Point2D,
+    options: CopyOptions
+  ): Promise<{ copies: fabric.Object[]; idMap: Map<string, string> }> => {
     const canvas = get().fabricCanvas
-    if (!canvas) return
     const pageId = get().currentPageId
     const { objects, idMap } = remapIds(data.objects)
     const copies = await enliven(objects)
     // 復元を待つ間にページが切り替わっていたら、別ページへ混入させない
-    if (get().fabricCanvas !== canvas || get().currentPageId !== pageId) return
-
-    const layers = cloneLayers(data.layers, idMap, options)
+    if (!canvas || get().fabricCanvas !== canvas || get().currentPageId !== pageId) {
+      return { copies: [], idMap }
+    }
     copies.forEach((obj, i) => {
       obj.set({ left: (obj.left ?? 0) + offset.x, top: (obj.top ?? 0) + offset.y })
       obj.setCoords()
       if (options.index === undefined) canvas.add(obj)
       else canvas.insertAt(obj, options.index + i, false)
     })
-    set((s) => ({ layers: [...layers, ...s.layers] }))
+    const copied = settleCopiedLayers(cloneLayers(data.layers, idMap), copies, !!options.keepParent)
+    set((s) => ({ layers: [...copied, ...s.layers] }))
     get().syncLayerOrder()
-    if (options.select !== false) selectObjects(canvas, copies)
+    get().settleFrames()
+    if (options.select !== false) {
+      const roots = new Set(copied.filter((l) => isTopCopy(l, copied)).map((l) => l.objectId))
+      selectObjects(
+        canvas,
+        copies.filter((o) => !o.data?.id || roots.has(o.data.id))
+      )
+    }
     canvas.requestRenderAll()
-    get().saveHistory()
+    if (options.record !== false) get().saveHistory()
+    return { copies, idMap }
+  }
+
+  // 複製した中で、フレームの子として付いてきたものではない要素か
+  const isTopCopy = (layer: Layer, copied: Layer[]): boolean => {
+    let parent = copied.find((l) => l.id === layer.parentId)
+    while (parent) {
+      if (parent.type === 'SECTION') return false
+      parent = copied.find((l) => l.id === parent?.parentId)
+    }
+    return true
   }
 
   return {
     clipboard: null,
     setClipboard: (data) => set({ clipboard: data }),
+    insertObjects: (
+      objects,
+      { name, parentId, members = [], select = true, record = true } = {}
+    ) => {
+      const canvas = get().fabricCanvas
+      if (!canvas || objects.length === 0) return
+      const onCanvas = new Set(canvas.getObjects())
+      objects.forEach((obj) => {
+        if (!onCanvas.has(obj)) canvas.add(obj)
+      })
+      const created = objects.reduce<Layer[]>((made, obj) => {
+        const layers = createLayersFor(obj, {
+          name,
+          parentId: parentId === undefined ? parentIdFor(get(), obj) : parentId,
+          existing: [...get().layers, ...made],
+        })
+        return [...layers, ...made]
+      }, [])
+      const memberIds = new Set(idsOf(members))
+      set((s) => ({
+        layers: [
+          ...created,
+          ...s.layers.map((l) =>
+            memberIds.has(l.objectId) ? { ...l, parentId: created[0].id } : l
+          ),
+        ],
+      }))
+      get().syncLayerOrder()
+      get().settleFrames()
+      if (select) selectObjects(canvas, objects)
+      canvas.requestRenderAll()
+      if (record) get().saveHistory()
+    },
     copySelection: () => {
       const canvas = get().fabricCanvas
-      if (!canvas) return
-      const roots = takeSelectedRoots(canvas)
-      if (roots.length === 0) return
-      set({ clipboard: copyRoots(canvas, roots) })
-      selectObjects(canvas, roots)
+      const roots = canvas ? getSelectedRoots(canvas) : []
+      if (!canvas || roots.length === 0) return null
+      const clipboard = copyRoots(canvas, roots)
+      set({ clipboard })
+      return clipboard
     },
-    pasteClipboard: async (options) => {
-      const { clipboard } = get()
-      if (!clipboard) return
-      const pasteCount = clipboard.pasteCount + 1
-      // 続けて貼り付けても重ならないよう、回数に応じてずらす
-      const offset = options?.inPlace
-        ? { x: 0, y: 0 }
-        : options?.at
-          ? { x: options.at.x - clipboard.center.x, y: options.at.y - clipboard.center.y }
-          : { x: PASTE_OFFSET * pasteCount, y: PASTE_OFFSET * pasteCount }
-      set({ clipboard: { ...clipboard, pasteCount } })
-      await insertCopies(clipboard, offset, {})
+    cutSelection: () => {
+      const clipboard = get().copySelection()
+      if (clipboard) get().deleteSelection()
+      return clipboard
+    },
+    pasteClipboard: async ({ inPlace, at, data } = {}) => {
+      const canvas = get().fabricCanvas
+      const clipboard = data ?? get().clipboard
+      if (!canvas || !clipboard) return
+      if (data) set({ clipboard: data })
+      const { center } = clipboard
+      const isVisible = boxContainsPoint(getVisibleBox(canvas), center)
+      const target = inPlace ? center : (at ?? (isVisible ? center : getViewCenter(canvas)))
+      // 同じ場所へ続けて貼るときや、元の要素にちょうど重なるときは、少しずつずらす
+      const isRepeat =
+        lastPaste?.id === clipboard.id &&
+        distance(lastPaste.at, target) * canvas.getZoom() < SAME_SPOT_PX
+      const isOnSource = !inPlace && distance(center, target) < COPY_OFFSET / 2
+      const count = isRepeat && lastPaste ? lastPaste.count + 1 : isOnSource ? 1 : 0
+      lastPaste = { id: clipboard.id, at: target, count }
+      const shift = inPlace ? 0 : count * COPY_OFFSET
+      await insertCopies(
+        clipboard,
+        { x: target.x - center.x + shift, y: target.y - center.y + shift },
+        {}
+      )
     },
     duplicateSelection: async () => {
       const canvas = get().fabricCanvas
-      if (!canvas) return
-      const roots = takeSelectedRoots(canvas)
-      if (roots.length === 0) return
+      const roots = canvas ? getSelectedRoots(canvas) : []
+      if (!canvas || roots.length === 0) return
       const data = copyRoots(canvas, roots)
+      const ids = idsOf(roots)
+      // 直前に複製したものを動かしてから続けて複製すると、同じ間隔で並べる
+      const isRepeat =
+        lastDuplicate?.ids.length === ids.length &&
+        lastDuplicate.ids.every((id) => ids.includes(id))
+      const offset =
+        isRepeat && lastDuplicate
+          ? { x: data.center.x - lastDuplicate.from.x, y: data.center.y - lastDuplicate.from.y }
+          : { x: COPY_OFFSET, y: COPY_OFFSET }
       const index = canvas.getObjects().indexOf(roots[roots.length - 1]) + 1
-      await insertCopies(
-        data,
-        { x: PASTE_OFFSET, y: PASTE_OFFSET },
-        { suffix: EDITOR_LABELS.copySuffix, keepParent: true, index }
-      )
+      canvas.discardActiveObject()
+      const { idMap } = await insertCopies(data, offset, { keepParent: true, index })
+      lastDuplicate = { ids: ids.flatMap((id) => idMap.get(id) ?? []), from: data.center }
     },
-    leaveCopyAt: async (obj, left, top) => {
+    leaveCopies: async (moved) => {
       const canvas = get().fabricCanvas
-      if (!canvas) return
-      syncStickyPosition(canvas, obj)
-      const roots = getSelectedRoots(canvas)
-      const data = copyRoots(canvas, roots.includes(obj) ? roots : [obj])
-      const index = canvas.getObjects().indexOf(roots[0] ?? obj)
-      await insertCopies(
-        data,
-        { x: left - (obj.left ?? 0), y: top - (obj.top ?? 0) },
-        { suffix: EDITOR_LABELS.copySuffix, keepParent: true, select: false, index }
+      const roots = canvas ? getSelectedRoots(canvas) : []
+      if (!canvas || roots.length === 0) return
+      const originals = withFrameMembers(canvas, get().layers, roots)
+      const { copies } = await insertCopies(
+        copyRoots(canvas, roots),
+        { x: -moved.x, y: -moved.y },
+        {
+          keepParent: true,
+          select: false,
+          record: false,
+          index: canvas.getObjects().indexOf(originals[0]),
+        }
       )
+      copies.forEach((copy, i) => originals[i] && swapIdentity(originals[i], copy))
+      get().syncLayerOrder()
+    },
+    deleteSelection: () => {
+      const canvas = get().fabricCanvas
+      const roots = canvas ? getSelectedRoots(canvas) : []
+      if (!canvas || roots.length === 0) return
+      canvas.discardActiveObject()
+      const ids = new Set(idsOf(roots))
+      const targets = get().layers.filter((l) => ids.has(l.objectId))
+      if (targets.length > 0) get().removeLayers(targets.map((l) => l.id))
+      // レイヤーを失っている古い要素も、残さず取り除く
+      const remaining = new Set(canvas.getObjects())
+      roots.filter((o) => remaining.has(o)).forEach((o) => canvas.remove(o))
+      canvas.requestRenderAll()
+      set({ selectedObjectId: null })
+      get().saveHistory()
     },
     groupSelection: () => {
       const canvas = get().fabricCanvas
-      if (!canvas) return
-      if (getSelectedRoots(canvas).filter((o) => !isStickyText(o)).length < 2) return
-      const roots = takeSelectedRoots(canvas)
+      if (!canvas || getSelectedRoots(canvas).filter((o) => !isFrame(o)).length < 2) return
+      const roots = takeSelectedRoots(canvas).filter((o) => !isFrame(o))
       const topIndex = canvas.getObjects().indexOf(roots[roots.length - 1])
       canvas.remove(...roots)
       const id = crypto.randomUUID()
       const group = new fabric.Group(roots, { data: { id } })
       canvas.insertAt(group, topIndex - roots.length + 1, false)
 
-      const objectIds = new Set(roots.flatMap((o) => o.data?.id ?? []))
+      const objectIds = new Set(idsOf(roots))
       const { layers } = get()
       const children = layers.filter((l) => objectIds.has(l.objectId))
       const childIds = new Set(children.map((l) => l.id))
-      const groupCount = layers.filter((l) => l.type === 'GROUP').length + 1
       const groupLayer: Layer = {
         id,
-        name: `${EDITOR_LABELS.group} ${groupCount}`,
+        name: nextTypeName(typeNameOf(group), layers),
         visible: true,
         locked: false,
         objectId: id,
         type: 'GROUP',
         parentId: children[0]?.parentId,
         children: [...childIds],
-        expanded: true,
+        expanded: false,
+        isAutoNamed: true,
       }
       set({
         layers: [
@@ -180,59 +344,64 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     },
     ungroupSelection: () => {
       const canvas = get().fabricCanvas
-      const active = canvas?.getActiveObject()
-      if (!canvas || !active || active.type !== 'group') return
-      const group = active as fabric.Group
-      const index = canvas.getObjects().indexOf(group)
-      if (index < 0) return
-      const items = [...group.getObjects()]
-      canvas.discardActiveObject()
-      // destroy が子の座標・回転・拡大率を絶対値へ戻す（独自計算は二重適用でズレるため使わない）
-      group.destroy()
-      canvas.remove(group)
-      renewStickyIds(items)
+      if (!canvas) return
+      if (!getSelectedRoots(canvas).some((o) => o.type === 'group')) return
+      const roots = takeSelectedRoots(canvas)
+      const released = roots.flatMap((root) => {
+        if (root.type !== 'group') return [root]
+        const group = root as fabric.Group
+        if (isInstance(group)) releaseInstance(group)
+        const index = canvas.getObjects().indexOf(group)
+        const items = [...group.getObjects()]
+        // destroy が子の座標・回転・拡大率を絶対値へ戻す（独自計算は二重適用でズレるため使わない）
+        group.destroy()
+        canvas.remove(group)
 
-      const { layers } = get()
-      const groupLayer = layers.find((l) => l.objectId === group.data?.id)
-      const parentId = groupLayer?.parentId
-      const created = items.flatMap((item) => {
-        item.set({ selectable: true, evented: true })
-        const known = item.data?.id && layers.some((l) => l.objectId === item.data?.id)
-        return known ? [] : createLayersFor(item, { parentId })
-      })
-      items.forEach((item, i) => canvas.insertAt(item, index + i, false))
-      set({
-        layers: [
-          ...created,
-          ...layers
-            .filter((l) => l !== groupLayer)
-            .map((l) => (groupLayer && l.parentId === groupLayer.id ? { ...l, parentId } : l)),
-        ],
+        const { layers } = get()
+        const groupLayer = layers.find((l) => l.objectId === group.data?.id)
+        const parentId = groupLayer?.parentId
+        const known = new Map(layers.map((l) => [l.objectId, l]))
+        const created = items.flatMap((item) => {
+          const isFree = !known.get(item.data?.id ?? '')?.locked
+          item.set({ selectable: isFree, evented: isFree })
+          return known.has(item.data?.id ?? '')
+            ? []
+            : createLayersFor(item, { parentId, existing: layers })
+        })
+        items.forEach((item, i) => canvas.insertAt(item, index + i, false))
+        set({
+          layers: [
+            ...created,
+            ...layers
+              .filter((l) => l !== groupLayer)
+              .map((l) => (groupLayer && l.parentId === groupLayer.id ? { ...l, parentId } : l)),
+          ],
+        })
+        return items
       })
       get().syncLayerOrder()
-      selectObjects(canvas, items)
+      selectObjects(canvas, released)
       get().saveHistory()
     },
     alignSelection: (mode) => {
       const canvas = get().fabricCanvas
       if (!canvas) return
       const isDistribute = mode === 'distributeH' || mode === 'distributeV'
-      const count = getSelectedRoots(canvas).filter((o) => !isStickyText(o)).length
+      // つながった線は相手に付いて動くため、整列の対象にしない
+      const count = getSelectedRoots(canvas).filter((o) => !isConnector(o)).length
       if (count < (isDistribute ? 3 : 2)) return
       const roots = takeSelectedRoots(canvas)
+      const selected = new Set(roots)
       // 原点や回転に左右されないよう、left/top ではなく外接矩形で揃える
       const items = roots
-        .filter((o) => !isStickyText(o))
+        .filter((o) => !isConnector(o))
         .map((obj) => ({ obj, box: getParentPlaneBox(obj) }))
       const left = Math.min(...items.map((i) => i.box.left))
       const right = Math.max(...items.map((i) => i.box.right))
       const top = Math.min(...items.map((i) => i.box.top))
       const bottom = Math.max(...items.map((i) => i.box.bottom))
-      const move = (obj: fabric.Object, dx: number, dy: number) => {
-        obj.set({ left: (obj.left ?? 0) + dx, top: (obj.top ?? 0) + dy })
-        obj.setCoords()
-        syncStickyPosition(canvas, obj)
-      }
+      const move = (obj: fabric.Object, dx: number, dy: number) =>
+        moveWithMembers(canvas, get().layers, obj, dx, dy, selected)
       if (isDistribute) {
         const [start, end] =
           mode === 'distributeH' ? (['left', 'right'] as const) : (['top', 'bottom'] as const)
@@ -268,15 +437,21 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     restackSelection: (mode) => {
       const canvas = get().fabricCanvas
       if (!canvas) return
-      const roots = getSelectedRoots(canvas)
+      const roots = withFrameMembers(canvas, get().layers, getSelectedRoots(canvas))
       if (roots.length === 0) return
       const selected = new Set(roots)
       const all = canvas.getObjects()
       const rest = all.filter((o) => !selected.has(o))
       const before = rest.filter((o) => all.indexOf(o) < all.indexOf(roots[0])).length
-      const position = { front: rest.length, back: 0, forward: before + 1, backward: before - 1 }[
-        mode
-      ]
+      const above = rest[before]
+      // 手前のフレームを越えるときは、その中身ごと越える
+      const step = isFrame(above) ? getFrameMembers(canvas, get().layers, above).length + 1 : 1
+      const position = {
+        front: rest.length,
+        back: 0,
+        forward: before + step,
+        backward: before - 1,
+      }[mode]
       const at = Math.max(0, Math.min(rest.length, position))
       const ordered = [...rest.slice(0, at), ...roots, ...rest.slice(at)]
       ordered.forEach((obj, i) => canvas.moveTo(obj, i))

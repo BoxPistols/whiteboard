@@ -26,10 +26,12 @@ import {
   PencilIcon,
   StickyIcon,
   GroupIcon,
+  FrameIcon,
   InstanceIcon,
+  PolygonIcon,
   type IconProps,
 } from '@/components/icons'
-import { walkObjects } from '@/lib/geometry/resize'
+import { selectLayers } from '@/lib/editor/layerSelection'
 
 // ドロップターゲットの型
 interface DropTarget {
@@ -79,6 +81,8 @@ const LAYER_TYPE_ICONS: Record<Layer['type'], ComponentType<IconProps>> = {
   GROUP: GroupIcon,
   FRAME: FolderIcon,
   INSTANCE: InstanceIcon,
+  POLYGON: PolygonIcon,
+  SECTION: FrameIcon,
 }
 
 const HEADER_BUTTON_CLASS =
@@ -369,7 +373,7 @@ export default function LayersPanel() {
     setSelectedLayerIds,
     groupLayersIntoFolder,
     removeLayers,
-    duplicateSelected,
+    duplicateSelection,
     fabricCanvas,
     pages,
     currentPageId,
@@ -392,7 +396,7 @@ export default function LayersPanel() {
       setSelectedLayerIds: s.setSelectedLayerIds,
       groupLayersIntoFolder: s.groupLayersIntoFolder,
       removeLayers: s.removeLayers,
-      duplicateSelected: s.duplicateSelected,
+      duplicateSelection: s.duplicateSelection,
       fabricCanvas: s.fabricCanvas,
       pages: s.pages,
       currentPageId: s.currentPageId,
@@ -491,81 +495,18 @@ export default function LayersPanel() {
 
     const { position, layerId: targetId } = dropTarget
     const targetLayer = layers.find((l) => l.id === targetId)
-    if (!targetLayer) {
-      handleDragEnd()
-      return
-    }
-
-    if (position === 'inside') {
-      // グループ内の最後に追加
-      moveLayer(draggedLayerId, targetId, -1)
-    } else if (position === 'above') {
-      // targetの親の中で、targetの直前に挿入
+    if (targetLayer && position === 'inside') {
+      // 中のいちばん手前に入れる
+      moveLayer(draggedLayerId, targetId, 0)
+    } else if (targetLayer) {
       const parentId = targetLayer.parentId || null
-      const siblings = getSiblingLayersByParentId(parentId)
-      const targetIdx = siblings.findIndex((l) => l.id === targetId)
-      moveLayer(draggedLayerId, parentId, targetIdx)
-    } else {
-      // below: targetの親の中で、targetの直後に挿入
-      const parentId = targetLayer.parentId || null
-      const siblings = getSiblingLayersByParentId(parentId)
-      const targetIdx = siblings.findIndex((l) => l.id === targetId)
-      moveLayer(draggedLayerId, parentId, targetIdx + 1)
+      // 動かすレイヤーを除いた並びの中で、落とした位置を数える
+      const siblings = getSiblingLayersByParentId(parentId).filter((l) => l.id !== draggedLayerId)
+      const index = siblings.findIndex((l) => l.id === targetId)
+      moveLayer(draggedLayerId, parentId, position === 'above' ? index : index + 1)
     }
 
     handleDragEnd()
-  }
-
-  // 画面外にあるときだけ、オブジェクトが中央に来るようパン（ズームは維持）
-  const panToObject = (obj: fabric.Object) => {
-    if (!fabricCanvas) return
-    // 親変換も含む絶対座標のバウンディングを取得
-    const rect = obj.getBoundingRect(true, true)
-    const objCanvasX = rect.left + rect.width / 2
-    const objCanvasY = rect.top + rect.height / 2
-    const vpt = fabricCanvas.viewportTransform || [1, 0, 0, 1, 0, 0]
-    const zoom = vpt[0] || 1
-    const screenLeft = rect.left * zoom + vpt[4]
-    const screenTop = rect.top * zoom + vpt[5]
-    const isOnScreen =
-      screenLeft < fabricCanvas.getWidth() &&
-      screenLeft + rect.width * zoom > 0 &&
-      screenTop < fabricCanvas.getHeight() &&
-      screenTop + rect.height * zoom > 0
-    if (isOnScreen) return
-    const vpCenterX = fabricCanvas.getWidth() / 2
-    const vpCenterY = fabricCanvas.getHeight() / 2
-    const panX = vpCenterX - objCanvasX * zoom
-    const panY = vpCenterY - objCanvasY * zoom
-    fabricCanvas.setViewportTransform([zoom, 0, 0, zoom, panX, panY])
-    fabricCanvas.requestRenderAll()
-  }
-
-  const selectLayer = (layer: (typeof layers)[0]) => {
-    // FRAMEはCanvas上にオブジェクトがないので、レイヤー選択のみ
-    if (layer.type === 'FRAME') {
-      setSelectedObjectId(layer.objectId)
-      return
-    }
-
-    if (!fabricCanvas) return
-
-    // グループの中（入れ子も含む）まで探す
-    let found: fabric.Object | undefined
-    let foundRoot: fabric.Object | undefined
-    fabricCanvas.getObjects().forEach((root) =>
-      walkObjects(root, (o) => {
-        if (o.data?.id !== layer.objectId) return
-        found = o
-        foundRoot = root
-      })
-    )
-    if (!found || !foundRoot) return
-    fabricCanvas.setActiveObject(found)
-    // グループ内の要素の座標は親が基準なので、画面内かどうかは最上位の要素で判断する
-    panToObject(foundRoot)
-    setSelectedObjectId(layer.objectId)
-    fabricCanvas.requestRenderAll()
   }
 
   // 表示順（深さ優先・展開中のみ）のフラットなレイヤー配列。Shift範囲選択に使う
@@ -589,7 +530,7 @@ export default function LayersPanel() {
       const next = selectedLayerIds.includes(layer.id)
         ? selectedLayerIds.filter((id) => id !== layer.id)
         : [...selectedLayerIds, layer.id]
-      setSelectedLayerIds(next)
+      selectLayers(next)
       lastSelectedRef.current = layer.id
       return
     }
@@ -600,14 +541,13 @@ export default function LayersPanel() {
       const b = flat.findIndex((l) => l.id === layer.id)
       if (a !== -1 && b !== -1) {
         const [lo, hi] = a < b ? [a, b] : [b, a]
-        setSelectedLayerIds(flat.slice(lo, hi + 1).map((l) => l.id))
+        selectLayers(flat.slice(lo, hi + 1).map((l) => l.id))
         return
       }
     }
     // 通常クリック: 単一選択（Canvasも同期）
     lastSelectedRef.current = layer.id
-    setSelectedLayerIds([layer.id])
-    selectLayer(layer)
+    selectLayers([layer.id])
   }
 
   // 右クリック: 対象が未選択なら単一選択に切り替えてからメニューを開く
@@ -615,9 +555,8 @@ export default function LayersPanel() {
     e.preventDefault()
     e.stopPropagation()
     if (!selectedLayerIds.includes(layer.id)) {
-      setSelectedLayerIds([layer.id])
       lastSelectedRef.current = layer.id
-      selectLayer(layer)
+      selectLayers([layer.id])
     }
     setContextMenu({ x: e.clientX, y: e.clientY, layer })
   }
@@ -775,6 +714,7 @@ export default function LayersPanel() {
     return (
       layer.type === 'GROUP' ||
       layer.type === 'FRAME' ||
+      layer.type === 'SECTION' ||
       Boolean(layer.children && layer.children.length > 0)
     )
   }
@@ -977,7 +917,7 @@ export default function LayersPanel() {
                 <ContextMenuItem label="名前を変更" onClick={run(() => startRename(layer))} />
               )}
               {!multiple && layer.type !== 'FRAME' && (
-                <ContextMenuItem label="複製" onClick={run(() => duplicateSelected())} />
+                <ContextMenuItem label="複製" onClick={run(() => void duplicateSelection())} />
               )}
               <div className="my-1 border-t border-gray-200 dark:border-gray-700" />
               <ContextMenuItem

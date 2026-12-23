@@ -231,10 +231,10 @@ describe('Canvas Store', () => {
       const { setClipboard } = useCanvasStore.getState()
 
       const copied = {
+        id: 'copy-1',
         objects: [{ type: 'rect' }],
         layers: [],
         center: { x: 0, y: 0 },
-        pasteCount: 0,
       }
       setClipboard(copied)
 
@@ -298,15 +298,6 @@ describe('Canvas Store', () => {
       const after = useCanvasStore.getState().styleDefaults
       expect(after.fill).toBe('rgba(0, 0, 0, 0.5)')
       expect(after.textFill).toBe('#ff00ff')
-    })
-
-    it('should toggle duplicate mode', () => {
-      const { setDuplicateMode } = useCanvasStore.getState()
-      expect(useCanvasStore.getState().duplicateMode).toBe(false)
-      setDuplicateMode(true)
-      expect(useCanvasStore.getState().duplicateMode).toBe(true)
-      setDuplicateMode(false)
-      expect(useCanvasStore.getState().duplicateMode).toBe(false)
     })
 
     it('should keep empty textFill by default so that theme default applies on creation', () => {

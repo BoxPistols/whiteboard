@@ -1,0 +1,88 @@
+import type { StoreApi } from 'zustand'
+import type { fabric } from 'fabric'
+import type { CanvasStore } from '../store'
+import type { ComponentContent, ComponentDefinition } from '../components/componentTypes'
+import type { InstancePlacement } from '../components/componentTypes'
+import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
+import { relinkConnectors } from '../connectors/connectors'
+import { createLayersFor } from '../editor/layerFactory'
+import { selectObjects } from '../editor/objectGraph'
+import { applyThemeColors } from '../editor/themeColors'
+import type { Point2D } from '../geometry/linear'
+import { saveLibraryRecord } from '../storage'
+import { getDescendantIds } from '../storeHelpers'
+import { resolveTokensOnCanvas } from '../tokens/tokenResolver'
+
+export type GetStore = () => CanvasStore
+export type SetStore = StoreApi<CanvasStore>['setState']
+
+// 登録済みの部品を差し替えて保存する
+export const commitComponents = (set: SetStore, components: ComponentDefinition[]): void => {
+  set({ components })
+  saveLibraryRecord(COMPONENTS_STORAGE_KEY, components).catch((e) => {
+    console.error('Failed to save components:', e)
+  })
+}
+
+// 作り直した要素の色を、現在のテーマとトークンに合わせる
+export const applyCurrentStyles = (get: GetStore, canvas: fabric.Canvas): void => {
+  const { tokensData, theme } = get()
+  applyThemeColors(canvas, theme)
+  resolveTokensOnCanvas(canvas, tokensData, theme, theme)
+}
+
+export const placementAt = (
+  content: ComponentContent,
+  center: Point2D,
+  variantId?: string
+): InstancePlacement => ({
+  id: crypto.randomUUID(),
+  left: center.x - content.width / 2,
+  top: center.y - content.height / 2,
+  angle: 0,
+  opacity: 1,
+  flipX: false,
+  flipY: false,
+  variantId,
+})
+
+const idsOf = (objects: fabric.Object[]): Set<string> =>
+  new Set(objects.flatMap((o) => o.data?.id ?? []))
+
+// 要素を、レイヤーごと取り除く
+export const removeObjects = (
+  set: SetStore,
+  canvas: fabric.Canvas,
+  objects: fabric.Object[]
+): void => {
+  const ids = idsOf(objects)
+  set(({ layers }) => {
+    const roots = layers.filter((l) => ids.has(l.objectId)).map((l) => l.id)
+    const removed = new Set(roots.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
+    return { layers: layers.filter((l) => !removed.has(l.id)) }
+  })
+  canvas.remove(...objects)
+}
+
+// 要素の集まりを、同じ重なり順のまま 1 つのインスタンスへ置き換える
+export const swapForInstance = (
+  get: GetStore,
+  set: SetStore,
+  objects: fabric.Object[],
+  instance: fabric.Object,
+  layer: { name: string; parentId?: string | null }
+): void => {
+  const canvas = get().fabricCanvas
+  if (!canvas) return
+  const all = canvas.getObjects()
+  const last = objects[objects.length - 1]
+  const index = last ? all.indexOf(last) - objects.length + 1 : all.length
+  canvas.discardActiveObject()
+  removeObjects(set, canvas, objects)
+  canvas.insertAt(instance, Math.max(0, index), false)
+  relinkConnectors(canvas, idsOf(objects), instance.data?.id)
+  set((s) => ({ layers: [...createLayersFor(instance, layer), ...s.layers] }))
+  get().syncLayerOrder()
+  applyCurrentStyles(get, canvas)
+  selectObjects(canvas, [instance])
+}

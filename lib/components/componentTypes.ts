@@ -8,16 +8,27 @@ export interface NodeOverride {
 }
 export type InstanceOverrides = Record<string, NodeOverride>
 
-// 登録済みコンポーネント。node は常に group で、子孫は nodeId で識別する
-export interface ComponentDefinition {
-  id: string
-  name: string
-  version: number
+// 部品の中身。node は常に group で、子孫は nodeId で識別する
+export interface ComponentContent {
   node: SerializedObject
   width: number
   height: number
   thumbnail: string
+}
+
+// 同じ部品の、別の見た目（例: 通常 / 選択中）
+export interface ComponentVariant extends ComponentContent {
+  id: string
+  name: string
+}
+
+// 登録済みコンポーネント。中身そのものが、最初の見た目になる
+export interface ComponentDefinition extends ComponentContent {
+  id: string
+  name: string
+  version: number
   lockAspect: boolean
+  variants?: ComponentVariant[]
 }
 
 // 編集モード（インスタンスを展開し、完了時に元コンポーネントへ反映する）
@@ -29,6 +40,12 @@ export interface ComponentEditSession {
   instance: InstancePlacement
   layerName: string
   layerParentId?: string | null
+  // 編集しているバリアント（未指定は最初の見た目）
+  variantId?: string
+  // 編集を終えたときに加えるバリアントの名前。やめた場合は何も残らない
+  newVariantName?: string
+  // 編集のために一時的に置いたもの。終わったら片付ける
+  isTemporary?: boolean
 }
 
 // 再構築しても引き継ぐ、インスタンス固有の配置情報
@@ -40,6 +57,7 @@ export interface InstancePlacement {
   opacity: number
   flipX: boolean
   flipY: boolean
+  variantId?: string
   lockAspect?: boolean
   overrides?: InstanceOverrides
   size?: { width: number; height: number }

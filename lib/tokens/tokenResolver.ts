@@ -1,6 +1,10 @@
 import type { fabric } from 'fabric'
 import type { TokensData, ModeId, TokenValue } from './tokenTypes'
 import { BINDABLE_PROPS, type BindableProp } from './tokenConstants'
+import { dashFor } from '../editor/dash'
+import { canHaveLabel, setLabel } from '../label/shapeLabel'
+import { fitTextWidth } from '../text/textObject'
+import { isTextObject } from '../text/textTypes'
 
 // トークンIDから指定モードの値を解決する。
 // モードに値が無ければ、トークンが属するコレクションの先頭モード → values の最初、の順でフォールバック。
@@ -21,25 +25,23 @@ export function resolveToken(
 }
 
 // プロパティ別に fabric が受け取れる primitive へ整形する。
-// color(fill/stroke)は文字列、dimension/number(strokeWidth/fontSize)は数値（'4px' は parseFloat）。
+// 色は文字列、大きさ(strokeWidth/fontSize など)は数値（'4px' は parseFloat）。
 export function coerceForProp(raw: TokenValue, prop: string): string | number {
-  if (prop === 'fill' || prop === 'stroke') return String(raw)
+  if (prop === 'fill' || prop === 'stroke' || prop === 'textFill') return String(raw)
   if (typeof raw === 'number') return raw
   const n = parseFloat(String(raw))
   return Number.isFinite(n) ? n : 0
 }
 
-const TEXT_TYPES = new Set(['i-text', 'text', 'textbox'])
-
 // fabric の set 型は fontSize を keyof Object に持たないため、動的キー設定はゆるい型でラップする
-const setFabricProp = (obj: fabric.Object, key: BindableProp, value: string | number) => {
+const setFabricProp = (obj: fabric.Object, key: string, value: unknown) => {
   ;(obj as unknown as { set: (k: string, v: unknown) => void }).set(key, value)
 }
 
 // 解決済みの値をオブジェクトへ適用する（バインド時 / 再解決時で共通）。
 // - group は fill/stroke/strokeWidth を子要素へカスケード（updateObjectProperty と同じ手法）。
 // - color は base 色（baseFill/baseStroke）と baseTheme を同期（アンバインド後のテーマ追従用）。
-// - fontSize はテキスト系にのみ適用する。
+// - 文字色と文字サイズは、文字だけの要素か、図形の中の文字に適用する。
 export function applyResolvedValue(
   obj: fabric.Object,
   prop: BindableProp,
@@ -52,7 +54,18 @@ export function applyResolvedValue(
     obj.dirty = true
     return
   }
-  if (prop === 'fontSize' && !TEXT_TYPES.has(obj.type ?? '')) return
+  if (prop === 'fontSize' || prop === 'textFill') {
+    if (isTextObject(obj)) {
+      setFabricProp(obj, prop === 'fontSize' ? 'fontSize' : 'fill', value)
+      fitTextWidth(obj)
+      obj.dirty = true
+    } else if (canHaveLabel(obj)) {
+      const fill = String(value)
+      const patch = prop === 'fontSize' ? { fontSize: Number(value) } : { fill, baseFill: fill }
+      setLabel(obj, { ...patch, ...(prop === 'textFill' && { baseTheme: theme }) })
+    }
+    return
+  }
 
   if (obj.type === 'group' && (prop === 'fill' || prop === 'stroke' || prop === 'strokeWidth')) {
     const items = (obj as fabric.Group).getObjects()
@@ -62,6 +75,9 @@ export function applyResolvedValue(
     })
   } else {
     setFabricProp(obj, prop, value)
+    if (prop === 'strokeWidth' && obj.data?.isDashed) {
+      setFabricProp(obj, 'strokeDashArray', dashFor(Number(value)))
+    }
   }
 
   if (prop === 'fill' && obj.data) {

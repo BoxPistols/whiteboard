@@ -1,0 +1,97 @@
+import { useEffect } from 'react'
+import type { fabric } from 'fabric'
+import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
+import { openTarget } from '@/lib/editor/openTarget'
+import { writeNextSticky } from '@/lib/editor/stickyNeighbor'
+import { isSticky } from '@/lib/label/shapeLabel'
+import { useCanvasStore } from '@/lib/store'
+import { getEditingOwner } from '@/lib/text/editingOwner'
+import { getActiveEditor, getTextSession, stopTextEditing } from '@/lib/text/inlineEditor'
+import { fitTextWidth } from '@/lib/text/textObject'
+import { isTextObject } from '@/lib/text/textTypes'
+
+interface FrameRenderer {
+  _renderControls: (ctx: CanvasRenderingContext2D, style: { hasControls: boolean }) => void
+}
+
+// 文字をその場で書くための操作。ダブルクリックで書き始め、⌘Enter で終える。
+// 付箋では Tab と ⌘Enter で、隣に次の付箋を続けて書ける
+export const useInlineText = (canvas: fabric.Canvas | null) => {
+  useEffect(() => {
+    if (!canvas) return
+    // ダブルクリックの1回目より前から、文字を入力していたか
+    let wasEditing = false
+
+    const handleDownBefore = (event: CanvasEvent) => {
+      if ((event.e as MouseEvent).detail > 1) return
+      const editor = getActiveEditor(canvas)
+      wasEditing = !!editor && canvas.findTarget(event.e, false) === editor
+    }
+
+    const handleDoubleClick = (event: CanvasEvent) => {
+      if (useCanvasStore.getState().selectedTool !== 'select') return
+      // 入力中のダブルクリックは、単語の選択として扱う
+      if (wasEditing) return
+      const target =
+        event.target?.type === 'activeSelection' ? canvas.findTarget(event.e, true) : event.target
+      openTarget(canvas, target, canvas.getPointer(event.e))
+      // fabric がこの後に単語を選択し直すため、最後に全体を選択する
+      queueMicrotask(() => {
+        getActiveEditor(canvas)?.selectAll()
+        canvas.requestRenderAll()
+      })
+    }
+
+    const handleTextChanged = ({ target }: CanvasEvent) => {
+      if (!target || getEditingOwner(target)) return
+      fitTextWidth(target)
+      canvas.requestRenderAll()
+    }
+
+    // 何も書かずに終えた文字は、ボードに残さない
+    const handleEditingExited = ({ target }: CanvasEvent) => {
+      if (!isTextObject(target) || getEditingOwner(target) || target.text?.trim()) return
+      const { layers, removeLayers } = useCanvasStore.getState()
+      const layer = layers.find((l) => l.objectId === target.data?.id)
+      if (layer) removeLayers([layer.id])
+      else canvas.remove(target)
+    }
+
+    // 図形の中の文字を書いている間も、どの図形かが分かるように枠を出す
+    const handleAfterRender = (event: CanvasEvent) => {
+      const session = getTextSession(canvas)
+      if (!session || !isScreenRender(canvas, event)) return
+      const ctx = canvas.getContext()
+      ctx.save()
+      ;(session.owner as unknown as FrameRenderer)._renderControls(ctx, { hasControls: false })
+      ctx.restore()
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Tab')) return
+      const editor = getActiveEditor(canvas)
+      const isCommit = e.key === 'Enter' && (e.metaKey || e.ctrlKey)
+      if (!editor || (e.key === 'Enter' && !isCommit)) return
+      e.preventDefault()
+      e.stopPropagation()
+      const owner = getEditingOwner(editor)
+      const isOpenSticky = isSticky(owner) && !!editor.text?.trim()
+      stopTextEditing(canvas)
+      if (!owner || !isOpenSticky) return
+      writeNextSticky(canvas, owner, isCommit ? 'down' : e.shiftKey ? 'left' : 'right')
+    }
+
+    const unlisten = listen(canvas, {
+      'mouse:down:before': handleDownBefore,
+      'mouse:dblclick': handleDoubleClick,
+      'text:changed': handleTextChanged,
+      'text:editing:exited': handleEditingExited,
+      'after:render': handleAfterRender,
+    })
+    document.addEventListener('keydown', handleKeyDown, true)
+    return () => {
+      unlisten()
+      document.removeEventListener('keydown', handleKeyDown, true)
+    }
+  }, [canvas])
+}

@@ -3,6 +3,9 @@ export const EDITOR_LABELS = {
   copySuffix: ' copy',
   group: 'Group',
   text: 'text',
+  unlock: 'ロックを解除',
+  stopAutoLayout: '自動で並べるのをやめる',
+  boardMenu: 'ボードの操作',
 } as const
 
 export const PANEL_LABELS = {

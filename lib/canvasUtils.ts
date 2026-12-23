@@ -1,36 +1,21 @@
 import { fabric } from 'fabric'
-import type { NodeType } from '@/types'
 
-/**
- * ツール名をFigmaのNodeTypeに変換する
- */
-export const toolToNodeType = (tool: string): NodeType => {
-  switch (tool) {
-    case 'rectangle':
-      return 'RECTANGLE'
-    case 'circle':
-      return 'ELLIPSE'
-    case 'line':
-      return 'LINE'
-    case 'arrow':
-      return 'ARROW'
-    case 'text':
-      return 'TEXT'
-    case 'sticky':
-      return 'STICKY'
-    default:
-      return 'VECTOR'
-  }
-}
+// 矢じりを付ける端。none はただの線
+export type LineHeads = 'none' | 'end' | 'both'
 
 const ARROW_HEAD_LENGTH = 15
 const ARROW_HEAD_WIDTH = 12
 
 /**
- * 矢印のSVGパス文字列を生成する（ローカル座標系、水平方向）
+ * 線・矢印のSVGパス文字列を生成する（ローカル座標系、水平方向）
  */
-export const createArrowPathData = (length: number, headScale = 1): string => {
+export const createArrowPathData = (
+  length: number,
+  headScale = 1,
+  heads: LineHeads = 'end'
+): string => {
   const halfLen = length / 2
+  if (heads === 'none') return `M ${-halfLen} 0 L ${halfLen} 0`
   // 矢印が短い場合、ヘッドサイズを調整
   const hl = Math.min(ARROW_HEAD_LENGTH * headScale, length * 0.4)
   const hw = Math.min(ARROW_HEAD_WIDTH * headScale, length * 0.3) / 2
@@ -38,12 +23,15 @@ export const createArrowPathData = (length: number, headScale = 1): string => {
   // 線の軸: 左端から矢じり手前まで（開いたサブパス → strokeのみ）
   // 矢じり: 三角形（閉じたサブパス → fill + stroke）
   return [
-    `M ${-halfLen} 0`,
+    `M ${heads === 'both' ? hl - halfLen : -halfLen} 0`,
     `L ${halfLen - hl} 0`,
     `M ${halfLen - hl} ${-hw}`,
     `L ${halfLen} 0`,
     `L ${halfLen - hl} ${hw}`,
     'Z',
+    ...(heads === 'both'
+      ? [`M ${hl - halfLen} ${-hw}`, `L ${-halfLen} 0`, `L ${hl - halfLen} ${hw}`, 'Z']
+      : []),
   ].join(' ')
 }
 
@@ -68,9 +56,12 @@ export const createArrowObject = (
 export const getCanvasPointer = (e: MouseEvent | TouchEvent, canvas: fabric.Canvas) => {
   let clientX: number, clientY: number
 
-  if ('touches' in e && e.touches.length > 0) {
-    clientX = e.touches[0].clientX
-    clientY = e.touches[0].clientY
+  if ('touches' in e) {
+    // 指を離したときは touches が空になるため、離れた指の位置を使う
+    const touch = e.touches[0] ?? e.changedTouches[0]
+    if (!touch) return { x: 0, y: 0 }
+    clientX = touch.clientX
+    clientY = touch.clientY
   } else if ('clientX' in e) {
     clientX = e.clientX
     clientY = e.clientY

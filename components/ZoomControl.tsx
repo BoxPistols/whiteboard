@@ -13,7 +13,7 @@ export default function ZoomControl() {
   const setZoom = useCanvasStore((s) => s.setZoom)
   const zoomToFit = useCanvasStore((s) => s.zoomToFit)
   const zoomToSelection = useCanvasStore((s) => s.zoomToSelection)
-  const resetView = useCanvasStore((s) => s.resetView)
+  const resetZoom = useCanvasStore((s) => s.resetZoom)
   const selectedObjectId = useCanvasStore((s) => s.selectedObjectId)
 
   const [open, setOpen] = useState(false)
@@ -184,7 +184,7 @@ export default function ZoomControl() {
           <button
             role="menuitem"
             onClick={() => {
-              resetView()
+              resetZoom()
               setOpen(false)
             }}
             className="w-full px-2 py-1.5 text-left text-sm rounded text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"

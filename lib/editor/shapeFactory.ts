@@ -1,0 +1,127 @@
+import { fabric } from 'fabric'
+import type { Tool } from '@/types'
+import { createArrowObject, createArrowPathData, type LineHeads } from '../canvasUtils'
+import { createFrame } from '../frames/frames'
+import type { SceneBox } from '../geometry/absolute'
+import { setLinearEndpoints, type Point2D } from '../geometry/linear'
+import { createPolygonPoints, setPolygonSize, type PolygonShape } from '../geometry/polygon'
+import type { StyleDefaults } from '../slices/styleDefaultsSlice'
+import { lineStyle, SHAPE_RADIUS, shapeStyle, type Theme } from './palette'
+import { createSticky, STICKY_SIZE } from './sticky'
+
+export type BoxTool = 'rectangle' | 'circle' | 'diamond' | 'triangle' | 'frame' | 'sticky'
+export type LineTool = 'line' | 'arrow'
+
+export interface DrawStyle {
+  defaults: StyleDefaults
+  theme: Theme
+}
+
+interface DragOptions {
+  isSquare: boolean
+  isCentered: boolean
+}
+
+// ドラッグせず、クリックだけで置くときの大きさ
+const CLICK_SIZES: Record<BoxTool, { width: number; height: number }> = {
+  rectangle: { width: 160, height: 96 },
+  circle: { width: 120, height: 120 },
+  diamond: { width: 160, height: 120 },
+  triangle: { width: 140, height: 120 },
+  frame: { width: 480, height: 320 },
+  sticky: { width: STICKY_SIZE, height: STICKY_SIZE },
+}
+
+export const isBoxTool = (tool: Tool): tool is BoxTool => tool in CLICK_SIZES
+export const isLineTool = (tool: Tool): tool is LineTool => tool === 'line' || tool === 'arrow'
+
+export const boxFromClick = (tool: BoxTool, center: Point2D): SceneBox => {
+  const { width, height } = CLICK_SIZES[tool]
+  return { left: center.x - width / 2, top: center.y - height / 2, width, height }
+}
+
+// 押した点から今の点までの範囲。Shift で正方形、Alt で押した点を中心にする
+export const boxFromDrag = (
+  start: Point2D,
+  current: Point2D,
+  { isSquare, isCentered }: DragOptions
+): SceneBox => {
+  let width = Math.abs(current.x - start.x)
+  let height = Math.abs(current.y - start.y)
+  if (isSquare) width = height = Math.max(width, height)
+  if (isCentered) {
+    return { left: start.x - width, top: start.y - height, width: width * 2, height: height * 2 }
+  }
+  return {
+    left: current.x >= start.x ? start.x : start.x - width,
+    top: current.y >= start.y ? start.y : start.y - height,
+    width,
+    height,
+  }
+}
+
+const createByTool = (tool: BoxTool, { defaults, theme }: DrawStyle): fabric.Object => {
+  if (tool === 'frame') return createFrame({ left: 0, top: 0, width: 1, height: 1 }, '', theme)
+  if (tool === 'sticky') return createSticky({ x: 0, y: 0 }, defaults.stickyColor)
+  const style = shapeStyle(defaults, theme)
+  const data = {
+    id: crypto.randomUUID(),
+    baseFill: style.fill,
+    baseStroke: style.stroke,
+    baseTheme: theme,
+  }
+  if (tool === 'rectangle') {
+    return new fabric.Rect({ ...style, rx: SHAPE_RADIUS, ry: SHAPE_RADIUS, data })
+  }
+  if (tool === 'circle') return new fabric.Ellipse({ ...style, rx: 0, ry: 0, data })
+  return new fabric.Polygon(createPolygonPoints(tool as PolygonShape, 1, 1), {
+    ...style,
+    strokeLineJoin: 'round',
+    data: { ...data, type: tool },
+  })
+}
+
+// 枠線まで含めた外形を、box に合わせる
+export const setShapeBox = (obj: fabric.Object, box: SceneBox): void => {
+  const stroke = obj.strokeWidth ?? 0
+  const width = Math.max(0, box.width - stroke)
+  const height = Math.max(0, box.height - stroke)
+  if (obj.type === 'ellipse') (obj as fabric.Ellipse).set({ rx: width / 2, ry: height / 2 })
+  else if (obj.type === 'polygon') setPolygonSize(obj, width, height)
+  else obj.set({ width, height })
+  if (obj.data?.type === 'sticky') obj.data = { ...obj.data, minHeight: height }
+  obj.set({ left: box.left, top: box.top })
+  obj.setCoords()
+}
+
+export const createBoxShape = (tool: BoxTool, box: SceneBox, style: DrawStyle): fabric.Object => {
+  const obj = createByTool(tool, style)
+  setShapeBox(obj, box)
+  return obj
+}
+
+export const createLinear = (
+  tool: LineTool,
+  start: Point2D,
+  end: Point2D,
+  { defaults, theme }: DrawStyle
+): fabric.Path => {
+  const { stroke, strokeWidth } = lineStyle(defaults, theme)
+  const heads: LineHeads = tool === 'arrow' ? 'end' : 'none'
+  const line = createArrowObject(createArrowPathData(1, 1, heads), {
+    stroke,
+    strokeWidth: Math.max(1, strokeWidth),
+    fill: stroke,
+    strokeLineCap: 'round',
+    data: {
+      id: crypto.randomUUID(),
+      type: 'arrow',
+      heads,
+      baseFill: stroke,
+      baseStroke: stroke,
+      baseTheme: theme,
+    },
+  })
+  setLinearEndpoints(line, start, end)
+  return line
+}

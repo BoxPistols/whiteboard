@@ -14,13 +14,21 @@ export const MODE_DARK = 'dark'
 export const DEFAULT_COLLECTION_ID = 'default'
 
 // トークンが取りうるプロパティ（オブジェクト側の参照キー）
-export const BINDABLE_PROPS = ['fill', 'stroke', 'strokeWidth', 'fontSize', 'cornerRadius'] as const
+export const BINDABLE_PROPS = [
+  'fill',
+  'stroke',
+  'textFill',
+  'strokeWidth',
+  'fontSize',
+  'cornerRadius',
+] as const
 export type BindableProp = (typeof BINDABLE_PROPS)[number]
 
-// プロパティ別に許可するトークン型（fill/stroke=color、strokeWidth/fontSize=dimension/number）
+// プロパティ別に許可するトークン型（色は color、大きさは dimension/number）
 export const PROP_ALLOWED_TYPES: Record<BindableProp, TokenType[]> = {
   fill: ['color'],
   stroke: ['color'],
+  textFill: ['color'],
   strokeWidth: ['dimension', 'number'],
   fontSize: ['dimension', 'number'],
   cornerRadius: ['dimension', 'number'],
@@ -69,8 +77,9 @@ export const TOKEN_LABELS = {
 export const BINDABLE_PROP_LABELS: Record<BindableProp, string> = {
   fill: '塗り',
   stroke: '線',
+  textFill: '文字色',
   strokeWidth: '線幅',
-  fontSize: '文字',
+  fontSize: '文字サイズ',
   cornerRadius: '角丸',
 }
 
@@ -78,6 +87,7 @@ export const BINDABLE_PROP_LABELS: Record<BindableProp, string> = {
 export const TOKEN_NAME_PREFIX: Record<BindableProp, string> = {
   fill: 'color',
   stroke: 'color',
+  textFill: 'color',
   strokeWidth: 'border',
   fontSize: 'font',
   cornerRadius: 'radius',

@@ -10,6 +10,7 @@ import ShortcutsModal from '@/components/ShortcutsModal'
 import TokenManagerModal from '@/components/TokenManagerModal'
 import { ChevronRightIcon } from '@/components/icons'
 import SaveIndicator from '@/components/SaveIndicator'
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useCanvasStore } from '@/lib/store'
 
@@ -32,6 +33,7 @@ export default function Editor() {
     initializePages,
   } = useCanvasStore()
   const isDesktop = useMediaQuery(DESKTOP_QUERY)
+  useKeyboardShortcuts()
 
   // 保存されたショートカット設定、ナッジ設定、デザイントークンを読み込み＆IndexedDBからページデータ復元
   useEffect(() => {

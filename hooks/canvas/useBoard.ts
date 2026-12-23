@@ -1,0 +1,65 @@
+import type { fabric } from 'fabric'
+import { useAltDuplicate } from './useAltDuplicate'
+import { useAutoLayerNames } from './useAutoLayerNames'
+import { useCanvasTheme } from './useCanvasTheme'
+import { useComponentEditScope } from './useComponentEditScope'
+import { useClipboardEvents } from './useClipboardEvents'
+import { useConnectors } from './useConnectors'
+import { useEraser } from './useEraser'
+import { useFrames } from './useFrames'
+import { useGrid } from './useGrid'
+import { useGroupEditing } from './useGroupEditing'
+import { useInlineText } from './useInlineText'
+import { useInteractionRules } from './useInteractionRules'
+import { useLineTools } from './useLineTools'
+import { useMoveSnapping } from './useMoveSnapping'
+import { usePageSync } from './usePageSync'
+import { usePenTool } from './usePenTool'
+import { useRotationSnap } from './useRotationSnap'
+import { useSelectionGestures } from './useSelectionGestures'
+import { useSelectionSync } from './useSelectionSync'
+import { useShapeTools } from './useShapeTools'
+import { useSmartResize } from './useSmartResize'
+import { useTextTool } from './useTextTool'
+import { useToolMode } from './useToolMode'
+import { useTouchGestures } from './useTouchGestures'
+import { useTransformCancel } from './useTransformCancel'
+import { useViewportControls } from './useViewportControls'
+
+// ボードの操作をまとめて有効にする。
+// 同じイベントを複数のフックが受け取るため、上から順に実行されることを前提にしている:
+// 押したとき  : 中止の印を消す → 開いているグループを閉じる → 選び方を決める → 文字の編集
+// 動かしたとき: 吸着 → フレームの中身 → 元の場所に残す複製 → つながった線 → パネルの表示
+// 終えたとき  : 大きさを確定 → 所属と自動配置 → 線のつながり → パネルの表示 → 保存と履歴
+export const useBoard = (canvas: fabric.Canvas | null) => {
+  useTransformCancel(canvas)
+  useToolMode(canvas)
+  useInteractionRules(canvas)
+  useViewportControls(canvas)
+  useTouchGestures(canvas)
+
+  useGroupEditing(canvas)
+  useComponentEditScope(canvas)
+  useSelectionGestures(canvas)
+  useInlineText(canvas)
+
+  useShapeTools(canvas)
+  useLineTools(canvas)
+  useTextTool(canvas)
+  usePenTool(canvas)
+  useEraser(canvas)
+
+  useSmartResize(canvas)
+  useRotationSnap(canvas)
+  useMoveSnapping(canvas)
+  useFrames(canvas)
+  useAltDuplicate(canvas)
+  useConnectors(canvas)
+  useAutoLayerNames(canvas)
+  useSelectionSync(canvas)
+
+  useClipboardEvents(canvas)
+  useCanvasTheme(canvas)
+  useGrid(canvas)
+  usePageSync(canvas)
+}

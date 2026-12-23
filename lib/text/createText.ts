@@ -1,0 +1,23 @@
+import type { fabric } from 'fabric'
+import { DEFAULT_FONT_SIZE } from '../editor/palette'
+import type { Point2D } from '../geometry/linear'
+import { LABEL_LINE_HEIGHT, pickReadableTextColor } from '../label/shapeLabel'
+import { useCanvasStore } from '../store'
+import { createTextObject } from './textObject'
+
+interface TextOptions {
+  text?: string
+  // 指定すると、その幅で折り返す文字になる
+  width?: number
+}
+
+// 前回選んだ色と大きさで文字を作る。色をまだ選んでいなければ、背景に合う色にする
+export const createTextAt = (point: Point2D, options: TextOptions = {}): fabric.Textbox => {
+  const { styleDefaults, theme, fabricCanvas } = useCanvasStore.getState()
+  const fontSize = styleDefaults.fontSize ?? DEFAULT_FONT_SIZE
+  const fill =
+    styleDefaults.textFill || pickReadableTextColor(null, fabricCanvas?.backgroundColor ?? null)
+  // クリックで置くときは、1行目の中央がクリックした高さにくるようにする
+  const top = options.width === undefined ? point.y - (fontSize * LABEL_LINE_HEIGHT) / 2 : point.y
+  return createTextObject({ x: point.x, y: top }, { fill, fontSize, theme }, options)
+}

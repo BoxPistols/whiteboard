@@ -28,4 +28,8 @@ export const COMPONENT_LABELS = {
   done: '完了',
   cancel: 'やめる',
   usage: '個使用中',
+  variant: 'バリアント',
+  baseVariant: '標準',
+  addVariant: 'バリアントを追加',
+  removeVariant: 'このバリアントを削除',
 } as const

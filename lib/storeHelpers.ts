@@ -1,6 +1,10 @@
 import type { Layer } from '@/types'
 import type { fabric } from 'fabric'
 import { savePagesToDB } from './storage'
+import { stringifyCanvas } from './canvas/serialize'
+import { releaseFromGroup } from './groups/containers'
+
+export { CANVAS_SERIALIZE_PROPS } from './canvas/serializeProps'
 
 // `#rgb` / `#rrggbb` / `rgb(..)` から輝度を推定しダーク背景か判定。
 // autoInvertText で「現在の背景は暗いか？」を決めるためだけの簡易実装。
@@ -78,17 +82,16 @@ export const persistLayersToStorage = (
 
 // ツリーを深さ優先で平坦化（レイヤーパネル表示順=z-order）
 export function flattenLayerTree(layers: Layer[]): Layer[] {
-  const rootLayers = layers.filter((l) => !l.parentId)
-  const result: Layer[] = []
-  function traverse(layerId: string) {
-    const layer = layers.find((l) => l.id === layerId)
-    if (!layer) return
-    result.push(layer)
-    const children = layers.filter((l) => l.parentId === layerId)
-    children.forEach((child) => traverse(child.id))
-  }
-  rootLayers.forEach((l) => traverse(l.id))
-  return result
+  const ids = new Set(layers.map((l) => l.id))
+  const byParent = new Map<string | null, Layer[]>()
+  layers.forEach((l) => {
+    // 親を失ったレイヤーは、消えてしまわないよう最上位として扱う
+    const key = l.parentId && ids.has(l.parentId) ? l.parentId : null
+    byParent.set(key, [...(byParent.get(key) ?? []), l])
+  })
+  const emit = (parentId: string | null): Layer[] =>
+    (byParent.get(parentId) ?? []).flatMap((l) => [l, ...emit(l.id)])
+  return emit(null)
 }
 
 // フォルダ既定名のプレフィックス（ハードコード禁止のため定数化）
@@ -115,6 +118,18 @@ export function getDescendantIds(layerId: string, layers: Layer[]): string[] {
   return children.flatMap((child) => [child.id, ...getDescendantIds(child.id, layers)])
 }
 
+// フレームは中の要素より背面に描くため、重なり順の上では子の後ろに回す
+const placeFramesBehind = (ordered: Layer[]): Layer[] => {
+  if (!ordered.some((l) => l.type === 'SECTION')) return ordered
+  const ids = new Set(ordered.map((l) => l.id))
+  const isRoot = (l: Layer) => !l.parentId || !ids.has(l.parentId)
+  const emit = (layer: Layer): Layer[] => {
+    const children = ordered.filter((l) => l.parentId === layer.id).flatMap(emit)
+    return layer.type === 'SECTION' ? [...children, layer] : [layer, ...children]
+  }
+  return ordered.filter(isRoot).flatMap(emit)
+}
+
 // レイヤーのパネル表示順（先頭=最前面）に合わせて fabric の z-order を同期する。
 // FRAME（フォルダ）等 canvas オブジェクトを持たないレイヤーはインデックス空間から
 // 除外し、実オブジェクトだけを詰めて moveTo する。これをしないと length にフレームが
@@ -126,17 +141,26 @@ export const syncFabricZOrder = (fabricCanvas: fabric.Canvas, orderedLayers: Lay
     const oid = obj.data?.id
     if (oid) byId.set(oid, obj)
   }
-  const objectsInOrder = orderedLayers
+  const objectsInOrder = placeFramesBehind(orderedLayers)
     .map((l) => byId.get(l.objectId))
     .filter((o): o is fabric.Object => !!o)
-    // 付箋の本文はレイヤーを持たないため、背景のすぐ前面に差し込む
-    .flatMap((o) => {
-      const partner = o.data?.stickyId ? findStickyPartnerOnCanvas(fabricCanvas, o) : null
-      return partner ? [partner, o] : [o]
-    })
   // 先頭(パネル最上)=最前面 → 末尾の canvas index を割り当てる
   objectsInOrder.forEach((obj, i) => {
     fabricCanvas.moveTo(obj, objectsInOrder.length - 1 - i)
+  })
+}
+
+// children を parentId と並び順から作り直す。変化の無いレイヤーは同じ参照のまま返す（履歴の重複判定に使うため）
+export const refreshChildren = (layers: Layer[]): Layer[] => {
+  const byParent = new Map<string, string[]>()
+  layers.forEach((l) => {
+    if (l.parentId) byParent.set(l.parentId, [...(byParent.get(l.parentId) ?? []), l.id])
+  })
+  return layers.map((l) => {
+    const next = byParent.get(l.id) ?? []
+    const current = l.children ?? []
+    const isSame = next.length === current.length && next.every((id, i) => id === current[i])
+    return isSame ? l : { ...l, children: next }
   })
 }
 
@@ -175,79 +199,21 @@ export const sortLayersByCanvas = (fabricCanvas: fabric.Canvas, layers: Layer[])
     })
   }
   emit(null)
-  return result
+  return refreshChildren(result)
 }
 
-// fabricCanvasからobjectIdでオブジェクトを検索（直下→グループ内）
+// fabricCanvasからobjectIdでオブジェクトを検索（直下→グループ内。入れ子の深さは問わない）
 export const findFabricObject = (
   fabricCanvas: fabric.Canvas,
   objectId: string
 ): fabric.Object | null => {
-  // キャンバス直下で探す
-  const obj = fabricCanvas.getObjects().find((o) => o.data?.id === objectId)
-  if (obj) return obj
-  // グループ内を探す
-  for (const canvasObj of fabricCanvas.getObjects()) {
-    if (canvasObj.type === 'group') {
-      const group = canvasObj as fabric.Group
-      const found = group.getObjects().find((o) => o.data?.id === objectId)
-      if (found) return found
-    }
+  let level: fabric.Object[] = fabricCanvas.getObjects()
+  while (level.length > 0) {
+    const found = level.find((o) => o.data?.id === objectId)
+    if (found) return found
+    level = level.flatMap((o) => (o.type === 'group' ? (o as fabric.Group).getObjects() : []))
   }
   return null
-}
-
-// 付箋ペア（bg/text）の相棒を取得。obj が付箋パーツでなければ null
-export const findStickyPartnerOnCanvas = (
-  fabricCanvas: fabric.Canvas,
-  obj: fabric.Object
-): fabric.Object | null => {
-  const stickyId = obj.data?.stickyId
-  if (!stickyId) return null
-  return fabricCanvas.getObjects().find((o) => o.data?.stickyId === stickyId && o !== obj) || null
-}
-
-// canvas シリアライズ時に既定プロパティへ追加で含めるプロパティ。
-// fabric v5 の toJSON 既定出力には lock/selectable/evented が含まれないため、
-// これらを明示しないとリロード/ページ切替/Undo でロック状態が失われる
-// （visible は既定で含まれるが、ロック系は含めないと round-trip しない）。
-// 全シリアライズ箇所（getCanvasData / 自動保存 / ページ切替 / 履歴 / エクスポート）で
-// 同一の配列を使い、保存と復元のプロパティ集合を一致させる。
-export const CANVAS_SERIALIZE_PROPS = [
-  'data',
-  'selectable',
-  'evented',
-  'hasControls',
-  'lockMovementX',
-  'lockMovementY',
-  'lockRotation',
-  'lockScalingX',
-  'lockScalingY',
-]
-
-// 全オブジェクトのバウンディングボックスを集計する（zoomToFit / resetView 共通）
-export const computeObjectsBoundingBox = (objects: fabric.Object[]) => {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const obj of objects) {
-    const b = obj.getBoundingRect()
-    minX = Math.min(minX, b.left)
-    minY = Math.min(minY, b.top)
-    maxX = Math.max(maxX, b.left + b.width)
-    maxY = Math.max(maxY, b.top + b.height)
-  }
-  return {
-    minX,
-    minY,
-    maxX,
-    maxY,
-    width: maxX - minX,
-    height: maxY - minY,
-    centerX: (minX + maxX) / 2,
-    centerY: (minY + maxY) / 2,
-  }
 }
 
 // fabricCanvasからcanvasDataを取得するヘルパー関数
@@ -257,23 +223,17 @@ export const getCanvasData = (
 ): string | null => {
   if (!fabricCanvas) return currentCanvasData
   try {
-    return JSON.stringify(fabricCanvas.toJSON(CANVAS_SERIALIZE_PROPS))
+    return stringifyCanvas(fabricCanvas)
   } catch (error) {
     console.error('Failed to serialize canvas:', error)
     return currentCanvasData
   }
 }
 
-// レイヤーに対応する要素を取り除く。グループの中にある場合はグループ側の寸法も合わせ直す
+// レイヤーに対応する要素を取り除く
 export function removeFabricObject(canvas: fabric.Canvas, objectId: string): void {
   const obj = findFabricObject(canvas, objectId)
   if (!obj) return
-  if (obj.group?.type === 'group') {
-    const { group } = obj
-    ;(group as fabric.Group).removeWithUpdate(obj)
-    group.dirty = true
-    group.setCoords()
-    return
-  }
-  canvas.remove(obj)
+  if (obj.group?.type === 'group') releaseFromGroup(canvas, obj)
+  else canvas.remove(obj)
 }

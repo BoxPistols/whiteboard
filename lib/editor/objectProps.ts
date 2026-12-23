@@ -1,9 +1,15 @@
 import type { fabric } from 'fabric'
-import type { ObjectProperties } from '../store'
+import type { ObjectProperties, SelectionKind } from '../store'
 import { getObjectSize, walkObjects } from '../geometry/resize'
 import { getLinearEndpoints, isLinearObject } from '../geometry/linear'
+import { hasLabelText, isSticky, resolveLabelFill } from '../label/shapeLabel'
+import { readTextStyle } from '../text/textStyle'
+import { isTextObject } from '../text/textTypes'
+import { isFrame } from '../frames/frames'
 
-const TEXT_TYPES = new Set(['i-text', 'text', 'textbox'])
+// 複数の要素を選んでいるときの選択ID
+export const MULTI_SELECTION_ID = '__multi_selection__'
+
 // 画像とフリーハンドは、既定で縦横比を保つ
 const ASPECT_LOCKED_TYPES = new Set(['image', 'path'])
 
@@ -12,6 +18,18 @@ const asColorString = (v: unknown): string | undefined => (typeof v === 'string'
 
 export const isAspectLocked = (obj: fabric.Object): boolean =>
   obj.data?.lockAspect ?? (ASPECT_LOCKED_TYPES.has(obj.type ?? '') && !isLinearObject(obj))
+
+export const kindOfObject = (obj: fabric.Object): SelectionKind => {
+  if (obj.data?.type === 'instance') return 'instance'
+  if (obj.type === 'group') return 'group'
+  if (isFrame(obj)) return 'frame'
+  if (isSticky(obj)) return 'sticky'
+  if (isLinearObject(obj)) return 'linear'
+  if (isTextObject(obj)) return 'text'
+  if (obj.type === 'image') return 'image'
+  if (obj.type === 'path') return 'pen'
+  return 'shape'
+}
 
 const isVisibleColor = (v: unknown): v is string =>
   typeof v === 'string' && v !== '' && v !== 'transparent'
@@ -27,7 +45,9 @@ export const getPaintedColorKeys = (obj: fabric.Object): ('fill' | 'stroke')[] =
 const readGroupColors = (group: fabric.Object): string[] => {
   const colors = new Set<string>()
   walkObjects(group, (o) => {
-    if (o.type !== 'group') getPaintedColorKeys(o).forEach((key) => colors.add(o[key] as string))
+    if (o.type === 'group') return
+    getPaintedColorKeys(o).forEach((key) => colors.add(o[key] as string))
+    if (hasLabelText(o) && o.data.label.fill) colors.add(resolveLabelFill(o))
   })
   return [...colors]
 }
@@ -46,28 +66,90 @@ export const getDisplayPosition = (obj: fabric.Object): { left: number; top: num
   return { left: left + (group.width ?? 0) / 2, top: top + (group.height ?? 0) / 2 }
 }
 
+// 塗り・線・文字の値。種類ごとに、意味のあるものだけを返す
+const readStyle = (obj: fabric.Object, kind: SelectionKind): ObjectProperties => {
+  const isContainer = kind === 'group' || kind === 'instance'
+  if (isContainer) return kind === 'group' ? { groupColors: readGroupColors(obj) } : {}
+  const { tokenRefs } = obj.data ?? {}
+  if (kind === 'text') {
+    // 文字の色は、図形の中の文字と同じ「文字色」として扱う
+    const { fill, ...refs } = tokenRefs ?? {}
+    return { ...readTextStyle(obj), tokenRefs: tokenRefs && { ...refs, textFill: fill } }
+  }
+  if (kind === 'image') return {}
+  const hasStroke = kind !== 'sticky'
+  return {
+    fill: kind === 'linear' || kind === 'pen' ? undefined : asColorString(obj.fill),
+    stroke: hasStroke ? asColorString(obj.stroke) : undefined,
+    strokeWidth: hasStroke ? obj.strokeWidth : undefined,
+    isDashed: hasStroke ? !!obj.data?.isDashed : undefined,
+    cornerRadius:
+      obj.type === 'rect' && kind !== 'sticky' ? ((obj as fabric.Rect).rx ?? 0) : undefined,
+    ...(kind !== 'frame' && readTextStyle(obj)),
+    ...(kind === 'linear' && { heads: obj.type === 'line' ? 'none' : (obj.data?.heads ?? 'end') }),
+    ...(kind === 'frame' && { layout: obj.data?.layout ?? null }),
+    tokenRefs,
+  }
+}
+
 // 選択中オブジェクトから、プロパティパネルが表示する値を読み取る
 export const readObjectProps = (obj: fabric.Object): ObjectProperties => {
-  const isInstance = obj.data?.type === 'instance'
-  const isGroup = obj.type === 'group'
-  const isLinear = isLinearObject(obj)
+  const kind = kindOfObject(obj)
   const size = getObjectSize(obj)
   return {
-    fill: isGroup || obj.type === 'line' ? undefined : asColorString(obj.fill),
-    stroke: isGroup ? undefined : asColorString(obj.stroke),
-    strokeWidth: isGroup ? undefined : obj.strokeWidth,
-    fontSize: TEXT_TYPES.has(obj.type ?? '') ? (obj as fabric.IText).fontSize : undefined,
-    cornerRadius: obj.type === 'rect' ? ((obj as fabric.Rect).rx ?? 0) : undefined,
-    groupColors: isGroup && !isInstance ? readGroupColors(obj) : undefined,
+    kind,
+    ...readStyle(obj, kind),
     ...getDisplayPosition(obj),
     width: size.width,
-    height: isLinear ? undefined : size.height,
+    height: kind === 'linear' ? undefined : size.height,
     angle: obj.angle,
     opacity: obj.opacity,
     lockAspect: isAspectLocked(obj),
     isArrow: obj.data?.type === 'arrow',
-    isLinear,
-    componentId: isInstance ? obj.data?.componentId : undefined,
-    tokenRefs: obj.data?.tokenRefs,
+    isLinear: kind === 'linear',
+    componentId: kind === 'instance' ? obj.data?.componentId : undefined,
+    variantId: kind === 'instance' ? obj.data?.variantId : undefined,
   }
 }
+
+// 複数選択なら中の要素を、そうでなければその要素だけを返す
+export const selectedObjectsOf = (active: fabric.Object): fabric.Object[] =>
+  active.type === 'activeSelection' ? (active as fabric.ActiveSelection).getObjects() : [active]
+
+const SHARED_KEYS = [
+  'fill',
+  'stroke',
+  'strokeWidth',
+  'isDashed',
+  'cornerRadius',
+  'fontSize',
+  'textFill',
+  'textAlign',
+  'bold',
+  'heads',
+  'opacity',
+] as const
+
+// 複数選択のときの値。要素ごとに違うものは mixed に入れ、値は先頭の要素のものを返す
+export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
+  const all = objects.map(readObjectProps)
+  const kinds = new Set(all.map((p) => p.kind))
+  const result: Record<string, unknown> = {
+    kind: kinds.size === 1 ? all[0]?.kind : 'mixed',
+    count: objects.length,
+  }
+  const mixed: string[] = []
+  SHARED_KEYS.forEach((key) => {
+    const values = all.map((p) => p[key]).filter((v) => v !== undefined)
+    if (values.length === 0) return
+    result[key] = values[0]
+    if (values.some((v) => v !== values[0])) mixed.push(key)
+  })
+  return { ...result, mixed } as ObjectProperties
+}
+
+// 選択全体の値。単体・複数のどちらでも、画面にそのまま出せる形で返す
+export const readSelectionProps = (active: fabric.Object): ObjectProperties =>
+  active.type === 'activeSelection'
+    ? readSharedProps(selectedObjectsOf(active))
+    : readObjectProps(active)

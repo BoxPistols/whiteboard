@@ -1,59 +1,40 @@
 import type { fabric } from 'fabric'
-import type { Layer, NodeType } from '@/types'
-import { isArrowObject } from '../geometry/linear'
-import { EDITOR_LABELS } from './labels'
+import type { Layer } from '@/types'
+import { nodeTypeOf } from './nodeType'
+import { autoLayerName } from './layerNames'
 
-export const nodeTypeOf = (obj: fabric.Object): NodeType => {
-  if (obj.data?.type === 'instance') return 'INSTANCE'
-  if (obj.data?.type === 'sticky') return 'STICKY'
-  if (isArrowObject(obj)) return 'ARROW'
-  switch (obj.type) {
-    case 'rect':
-      return 'RECTANGLE'
-    case 'circle':
-    case 'ellipse':
-      return 'ELLIPSE'
-    case 'line':
-      return 'LINE'
-    case 'i-text':
-    case 'text':
-    case 'textbox':
-      return 'TEXT'
-    case 'group':
-      return 'GROUP'
-    default:
-      return 'VECTOR'
-  }
+interface LayerOptions {
+  name?: string
+  parentId?: string | null
+  // 自動の名前が重ならないよう、すでにあるレイヤーを渡す
+  existing?: Layer[]
 }
 
-export const defaultLayerName = (obj: fabric.Object): string => {
-  const text = (obj as fabric.IText).text
-  if (text) return text.split('\n')[0].slice(0, 24) || EDITOR_LABELS.text
-  return obj.type === 'group' ? EDITOR_LABELS.group : nodeTypeOf(obj).toLowerCase()
-}
+const isLocked = (obj: fabric.Object): boolean =>
+  obj.selectable === false && obj.lockMovementX === true
 
-// オブジェクト（グループなら子孫も）に対応するレイヤーを作る。付箋の本文は背景に含める
-export const createLayersFor = (
-  obj: fabric.Object,
-  options: { name?: string; parentId?: string | null } = {}
-): Layer[] => {
-  if (obj.data?.stickyRole === 'text') return []
+// オブジェクト（グループなら子孫も）に対応するレイヤーを作る
+export const createLayersFor = (obj: fabric.Object, options: LayerOptions = {}): Layer[] => {
+  const { existing = [] } = options
   const id = obj.data?.id ?? crypto.randomUUID()
   if (!obj.data?.id) obj.data = { ...obj.data, id }
   const layer: Layer = {
     id,
-    name: options.name ?? defaultLayerName(obj),
+    name: options.name ?? autoLayerName(obj, existing),
     visible: obj.visible !== false,
-    locked: false,
+    locked: isLocked(obj),
     objectId: id,
     type: nodeTypeOf(obj),
     parentId: options.parentId ?? undefined,
+    isAutoNamed: options.name === undefined,
   }
   // インスタンスの中身は元コンポーネントが管理するため、レイヤーには展開しない
   if (obj.type !== 'group' || obj.data?.type === 'instance') return [layer]
   const children = (obj as fabric.Group)
     .getObjects()
-    .flatMap((child) => createLayersFor(child, { parentId: id }))
+    .reduce<
+      Layer[]
+    >((made, child) => [...createLayersFor(child, { parentId: id, existing: [...existing, layer, ...made] }), ...made], [])
   layer.children = children.filter((c) => c.parentId === id).map((c) => c.id)
   layer.expanded = true
   return [layer, ...children]

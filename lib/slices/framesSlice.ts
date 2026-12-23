@@ -1,0 +1,120 @@
+import type { StateCreator } from 'zustand'
+import type { fabric } from 'fabric'
+import type { CanvasStore } from '../store'
+import type { FrameLayout } from '../frames/frameTypes'
+import {
+  applyAllFrameLayouts,
+  createFrame,
+  DEFAULT_LAYOUT,
+  frameLayerIdFor,
+  getFrameIndex,
+  isFrame,
+} from '../frames/frames'
+import { boxContainsBox, getSceneBox, unionBoxes } from '../geometry/absolute'
+import { nextTypeName, typeNameOf } from '../editor/layerNames'
+import { getActiveTarget } from '../text/editingOwner'
+import { getSelectedRoots, takeSelectedRoots } from '../editor/objectGraph'
+
+const FRAME_PADDING = 24
+
+// フレーム（中の要素と一緒に動く枠）と、中身の自動配置を扱うスライス。
+export interface FramesSlice {
+  // 描いたフレームを加える。完全に囲まれた要素は、その中身になる
+  addFrame: (frame: fabric.Object) => void
+  // 選択中の要素を囲むフレームを作る
+  frameSelection: () => void
+  // フレームの自動配置を設定する（null で解除）
+  setFrameLayout: (patch: Partial<FrameLayout> | null) => void
+  // フレームの見出しを変える
+  renameFrame: (objectId: string, name: string) => void
+  // 要素が属するフレームを位置から決め直し、自動配置のフレームを整える
+  settleFrames: (moved?: fabric.Object[]) => void
+}
+
+export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> = (set, get) => ({
+  addFrame: (frame) => {
+    const { fabricCanvas: canvas, layers } = get()
+    if (!canvas) return
+    get().exitAllGroups()
+    const box = getSceneBox(frame)
+    const placed = new Set(layers.filter((l) => !l.parentId).map((l) => l.objectId))
+    const members = canvas
+      .getObjects()
+      .filter(
+        (o) =>
+          o !== frame &&
+          !isFrame(o) &&
+          placed.has(o.data?.id ?? '') &&
+          boxContainsBox(box, getSceneBox(o))
+      )
+    const name = nextTypeName(typeNameOf(frame), layers)
+    frame.data = { ...frame.data, name }
+    canvas.remove(frame)
+    canvas.insertAt(frame, getFrameIndex(canvas, layers, frame, members), false)
+    get().insertObjects([frame], { name, parentId: null, members })
+  },
+  frameSelection: () => {
+    const { fabricCanvas: canvas, layers, theme, openGroupIds } = get()
+    if (!canvas || openGroupIds.length > 0) return
+    if (getSelectedRoots(canvas).filter((o) => !isFrame(o)).length === 0) return
+    const roots = takeSelectedRoots(canvas).filter((o) => !isFrame(o))
+    const box = unionBoxes(roots.map(getSceneBox))
+    const frame = createFrame(
+      {
+        left: box.left - FRAME_PADDING,
+        top: box.top - FRAME_PADDING,
+        width: box.width + FRAME_PADDING * 2,
+        height: box.height + FRAME_PADDING * 2,
+      },
+      '',
+      theme
+    )
+    const name = nextTypeName(typeNameOf(frame), layers)
+    frame.data = { ...frame.data, name }
+    canvas.insertAt(frame, canvas.getObjects().indexOf(roots[0]), false)
+    get().insertObjects([frame], { name, parentId: null, members: roots })
+  },
+  setFrameLayout: (patch) => {
+    const canvas = get().fabricCanvas
+    const frame = getActiveTarget(canvas)
+    if (!canvas || !isFrame(frame)) return
+    const layout = patch ? { ...DEFAULT_LAYOUT, ...frame.data?.layout, ...patch } : undefined
+    frame.data = { ...frame.data, layout }
+    get().settleFrames()
+    canvas.requestRenderAll()
+    canvas.fire('object:modified', { target: frame })
+  },
+  renameFrame: (objectId, name) => {
+    const canvas = get().fabricCanvas
+    const frame = canvas?.getObjects().find((o) => o.data?.id === objectId)
+    if (!canvas || !isFrame(frame)) return
+    frame.data = { ...frame.data, name }
+    canvas.requestRenderAll()
+  },
+  settleFrames: (moved = []) => {
+    const { fabricCanvas: canvas, layers, openGroupIds, componentEdit } = get()
+    if (!canvas) return
+    if (openGroupIds.length === 0 && !componentEdit && moved.length > 0) {
+      const byId = new Map(layers.map((l) => [l.id, l]))
+      const parents = new Map<string, string | null>()
+      moved.forEach((obj) => {
+        const layer = layers.find((l) => l.objectId === obj.data?.id)
+        if (!layer || isFrame(obj)) return
+        // フォルダやグループに入れた要素は、利用者が決めた所属を優先する
+        const parent = layer.parentId ? byId.get(layer.parentId) : undefined
+        if (parent && parent.type !== 'SECTION') return
+        const next = frameLayerIdFor(canvas, layers, obj)
+        if (next !== (layer.parentId ?? null)) parents.set(layer.id, next)
+      })
+      if (parents.size > 0) {
+        set({
+          layers: layers.map((l) =>
+            parents.has(l.id) ? { ...l, parentId: parents.get(l.id) ?? undefined } : l
+          ),
+        })
+        get().syncLayerOrder()
+      }
+    }
+    if (applyAllFrameLayouts(canvas, get().layers)) canvas.requestRenderAll()
+  },
+})
