@@ -1,5 +1,5 @@
 import type { fabric } from 'fabric'
-import { isPointerPressed } from '../dom/pointer'
+import { getModifierKeys, getPointerPosition, isPointerPressed } from '../dom/pointer'
 import type { Point2D } from '../geometry/linear'
 import { internalsOf } from './internals'
 
@@ -44,6 +44,15 @@ export const isPointerActionActive = (canvas: fabric.Canvas): boolean => {
 // 1回ずつ押して引く線の、終点を待っている間は含めない
 export const isPointerHeld = (canvas: fabric.Canvas): boolean =>
   isPointerPressed() && (!!internalsOf(canvas)._currentTransform || isPointerActionActive(canvas))
+
+// 引いている・描いている途中なら、最後のポインターの位置で計算し直す。
+// ポインターは止まっていても、押しているキーや、画面に見えている範囲が変わったときに使う
+export const refreshPointerAction = (canvas: fabric.Canvas): void => {
+  if (!isPointerActionActive(canvas)) return
+  const { x, y } = getPointerPosition()
+  const move = new MouseEvent('mousemove', { clientX: x, clientY: y, ...getModifierKeys() })
+  internalsOf(canvas).__onMouseMove(move)
+}
 
 export const cancelPointerAction = (canvas: fabric.Canvas): void => {
   const internals = internalsOf(canvas)

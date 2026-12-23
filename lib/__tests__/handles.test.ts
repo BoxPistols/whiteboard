@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fabric } from 'fabric'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import { createPointer, handleOf, type Point } from '@/tests/pointer'
-import { installDragStart } from '../canvas/dragStart'
+import { installTransformStep } from '../canvas/transformStep'
 import { findHandle } from '../editor/handles'
 import { applyObjectBehavior, applySelectionStyle } from '../editor/objectBehavior'
 import { createBoxShape, createLinear, type DrawStyle } from '../editor/shapeFactory'
@@ -31,7 +31,7 @@ const visibleHandles = (obj: fabric.Object): string[] =>
   Object.keys(obj.controls).filter((key) => obj.isControlVisible(key))
 
 applySelectionStyle()
-installDragStart()
+installTransformStep()
 setupCanvasContext()
 beforeEach(() => {
   canvas = new fabric.Canvas(document.createElement('canvas'), {

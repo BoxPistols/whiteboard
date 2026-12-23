@@ -16,6 +16,7 @@ import { useInlineText } from './useInlineText'
 import { useInteractionRules } from './useInteractionRules'
 import { useKeyboardReveal } from './useKeyboardReveal'
 import { useLineTools } from './useLineTools'
+import { useModifierKeys } from './useModifierKeys'
 import { useMoveSnapping } from './useMoveSnapping'
 import { usePageSync } from './usePageSync'
 import { usePenTool } from './usePenTool'
@@ -62,6 +63,7 @@ export const useBoard = (canvas: fabric.Canvas | null) => {
   useMoveSnapping(canvas)
   useFrames(canvas)
   useAltDuplicate(canvas)
+  useModifierKeys(canvas)
   useConnectors(canvas)
   useAutoLayerNames(canvas)
   useSelectionSync(canvas)

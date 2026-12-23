@@ -32,7 +32,10 @@ export const createPointer = (canvas: fabric.Canvas) => {
     send(window, 'pointerdown', at, init)
     send(element, 'mousedown', at, init)
   }
-  const move = (at: Point, init?: MouseEventInit) => send(document, 'mousemove', at, init)
+  const move = (at: Point, init?: MouseEventInit) => {
+    send(window, 'pointermove', at, init)
+    send(document, 'mousemove', at, init)
+  }
   const up = (init?: MouseEventInit) => {
     send(window, 'pointerup', last, init)
     send(document, 'mouseup', last, init)
@@ -51,5 +54,24 @@ export const createPointer = (canvas: fabric.Canvas) => {
       move(to, init)
       up(init)
     },
+  }
+}
+
+// ボードに1本の指で触れる。指の位置は、つかんだ要素やつまみの判定も含めて fabric に任せる
+export const createFinger = (canvas: fabric.Canvas) => {
+  let last: Point = { x: 0, y: 0 }
+  const send = (type: string, at: Point) => {
+    last = at
+    const touch = { identifier: 1, clientX: at.x, clientY: at.y, pageX: at.x, pageY: at.y }
+    const isEnd = type === 'touchend' || type === 'touchcancel'
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.assign(event, { touches: isEnd ? [] : [touch], changedTouches: [touch] })
+    canvas.getSelectionElement().dispatchEvent(event)
+  }
+  return {
+    start: (at: Point) => send('touchstart', at),
+    move: (at: Point) => send('touchmove', at),
+    end: () => send('touchend', last),
+    cancel: () => send('touchcancel', last),
   }
 }

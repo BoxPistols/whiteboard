@@ -4,9 +4,12 @@ import type { Point2D } from '../geometry/linear'
 const MOUSE_DRAG_SLOP = 3
 export const TOUCH_DRAG_SLOP = 10
 
+type ModifierKeys = Pick<MouseEvent, 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>
+
 const pressed = new Set<number>()
 let isTouch = false
 let position: Point2D = { x: 0, y: 0 }
+let modifiers: Partial<ModifierKeys> = {}
 
 // マウスのボタンか指を、いま押しているか
 export const isPointerPressed = (): boolean => pressed.size > 0
@@ -19,7 +22,14 @@ export const getDragSlop = (): number => (isTouch ? TOUCH_DRAG_SLOP : MOUSE_DRAG
 // 最後にポインターがあった位置（画面の左上から）
 export const getPointerPosition = (): Point2D => position
 
+// いま押している Shift・Alt・⌘・Ctrl
+export const getModifierKeys = (): Partial<ModifierKeys> => modifiers
+
+const readKeys = ({ shiftKey, altKey, ctrlKey, metaKey }: ModifierKeys): void => {
+  modifiers = { shiftKey, altKey, ctrlKey, metaKey }
+}
 const read = (e: PointerEvent): void => {
+  readKeys(e)
   isTouch = e.pointerType === 'touch'
   // 2本目からの指では、位置を動かさない
   if (e.isPrimary !== false) position = { x: e.clientX, y: e.clientY }
@@ -48,12 +58,16 @@ export const trackPointer = (): (() => void) => {
   window.addEventListener('pointermove', handleMove, options)
   window.addEventListener('pointerup', handleUp, options)
   window.addEventListener('pointercancel', handleUp, options)
+  window.addEventListener('keydown', readKeys, options)
+  window.addEventListener('keyup', readKeys, options)
   window.addEventListener('blur', handleBlur)
   return () => {
     window.removeEventListener('pointerdown', handleDown, options)
     window.removeEventListener('pointermove', handleMove, options)
     window.removeEventListener('pointerup', handleUp, options)
     window.removeEventListener('pointercancel', handleUp, options)
+    window.removeEventListener('keydown', readKeys, options)
+    window.removeEventListener('keyup', readKeys, options)
     window.removeEventListener('blur', handleBlur)
     pressed.clear()
   }
