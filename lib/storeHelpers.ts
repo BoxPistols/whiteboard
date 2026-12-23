@@ -182,17 +182,24 @@ export const sortLayersByCanvas = (fabricCanvas: fabric.Canvas, layers: Layer[])
     const key = l.parentId && ids.has(l.parentId) ? l.parentId : null
     byParent.set(key, [...(byParent.get(key) ?? []), l])
   })
-  // フォルダは中身のうち最前面のものを位置とみなす。空のフォルダは先頭に置く
-  const rankOf = (layer: Layer): number => {
+  // フォルダは、中身のうち最前面のものを位置とみなす。ボードに何も無いもの（空のフォルダ）は null
+  const rankOf = (layer: Layer): number | null => {
     const own = ranks.get(layer.objectId)
     if (own !== undefined) return own
-    const children = byParent.get(layer.id) ?? []
-    return children.length > 0 ? Math.max(...children.map(rankOf)) : Infinity
+    const inside = (byParent.get(layer.id) ?? []).flatMap((child) => rankOf(child) ?? [])
+    return inside.length > 0 ? Math.max(...inside) : null
   }
   const result: Layer[] = []
   const emit = (parentId: string | null) => {
-    const siblings = (byParent.get(parentId) ?? []).map((layer) => ({ layer, rank: rankOf(layer) }))
-    siblings.sort((a, b) => (a.rank === b.rank ? 0 : b.rank - a.rank))
+    // 空のフォルダは、いますぐ下にあるものに付けて動かす
+    let below = -1
+    const siblings = (byParent.get(parentId) ?? [])
+      .map((layer) => ({ layer, own: rankOf(layer) }))
+      .reduceRight<{ layer: Layer; rank: number }[]>((all, { layer, own }) => {
+        below = own ?? below
+        return [{ layer, rank: below }, ...all]
+      }, [])
+    siblings.sort((a, b) => b.rank - a.rank)
     siblings.forEach(({ layer }) => {
       result.push(layer)
       emit(layer.id)

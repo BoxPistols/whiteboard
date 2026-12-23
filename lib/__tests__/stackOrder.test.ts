@@ -28,7 +28,7 @@ const setup = (order: string, parents: Record<string, string> = {}) => {
   )
   return (selected: string, mode: StackMode): string => {
     const roots = canvas.getObjects().filter((o) => selected.split(' ').includes(idOf(o)))
-    return restack(canvas, layers, roots, mode).map(idOf).join(' ')
+    return restack(layers, roots, mode, canvas.getObjects()).map(idOf).join(' ')
   }
 }
 
@@ -74,9 +74,11 @@ describe('重なり順', () => {
     expect(move('a', 'backward')).toBe('x F a b')
   })
 
-  it('フレームの中の要素も、外の要素より手前に出せて、戻せる', () => {
-    expect(setup('F a b x', { a: 'F', b: 'F' })('a', 'front')).toBe('F b x a')
-    expect(setup('F b x a', { a: 'F', b: 'F' })('a', 'backward')).toBe('F b a x')
+  it('フレームの中の要素は、いちばん手前へ送っても、フレームの中のいちばん手前まで', () => {
+    const move = setup('F a b x', { a: 'F', b: 'F' })
+    expect(move('a', 'front')).toBe('F b a x')
+    expect(move('a', 'forward')).toBe('F b a x')
+    expect(move('b', 'forward')).toBe('F a b x')
   })
 
   it('フレームの中と外を一緒に選んでいても、それぞれをいちばん奥へ送る', () => {

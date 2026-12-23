@@ -9,10 +9,10 @@ import {
   DEFAULT_LAYOUT,
   getFrameIndex,
   isFrame,
-  raiseIntoFrames,
   settledParentIdFor,
 } from '../frames/frames'
 import { boxContainsBox, getSceneBox, unionBoxes } from '../geometry/absolute'
+import { leaveContainers } from '../editor/boardStack'
 import { autoLayerName } from '../editor/layerNames'
 import { getActiveTarget } from '../text/editingOwner'
 import { getSelectedRoots, refitSelection, takeSelectedRoots } from '../editor/objectGraph'
@@ -51,8 +51,9 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
         (o) => !isFrame(o) && placed.has(o.data?.id ?? '') && boxContainsBox(box, getSceneBox(o))
       )
     frame.data = { ...frame.data, name: autoLayerName(frame, layers) }
-    canvas.insertAt(frame, getFrameIndex(canvas, layers, frame, members), false)
-    get().insertObjects([frame], { parentId: null, members })
+    const index = getFrameIndex(canvas, layers, frame, members)
+    canvas.add(frame)
+    get().insertObjects([frame], { parentId: null, members, index })
   },
   frameSelection: (layout) => {
     const { fabricCanvas: canvas, layers, theme, openGroupIds } = get()
@@ -71,8 +72,8 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
       theme
     )
     frame.data = { ...frame.data, name: autoLayerName(frame, layers), ...(layout && { layout }) }
-    canvas.insertAt(frame, canvas.getObjects().indexOf(roots[0]), false)
-    get().insertObjects([frame], { parentId: null, members: roots })
+    const index = canvas.getObjects().indexOf(roots[0])
+    get().insertObjects([frame], { parentId: null, members: roots, index })
   },
   setFrameLayout: (patch) => {
     const canvas = get().fabricCanvas
@@ -98,9 +99,11 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
     if (!canvas) return
     const isTarget = editScopeOf(componentEdit)
     if (openGroupIds.length === 0 && moved.length > 0) {
+      const byObject = new Map(layers.map((l) => [l.objectId, l]))
+      const layerOf = (obj: fabric.Object) => byObject.get(obj.data?.id ?? '')
       const parents = new Map<string, string | null>()
       moved.forEach((obj) => {
-        const layer = layers.find((l) => l.objectId === obj.data?.id)
+        const layer = layerOf(obj)
         if (!layer || isFrame(obj) || !isTarget(obj)) return
         const next = settledParentIdFor(canvas, layers, obj, isTarget)
         if (next !== (layer.parentId ?? null)) parents.set(layer.id, next)
@@ -111,8 +114,9 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
             parents.has(l.id) ? { ...l, parentId: parents.get(l.id) ?? undefined } : l
           ),
         })
-        raiseIntoFrames(canvas, get().layers, moved)
-        get().syncLayerOrder()
+        const changed = moved.filter((o) => parents.has(layerOf(o)?.id ?? ''))
+        leaveContainers(canvas, layers, get().layers, changed)
+        get().syncLayerOrder(changed)
       }
     }
     if (!applyAllFrameLayouts(canvas, get().layers, { isTarget, moved })) return

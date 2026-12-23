@@ -10,8 +10,6 @@ interface GroupSession {
   group: fabric.Group
   // 開く前からあった、グループの外の要素。これ以外（開いた後に足したものも）はグループの中身とみなす
   outside: Set<fabric.Object>
-  // 開く前の重なり順。中身を消したり描き足したりしていても、閉じるとここへ戻す
-  index: number
 }
 
 interface GroupInternals {
@@ -103,10 +101,7 @@ export const openGroup = (canvas: fabric.Canvas, group: fabric.Group): fabric.Ob
   partsOf(group)._objects = []
   // 拡大率は子の側へ移したので、入れ物には位置と傾きだけを残す
   group.set({ scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 })
-  sessions.set(canvas, [
-    ...stackOf(canvas),
-    { group, outside: new Set(canvas.getObjects()), index },
-  ])
+  sessions.set(canvas, [...stackOf(canvas), { group, outside: new Set(canvas.getObjects()) }])
   children.forEach((child, i) => canvas.insertAt(child, index + i, false))
   updateScope(canvas)
   return children
@@ -118,12 +113,14 @@ export const closeGroup = (
 ): { id: string | undefined; group: fabric.Group | null } | null => {
   const session = currentSession(canvas)
   if (!session) return null
-  const { group, index } = session
+  const { group } = session
   canvas.discardActiveObject()
   const members = membersOf(canvas.getObjects(), session)
   sessions.set(canvas, stackOf(canvas).slice(0, -1))
   updateScope(canvas)
   if (members.length === 0) return { id: group.data?.id, group: null }
+  // 中身のあった所へ戻す（重なり順を変えたり、描き足したりしていることがある）
+  const index = canvas.getObjects().indexOf(members[0])
   canvas.remove(...members)
   attach(group, members)
   canvas.insertAt(group, index, false)

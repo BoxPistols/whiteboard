@@ -153,6 +153,7 @@ const applyHistorySnapshot = async (
     get().restoreEditSession(snapshot.componentEdit)
     // 別のページで更新された部品に、履歴の中の古い版を合わせる
     await get().syncCanvasInstances()
+    get().syncLayerOrder()
     selectRestored(get, canvas, before, changedIds)
     canvas.requestRenderAll()
   } finally {

@@ -3,6 +3,7 @@ import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
 import type { CanvasStore } from '../store'
 import { relinkConnectors } from '../connectors/connectors'
+import { tidyStack } from '../editor/boardStack'
 import {
   canContain,
   childrenOf,
@@ -53,8 +54,8 @@ export interface LayersSlice {
   toggleLayerExpanded: (id: string) => void
   setLayersExpanded: (ids: string[], expanded: boolean) => void
   createFolder: (name?: string) => void
-  // canvas の重なり順に合わせてレイヤーの並びを揃える
-  syncLayerOrder: () => void
+  // ボードの重なりと一覧の並びをそろえる。entered には、いま足した・入れ物に入れた要素を渡す
+  syncLayerOrder: (entered?: fabric.Object[]) => void
   setLayers: (layers: Layer[]) => void
 }
 
@@ -318,9 +319,11 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
       )
       set({ selectedLayerIds: members.map((l) => l.id) })
     },
-    syncLayerOrder: () => {
+    syncLayerOrder: (entered) => {
       const { fabricCanvas, layers } = get()
-      if (fabricCanvas) set({ layers: sortLayersByCanvas(fabricCanvas, layers) })
+      if (!fabricCanvas) return
+      tidyStack(fabricCanvas, layers, entered)
+      set({ layers: sortLayersByCanvas(fabricCanvas, layers) })
     },
     setLayers: (layers) => {
       // 重複排除：同じidを持つレイヤーを削除
