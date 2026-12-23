@@ -8,6 +8,7 @@ import {
   setLinearLength,
   type Point2D,
 } from './linear'
+import { createDial, fitFactors, MAX_FIT_STEPS, type Dial } from './fitFactors'
 import { fitFrameBox, shiftInFrame, type Box } from './frameFit'
 import { setPolygonSize } from './polygon'
 import { fitLabel, setLabel } from '../label/shapeLabel'
@@ -42,6 +43,7 @@ export interface GeometrySnapshot {
   ry: number
   headScale: number
   labelFontSize: number
+  minHeight?: number
   endpoints?: [Point2D, Point2D]
   children: GeometrySnapshot[]
   // 文字を囲む図形
@@ -51,6 +53,7 @@ export interface GeometrySnapshot {
 }
 
 const MIN_SIZE = 1
+const SAME_SIZE_TOLERANCE = 0.1
 const CENTERED_TOLERANCE = 0.06
 const ZERO: Point2D = { x: 0, y: 0 }
 
@@ -148,6 +151,7 @@ export const captureGeometry = (obj: fabric.Object): GeometrySnapshot => {
     ry: shape.ry ?? 0,
     headScale: obj.data?.headScale ?? 1,
     labelFontSize: obj.data?.label?.fontSize ?? 0,
+    minHeight: obj.data?.minHeight,
     endpoints: kind === 'linear' ? getLinearEndpoints(obj) : undefined,
     children,
     containerIndex: -1,
@@ -221,7 +225,7 @@ const applyLabel = (snap: GeometrySnapshot, ay: number, styleScale: number): voi
   const isHeightKept = ay === 1 && styleScale === 1
   obj.data = {
     ...data,
-    minHeight: isHeightKept ? data.minHeight : (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1),
+    minHeight: isHeightKept ? snap.minHeight : (obj.height ?? 0) * Math.abs(obj.scaleY ?? 1),
     ...(data.label && { label: { ...data.label, fontSize: snap.labelFontSize * styleScale } }),
   }
   fitLabel(obj)
@@ -231,7 +235,7 @@ const applyLabel = (snap: GeometrySnapshot, ay: number, styleScale: number): voi
 const scaleLineStyle = (snap: GeometrySnapshot, styleScale: number): void => {
   const { obj } = snap
   const label = obj.data?.label
-  if (obj.data) obj.data.headScale = snap.headScale * styleScale
+  if (obj.data) obj.data = { ...obj.data, headScale: snap.headScale * styleScale }
   if (label) setLabel(obj, { fontSize: snap.labelFontSize * styleScale })
   setLineWidth(obj, snap.strokeWidth * styleScale)
 }
@@ -406,13 +410,20 @@ const applyInGroup = (
   obj.setCoords()
 }
 
-// スナップショットを基準に (fx, fy) 倍へ変形する。anchor（原点名）側の位置は動かない
+// 変形しても動かさない位置。originX, originY は、そこが要素のどの辺・角にあたるか
+interface ResizeAnchor {
+  point: Point2D
+  originX: string
+  originY: string
+}
+
+// スナップショットを基準に (fx, fy) 倍へ変形する。anchor の位置は動かない
 export const applyResize = (
   snap: GeometrySnapshot,
   fx: number,
   fy: number,
   mode: ResizeMode,
-  anchor: { point: Point2D; originX: string; originY: string }
+  anchor: ResizeAnchor
 ): void => {
   const { obj } = snap
   // 単体の文字は常に比例。横や縦だけ伸びて字形が崩れることを防ぐ
@@ -461,30 +472,82 @@ export const setStrokeWidth = (obj: fabric.Object, strokeWidth: number): void =>
 export const getObjectSize = (obj: fabric.Object): Size =>
   isLinearObject(obj) ? { width: getLinearLength(obj), height: 0 } : getOuterSize(obj)
 
-// パネルなどから寸法を数値指定する。左上（回転時は左上角）を固定する
+const AXES = ['width', 'height'] as const
+type Axis = (typeof AXES)[number]
+
+// 大きさを1回で合わせられる図形。中の文字に押されて届かないときも、倍率は直さない
+// （下げ続けると、文字を消したときに戻る高さまで小さくなってしまう）
+const EXACT_KINDS = new Set<NodeKind>(['rect', 'ellipse', 'polygon'])
+
+interface ResizeGoal extends Partial<Size> {
+  mode: ResizeMode
+  // 幅と高さに同じ倍率を掛ける。両方の大きさを渡したときは、その合計を合わせる
+  isUniform: boolean
+}
+
+const lengthAlong = (size: Partial<Size>, axes: Axis[]): number =>
+  axes.reduce((sum, axis) => sum + (size[axis] ?? 0), 0)
+
+// 変形した後の大きさが goal になるように変形する関数を作る。返す値は、幅（比例なら全体）の倍率。
+// ハンドルを引いている間は同じ関数を呼び続けると、前の倍率から見積もるため軽い
+export const createResizer = (snap: GeometrySnapshot) => {
+  const maxSteps = EXACT_KINDS.has(snap.kind) ? 1 : MAX_FIT_STEPS
+  let dials: Dial[] = []
+  let dialKey = ''
+
+  return ({ mode, isUniform, ...goal }: ResizeGoal, anchor: ResizeAnchor): number => {
+    const given = AXES.filter((axis) => goal[axis] !== undefined)
+    // 文字だけの要素は、高さだけを変えられないため、文字の大きさごと変える
+    const isText = snap.kind === 'text' || (snap.kind === 'textbox' && given[0] === 'height')
+    const isEqual = isUniform || mode === 'scale' || isText
+    const sets = isEqual && given.length > 0 ? [given] : given.map((axis) => [axis])
+    const key = [mode, isEqual, ...given].join()
+    if (key !== dialKey) {
+      dials = sets.map((axes) => createDial(lengthAlong(snap.outer, axes)))
+      dialKey = key
+    }
+    const factorOf = (factors: number[], axis: Axis): number =>
+      factors[isEqual ? 0 : given.indexOf(axis)] ?? 1
+    const factors = fitFactors(
+      dials,
+      sets.map((axes) => lengthAlong(goal, axes)),
+      (tried) => {
+        applyResize(snap, factorOf(tried, 'width'), factorOf(tried, 'height'), mode, anchor)
+        const size = getOuterSize(snap.obj)
+        return sets.map((axes) => lengthAlong(size, axes))
+      },
+      maxSteps
+    )
+    return factorOf(factors, 'width')
+  }
+}
+
+// パネルなどから寸法を数値指定する。左上（回転時は左上角）を固定する。
+// 返す値は、幅（比例なら全体）に掛けた倍率
 export const resizeObjectTo = (
   obj: fabric.Object,
   target: Partial<Size>,
-  lockAspect = false
-): void => {
+  lockAspect = false,
+  mode: ResizeMode = 'resize'
+): number => {
   if (isLinearObject(obj)) {
-    if (target.width) setLinearLength(obj, target.width)
-    return
+    if (!target.width) return 1
+    const factor = target.width / Math.max(MIN_SIZE, getLinearLength(obj))
+    if (mode === 'scale') scaleLineStyle(captureGeometry(obj), factor)
+    setLinearLength(obj, target.width)
+    return factor
   }
-  const snap = captureGeometry(obj)
-  const ratio = (next: number | undefined, current: number) =>
-    next === undefined || current <= 0 ? undefined : next / current
-  const fx = ratio(target.width, snap.outer.width)
-  const fy = ratio(target.height, snap.outer.height)
-  const isUniform = lockAspect || snap.kind === 'text'
   const point = obj.translateToOriginPoint(obj.getCenterPoint(), 'left', 'top')
-  applyResize(
-    snap,
-    fx ?? (isUniform ? (fy ?? 1) : 1),
-    fy ?? (isUniform ? (fx ?? 1) : 1),
-    'resize',
-    { point, originX: 'left', originY: 'top' }
-  )
+  const anchor = { point, originX: 'left', originY: 'top' }
+  const resize = createResizer(captureGeometry(obj))
+  if (!lockAspect && target.width !== undefined && target.height !== undefined) {
+    // 比例のまま両方に届くなら、中の画像などをゆがめずに済む
+    const factor = resize({ ...target, mode, isUniform: true }, anchor)
+    const { width, height } = getOuterSize(obj)
+    const miss = Math.max(Math.abs(width - target.width), Math.abs(height - target.height))
+    if (miss <= SAME_SIZE_TOLERANCE) return factor
+  }
+  return resize({ ...target, mode, isUniform: lockAspect }, anchor)
 }
 
 // 自身と子孫を順に訪れる

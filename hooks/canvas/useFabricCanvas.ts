@@ -1,15 +1,12 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { fabric } from 'fabric'
 import { CANVAS_CLOSE_EVENT, listen } from '@/lib/canvas/events'
+import { installTransformStep } from '@/lib/canvas/transformStep'
 import { installInteractionPolicy } from '@/lib/canvas/interaction'
 import { installRenderHooks } from '@/lib/canvas/renderHooks'
 import { installFractionDigits } from '@/lib/canvas/serialize'
 import { panBy } from '@/lib/canvas/viewport'
-import {
-  applyObjectBehavior,
-  applySelectionStyle,
-  LINE_HIT_TOLERANCE,
-} from '@/lib/editor/objectBehavior'
+import { applyObjectBehavior, applySelectionStyle } from '@/lib/editor/objectBehavior'
 import { MARQUEE_FILL, SELECTION_COLOR } from '@/lib/editor/uiColors'
 import { installLabelRendering } from '@/lib/label/labelRender'
 import { installSmartWrap } from '@/lib/label/smartWrap'
@@ -22,12 +19,12 @@ installSmartWrap()
 installRenderHooks()
 installInteractionPolicy()
 installFractionDigits()
+installTransformStep()
 
 const CANVAS_OPTIONS: fabric.ICanvasOptions = {
   enableRetinaScaling: true,
   preserveObjectStacking: true,
   uniformScaling: false,
-  targetFindTolerance: LINE_HIT_TOLERANCE,
   selectionColor: MARQUEE_FILL,
   selectionBorderColor: SELECTION_COLOR,
   selectionLineWidth: 1,
@@ -47,6 +44,8 @@ export const useFabricCanvas = (ref: RefObject<HTMLCanvasElement | null>): fabri
       height: container.clientHeight,
       // Shift を押しながら辺のつまみを動かしても、斜めにゆがまないようにする
       altActionKey: 'none',
+      // 縦横比を保つか自由に変えるかは、要素ごとに決める（useSmartResize）
+      uniScaleKey: 'none',
     } as fabric.ICanvasOptions)
     const unlisten = listen(next, {
       'object:added': ({ target }) => {

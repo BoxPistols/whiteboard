@@ -203,7 +203,7 @@ export const fitLabel = (obj: fabric.Object, textHeight?: number): boolean => {
   const next = Math.max(minimum, getRequiredHeight(obj, textHeight))
   if (Math.abs(next - current) < 0.5) return false
   // 広げる前の高さを控えておき、文字が減ったら戻せるようにする
-  if (obj.data.minHeight === undefined) obj.data.minHeight = current
+  if (obj.data.minHeight === undefined) obj.data = { ...obj.data, minHeight: current }
   const topLeft = obj.translateToOriginPoint(obj.getCenterPoint(), 'left', 'top')
   if (obj.type === 'ellipse') (obj as fabric.Ellipse).set({ ry: next / 2, scaleY: 1 })
   else if (obj.type === 'rect') obj.set({ height: next, scaleY: 1 })

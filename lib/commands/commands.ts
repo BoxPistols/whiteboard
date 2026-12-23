@@ -1,4 +1,5 @@
 import type { Tool } from '@/types'
+import { isPointerHeld } from '../canvas/pointerAction'
 import { hasInstanceChanges } from '../components/instanceChanges'
 import { isInstance } from '../components/nodePaths'
 import { getSameInstances } from '../components/selectedInstances'
@@ -14,9 +15,10 @@ import { DEFAULT_LAYOUT, isFrame } from '../frames/frames'
 import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
 import type { AlignMode } from '../slices/editSlice'
-import type { Command, CommandContext, CommandTable } from './commandTypes'
+import type { Command, CommandContext, CommandTable, MenuOrigin } from './commandTypes'
 import { connectCommand } from './connect'
 import { lockCommand, hideCommand } from './lockHide'
+import { addToSelectionCommand, removeFromSelectionCommand } from './pressSelection'
 import {
   canCloseSelection,
   canOpenSelection,
@@ -145,6 +147,8 @@ const editCommands: CommandTable = {
   // 書いている途中の文字は終わらせず、書いた所までを残す
   save: { isContinuous: true, run: ({ state }) => void state.saveNow() },
   selectAll: { run: selectAll },
+  addToSelection: addToSelectionCommand,
+  removeFromSelection: removeFromSelectionCommand,
   deselect: { run: escape },
   selectNext: { isEnabled: hasSelection, run: (context) => selectSibling(context, 1) },
   selectPrevious: { isEnabled: hasSelection, run: (context) => selectSibling(context, -1) },
@@ -243,25 +247,32 @@ const COMMANDS: CommandTable = {
   ...viewCommands,
 }
 
-const contextOf = (at?: CommandContext['at']): CommandContext | null => {
+const contextOf = (origin?: MenuOrigin): CommandContext | null => {
   const state = useCanvasStore.getState()
   const canvas = state.fabricCanvas
-  return canvas ? { canvas, state, active: getActiveTarget(canvas), at } : null
+  return canvas ? { ...origin, canvas, state, active: getActiveTarget(canvas) } : null
 }
 
-export const canRunCommand = (id: string): boolean => {
+export const canRunCommand = (id: string, origin?: MenuOrigin): boolean => {
   const command = COMMANDS[id]
-  const context = contextOf()
+  const context = contextOf(origin)
   return !!command && !!context && (command.isEnabled?.(context) ?? true)
 }
 
+// 引いている・描いている途中に受け付ける操作は、やめることと、見え方を変えることだけにする。
+// ほかの操作では、つかんでいる要素が消えたり入れ替わったりして、続きを動かせなくなる
+const canRunWhileHeld = (id: string): boolean => id === 'deselect' || id in viewCommands
+
 // 実行できたら true を返す
-export const runCommand = (id: string, at?: CommandContext['at']): boolean => {
-  if (!canRunCommand(id)) return false
+export const runCommand = (id: string, origin?: MenuOrigin): boolean => {
+  const { fabricCanvas: canvas, commitEdits } = useCanvasStore.getState()
+  const isHeld = !!canvas && isPointerHeld(canvas)
+  if ((isHeld && !canRunWhileHeld(id)) || !canRunCommand(id, origin)) return false
   const command = COMMANDS[id]
-  if (!command.isContinuous) useCanvasStore.getState().commitEdits()
+  // 引いている途中の姿は、履歴に残さない
+  if (!command.isContinuous && !isHeld) commitEdits()
   // 空の文字を書きかけていたときなど、確定した後では対象が無くなっていることがある
-  const context = contextOf(at)
+  const context = contextOf(origin)
   if (context && command.isEnabled?.(context) !== false) command.run(context)
   return true
 }

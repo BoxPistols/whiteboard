@@ -1,15 +1,18 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { fabric } from 'fabric'
+import { setupCanvasContext } from '@/tests/canvasContext'
 import { createArrowObject, createArrowPathData } from '../canvasUtils'
 import { getLinearEndpoints, setLinearEndpoints } from '../geometry/linear'
 import {
   applyResize,
   captureGeometry,
+  createResizer,
   getObjectSize,
   refitGroupInPlace,
   resizeObjectTo,
   type ResizeMode,
 } from '../geometry/resize'
+import { setLabel } from '../label/shapeLabel'
 
 const makeArrow = (length: number, x: number, y: number) =>
   createArrowObject(createArrowPathData(length), {
@@ -90,5 +93,111 @@ describe('リサイズ', () => {
     // 左端が固定され、中心だけが広がった分の半分動く
     expect(after[4] - before[4]).toBeCloseTo(50)
     expect(after[5]).toBeCloseTo(before[5])
+  })
+})
+
+// 文字・線の太さ・矢じりは、倍率を掛けても伸びない。それでも、求めた大きさちょうどにする
+describe('求めた大きさに合わせる', () => {
+  setupCanvasContext()
+
+  const FONT_SIZE = 20
+
+  // 見出し・四角・本文を縦に並べたもの。本文は、幅いっぱいで折り返す
+  const makeArticle = () => {
+    const text = (value: string, top: number, width: number) =>
+      new fabric.Textbox(value, { left: 0, top, width, fontSize: FONT_SIZE, strokeWidth: 0 })
+    const title = text('題名', 0, 40)
+    const box = new fabric.Rect({ left: 0, top: 40, width: 160, height: 60, strokeWidth: 4 })
+    const body = text('本文', 120, 160)
+    const line = makeArrow(120, 60, 110)
+    return { group: new fabric.Group([title, box, line, body]), title, box, body }
+  }
+  const expectSize = (obj: fabric.Object, width: number, height: number) => {
+    const size = getObjectSize(obj)
+    expect(size.width).toBeCloseTo(width, 1)
+    expect(size.height).toBeCloseTo(height, 1)
+  }
+
+  it('文字と線を含むグループの高さや幅が、入れた値になる', () => {
+    const { group, title } = makeArticle()
+    const { width } = getObjectSize(group)
+    resizeObjectTo(group, { height: 300 })
+    expectSize(group, width, 300)
+    resizeObjectTo(group, { width: 400 })
+    expectSize(group, 400, 300)
+    resizeObjectTo(group, { width: 250, height: 180 })
+    expectSize(group, 250, 180)
+    expect(title.fontSize).toBe(FONT_SIZE)
+  })
+
+  it('線の太さを保つペンの線も、入れた値になる', () => {
+    const pen = new fabric.Path('M 0 0 L 100 50', { fill: '', stroke: '#111', strokeWidth: 20 })
+    resizeObjectTo(pen, { width: 300 }, true)
+    expect(getObjectSize(pen).width).toBeCloseTo(300, 1)
+    expect(pen.strokeWidth).toBe(20)
+    expect(pen.scaleX).toBeCloseTo(pen.scaleY ?? 0)
+  })
+
+  it('中の文字より小さくはならず、届く所で止まる', () => {
+    const { group, title, box } = makeArticle()
+    resizeObjectTo(group, { height: 1 })
+    const smallest = getObjectSize(group).height
+    expect(smallest).toBeGreaterThanOrEqual(title.height ?? 0)
+    expect(box.height).toBeGreaterThan(0)
+    // 止まった後でも、また大きくできる
+    resizeObjectTo(group, { height: 200 })
+    expect(getObjectSize(group).height).toBeCloseTo(200, 1)
+  })
+
+  it('文字に押されて届かない図形も、文字を消せば入れた高さになる', () => {
+    const shape = new fabric.Rect({ width: 200, height: 100, strokeWidth: 0, data: { id: 'a' } })
+    setLabel(shape, { text: '一二三四五\n六七八九十\n十一' })
+    resizeObjectTo(shape, { height: 30 })
+    expect(getObjectSize(shape).height).toBeGreaterThan(30)
+    setLabel(shape, { text: '' })
+    expect(getObjectSize(shape).height).toBeCloseTo(30)
+  })
+
+  it('文字だけの要素は、高さを入れると文字の大きさごと変わる', () => {
+    const title = new fabric.Textbox('題名', { width: 80, fontSize: FONT_SIZE, strokeWidth: 0 })
+    const { width, height } = getObjectSize(title)
+    resizeObjectTo(title, { height: height * 2 })
+    expectSize(title, width * 2, height * 2)
+    expect(title.fontSize).toBeCloseTo(FONT_SIZE * 2)
+  })
+
+  it('幅と高さの両方に比例で届くときは、中の画像などをゆがめない', () => {
+    const makeFigure = () => {
+      const picture = new fabric.Path('M 0 0 L 100 50', {
+        fill: '',
+        stroke: '#111',
+        strokeWidth: 0,
+      })
+      const caption = new fabric.IText('絵より横に長い説明', { top: 60, fontSize: FONT_SIZE })
+      return { picture, group: new fabric.Group([picture, caption]) }
+    }
+    const resized = makeFigure()
+    resizeObjectTo(resized.group, { height: 120 }, true)
+    // 幅は説明の文字で決まるため、幅からは、絵をどれだけ広げたか分からない
+    const rebuilt = makeFigure()
+    resizeObjectTo(rebuilt.group, getObjectSize(resized.group))
+    expect(rebuilt.picture.scaleX).toBeCloseTo(resized.picture.scaleX ?? 0)
+    expect(rebuilt.picture.scaleY).toBeCloseTo(resized.picture.scaleY ?? 0)
+  })
+
+  it('引いている間は、ほとんど1回の計算で合う', () => {
+    const { group } = makeArticle()
+    const resize = createResizer(captureGeometry(group))
+    const { width, height } = getObjectSize(group)
+    const anchor = { point: { x: 0, y: 0 }, originX: 'left', originY: 'top' }
+    const refit = vi.spyOn(group, 'setCoords')
+    const frames = 40
+    for (let i = 1; i <= frames; i++) {
+      const goal = { width: width + i * 3, height: height + i * 5 }
+      resize({ ...goal, mode: 'resize', isUniform: false }, anchor)
+      expectSize(group, goal.width, goal.height)
+    }
+    // 1回の計算につき、グループの角の位置を2回求める
+    expect(refit.mock.calls.length / 2).toBeLessThan(frames * 1.5)
   })
 })

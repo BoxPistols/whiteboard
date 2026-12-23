@@ -2,14 +2,15 @@ import { useCallback, useState } from 'react'
 import type { fabric } from 'fabric'
 import { useMenuKey } from '@/hooks/useMenuKey'
 import { lockedObjectAt } from '@/lib/canvas/hitTest'
+import { readLongPress } from '@/lib/canvas/longPress'
 import { cancelPointerAction, isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { toScene } from '@/lib/canvas/viewport'
 import { runCommand } from '@/lib/commands/commands'
 import { getBoardMenu, UNLOCK_ID, type BoardMenuItem } from '@/lib/commands/boardMenu'
+import type { MenuOrigin } from '@/lib/commands/commandTypes'
 import type { AnchorRect } from '@/lib/dom/placement'
 import { revealSelection } from '@/lib/editor/reveal'
 import { getSelectionRect } from '@/lib/editor/selectionRect'
-import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
 import { stopTextEditing } from '@/lib/text/writing'
 
@@ -22,7 +23,7 @@ interface BoardMenuState {
   // キーで開いたときの、選んだ要素の範囲。隠さないように、そのそばに開く
   rect?: AnchorRect
   // 開いた場所（ボードの座標）。貼り付け先になる
-  at: Point2D
+  origin: MenuOrigin
   groups: BoardMenuItem[][]
   lockedLayerId?: string
 }
@@ -61,12 +62,13 @@ export const useBoardMenu = (canvas: fabric.Canvas | null) => {
     const locked = target ? null : lockedObjectAt(canvas, at)
     const { layers } = useCanvasStore.getState()
     const lockedLayerId = layers.find((l) => l.locked && l.objectId === locked?.data?.id)?.id
+    const origin = { at, press: readLongPress(canvas, e.nativeEvent) }
     setMenu({
       x: e.clientX,
       y: e.clientY,
-      at,
+      origin,
       lockedLayerId,
-      groups: getBoardMenu(!!lockedLayerId),
+      groups: getBoardMenu(!!lockedLayerId, origin),
     })
   }
 
@@ -81,19 +83,20 @@ export const useBoardMenu = (canvas: fabric.Canvas | null) => {
     const [x, y] = [(left + right) / 2, (top + bottom) / 2]
     const center = toScene(canvas, { x: x - board.left, y: y - board.top })
     const offset = rect ? PASTE_OFFSET : 0
+    const origin = { at: { x: center.x + offset, y: center.y + offset } }
     setMenu({
       x,
       y,
       rect,
-      at: { x: center.x + offset, y: center.y + offset },
-      groups: getBoardMenu(false),
+      origin,
+      groups: getBoardMenu(false, origin),
     })
   })
 
   const select = (id: string) => {
     if (id === UNLOCK_ID && menu?.lockedLayerId) {
       useCanvasStore.getState().toggleLayerLock(menu.lockedLayerId)
-    } else runCommand(id, menu?.at)
+    } else runCommand(id, menu?.origin)
   }
 
   return { menu, open, close, select }

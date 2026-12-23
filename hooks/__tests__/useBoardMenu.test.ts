@@ -58,14 +58,18 @@ describe('右クリックのキーで開くメニュー', () => {
     expect(labelsOf(result)).toContain('複製')
     expect(result.current.menu?.rect).toEqual({ left: 340, top: 200, right: 500, bottom: 300 })
     // 貼り付け先は、要素の中心（180, 250）から少しずらす
-    expect(result.current.menu?.at).toEqual({ x: 200, y: 270 })
+    expect(result.current.menu?.origin.at).toEqual({ x: 200, y: 270 })
   })
 
   it('何も選んでいなければ、ボードの中央に、ボードのメニューを開く', () => {
     const result = setup()
     pressMenuKey()
     expect(labelsOf(result)).toContain('すべて選択')
-    expect(result.current.menu).toMatchObject({ x: 720, y: 450, at: { x: 480, y: 450 } })
+    expect(result.current.menu).toMatchObject({
+      x: 720,
+      y: 450,
+      origin: { at: { x: 480, y: 450 } },
+    })
     expect(result.current.menu?.rect).toBeUndefined()
   })
 

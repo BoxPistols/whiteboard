@@ -4,6 +4,7 @@ import type { Layer } from '@/types'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import { selectObjects } from '../editor/objectGraph'
 import { childrenOf, getLayerTree } from '../editor/layerTree'
+import { getSceneBox } from '../geometry/absolute'
 import { useCanvasStore } from '../store'
 
 const store = () => useCanvasStore.getState()
@@ -101,6 +102,30 @@ describe('Alt を押したドラッグ', () => {
     await store().leaveCopies({ x: 50, y: 0 })
     expect(onBoard()).toBe("x F a b F' a' b'")
     expect(inList()).toBe(onBoard())
+  })
+
+  it('フレームの見出しは、残した側も動かした側も、一覧の名前と同じになる', async () => {
+    setup('F')
+    const [frame] = canvas.getObjects()
+    frame.data = { ...frame.data, name: 'F' }
+    select('F')
+    await store().leaveCopies({ x: 50, y: 0 })
+    const nameInList = (o: fabric.Object) =>
+      store().layers.find((l) => l.objectId === o.data?.id)?.name
+    const titles = canvas.getObjects().map((o) => o.data?.name)
+    expect(titles).toEqual(canvas.getObjects().map(nameInList))
+    expect(titles[0]).toBe('F')
+  })
+
+  it('続けて複製すると、同じ間隔で並ぶ', async () => {
+    setup('a b')
+    canvas.getObjects()[1].set({ top: 40 }).setCoords()
+    select('a b')
+    canvas.getActiveObject()?.set({ left: 50 }).setCoords()
+    await store().leaveCopies({ x: 50, y: 0 })
+    await store().duplicateSelection()
+    const lefts = canvas.getObjects().map((o) => getSceneBox(o).left)
+    expect(lefts.sort((a, b) => a - b)).toEqual([0, 0, 50, 50, 100, 100])
   })
 })
 

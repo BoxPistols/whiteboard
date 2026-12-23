@@ -1,6 +1,6 @@
 import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
-import { cancelPointerAction, isPointerActionActive } from '../canvas/pointerAction'
+import { cancelPointerAction, isPointerActionActive, isPointerHeld } from '../canvas/pointerAction'
 import { isInstance } from '../components/nodePaths'
 import { focusBoard } from '../dom/focus'
 import { isKeyboardFocus } from '../dom/focusReturn'
@@ -120,7 +120,7 @@ export const canCloseSelection = ({ canvas, state, active }: CommandContext): bo
 
 // Esc は、いま進めていることを1段ずつやめる
 export const escape = ({ canvas, state, active }: CommandContext): void => {
-  if (isPointerActionActive(canvas)) cancelPointerAction(canvas)
+  if (isPointerHeld(canvas) || isPointerActionActive(canvas)) cancelPointerAction(canvas)
   // パネルや上のバーへキーで移っていたら、選択を残したままボードへ戻る
   else if (isKeyboardFocus()) focusBoard()
   else if (state.selectedTool !== 'select') state.setSelectedTool('select')

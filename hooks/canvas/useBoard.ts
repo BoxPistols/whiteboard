@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { usePointerTracking } from '../usePointerTracking'
 import { useActionBoundary } from './useActionBoundary'
 import { useAltDuplicate } from './useAltDuplicate'
 import { useAutoLayerNames } from './useAutoLayerNames'
@@ -6,6 +7,7 @@ import { useCanvasTheme } from './useCanvasTheme'
 import { useComponentEditScope } from './useComponentEditScope'
 import { useClipboardEvents } from './useClipboardEvents'
 import { useConnectors } from './useConnectors'
+import { useEdgePan } from './useEdgePan'
 import { useEraser } from './useEraser'
 import { useFrames } from './useFrames'
 import { useGrid } from './useGrid'
@@ -15,6 +17,7 @@ import { useInlineText } from './useInlineText'
 import { useInteractionRules } from './useInteractionRules'
 import { useKeyboardReveal } from './useKeyboardReveal'
 import { useLineTools } from './useLineTools'
+import { useModifierKeys } from './useModifierKeys'
 import { useMoveSnapping } from './useMoveSnapping'
 import { usePageSync } from './usePageSync'
 import { usePenTool } from './usePenTool'
@@ -38,6 +41,7 @@ import { useViewportControls } from './useViewportControls'
 // 終えたとき  : 大きさを確定 → 所属と自動配置 → 線のつながり → パネルの表示 → 保存と履歴
 export const useBoard = (canvas: fabric.Canvas | null) => {
   useStrayPress(canvas)
+  usePointerTracking()
   useTransformCancel(canvas)
   useActionBoundary(canvas)
   useToolMode(canvas)
@@ -63,6 +67,8 @@ export const useBoard = (canvas: fabric.Canvas | null) => {
   useMoveSnapping(canvas)
   useFrames(canvas)
   useAltDuplicate(canvas)
+  useModifierKeys(canvas)
+  useEdgePan(canvas)
   useConnectors(canvas)
   useAutoLayerNames(canvas)
   useSelectionSync(canvas)

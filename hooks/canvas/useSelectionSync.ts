@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { ENDPOINT_MOVE_EVENT, listen } from '@/lib/canvas/events'
+import { ACTION_CANCEL_EVENT } from '@/lib/canvas/pointerAction'
 import { toObjectIds } from '@/lib/editor/layerSelection'
 import { MULTI_SELECTION_ID, readSelectionProps, selectedObjectsOf } from '@/lib/editor/objectProps'
 import { useCanvasStore } from '@/lib/store'
@@ -12,6 +13,7 @@ const CHANGE_EVENTS = [
   'object:rotating',
   'object:resizing',
   ENDPOINT_MOVE_EVENT,
+  ACTION_CANCEL_EVENT,
   'object:modified',
   'text:changed',
 ]

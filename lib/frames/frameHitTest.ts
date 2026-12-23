@@ -1,8 +1,10 @@
 import type { fabric } from 'fabric'
+import type { Hit, Press } from '../canvas/hitTypes'
 import { internalsOf } from '../canvas/internals'
-import { boxToScreen } from '../canvas/viewport'
+import { isTouchedByBox } from '../canvas/marqueeTouch'
+import { toScreen } from '../canvas/viewport'
+import { isFilled } from '../canvas/visibleLines'
 import { boxContainsBox, getSceneBox, type SceneBox } from '../geometry/absolute'
-import type { Point2D } from '../geometry/linear'
 import { useCanvasStore } from '../store'
 import { isOnTitle } from './frameTitle'
 import { frameAt, getFrameMembers, isFrame } from './frames'
@@ -12,36 +14,33 @@ const EDGE_PX = 8
 // これより小さい範囲選択は、クリックとみなす（画面上の px）
 const CLICK_SIZE_PX = 4
 
-const isNearEdge = (box: SceneBox, p: Point2D): boolean => {
-  const right = box.left + box.width
-  const bottom = box.top + box.height
-  const isWithin =
-    p.x >= box.left - EDGE_PX &&
-    p.x <= right + EDGE_PX &&
-    p.y >= box.top - EDGE_PX &&
-    p.y <= bottom + EDGE_PX
-  const isDeepInside =
-    p.x > box.left + EDGE_PX &&
-    p.x < right - EDGE_PX &&
-    p.y > box.top + EDGE_PX &&
-    p.y < bottom - EDGE_PX
-  return isWithin && !isDeepInside
-}
+// 塗りに隠れて、その奥にあるものを押せない所
+const COVERED: Hit = { distance: Infinity, isCovered: true }
 
 // フレームをつかめる場所。中身のあるフレームは、見出しと枠線の近くだけでつかむ
-// （内側をドラッグしたときに、中の要素を範囲選択できるようにするため）。
-// 選択中のフレームと空のフレームは、内側のどこでもつかめる
-export const isFrameHit = (
-  canvas: fabric.Canvas,
+// （内側をドラッグしたときに、中の要素を範囲選択できるようにするため）。空のフレームは、内側のどこでもつかめる
+export const measureFrame = (
   frame: fabric.Object,
-  pointer: Point2D
-): boolean | undefined => {
-  if (isOnTitle(canvas, frame, pointer)) return true
-  if (canvas.getActiveObjects().includes(frame)) return undefined
+  { canvas, point, zoom, slop }: Press
+): Hit | null => {
+  if (isOnTitle(canvas, frame, toScreen(canvas, point))) return { distance: 0, isCovered: false }
+  const box = getSceneBox(frame)
+  // 枠線までの距離。内側では負になる
+  const outside = Math.max(
+    box.left - point.x,
+    point.x - box.left - box.width,
+    box.top - point.y,
+    point.y - box.top - box.height
+  )
+  const reach = Math.max(EDGE_PX / zoom, slop)
+  if (outside > reach) return null
+  const isInside = outside <= 0
   if (getFrameMembers(canvas, useCanvasStore.getState().layers, frame).length === 0) {
-    return undefined
+    return isInside ? { distance: Math.min(box.width, box.height) / 2, isCovered: true } : null
   }
-  return isNearEdge(boxToScreen(canvas, getSceneBox(frame)), pointer)
+  const isCovered = isInside && isFilled(frame)
+  if (outside >= -reach) return { distance: Math.abs(outside), isCovered }
+  return isCovered ? COVERED : null
 }
 
 const marqueeBox = (canvas: fabric.Canvas): SceneBox | null => {
@@ -56,7 +55,8 @@ const marqueeBox = (canvas: fabric.Canvas): SceneBox | null => {
   }
 }
 
-// 範囲選択の対象を絞る。フレームは全体が囲まれたときだけ選び、その中身は一緒に動くため外す。
+// 範囲選択の対象を、見えている所に触れたものに絞る。
+// フレームは全体が囲まれたときだけ選び、その中身は一緒に動くため外す。
 // ドラッグしていないとき（何もない場所のクリック）は、その場所のフレームを選ぶ
 export const pickMarqueeTargets = (
   canvas: fabric.Canvas,
@@ -71,5 +71,7 @@ export const pickMarqueeTargets = (
   const frames = objects.filter((o) => isFrame(o) && boxContainsBox(box, getSceneBox(o)))
   const { layers } = useCanvasStore.getState()
   const covered = new Set(frames.flatMap((f) => getFrameMembers(canvas, layers, f)))
-  return objects.filter((o) => (isFrame(o) ? frames.includes(o) : !covered.has(o)))
+  return objects.filter((o) =>
+    isFrame(o) ? frames.includes(o) : !covered.has(o) && isTouchedByBox(o, box)
+  )
 }

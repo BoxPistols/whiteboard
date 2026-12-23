@@ -38,6 +38,7 @@ const WRITE = '文字を書く・中へ入る'
 const ZOOM = '画面を拡大・縮小'
 const MENU = 'メニューを開く'
 const MARQUEE = '範囲で選ぶ'
+const ADD = '選択に足す・外す'
 // 図形と線は、開いた小窓の「続けて使う」で同じことができるため、ここでは付箋と文字について書く
 const KEEP: Gesture = {
   id: 'keep',
@@ -53,7 +54,7 @@ export const MOUSE_GESTURES: Gesture[] = [
   { id: 'menu', label: MENU, ways: [[{ move: '右クリック' }]] },
   KEEP,
   { id: 'marquee', label: MARQUEE, ways: [[{ move: '空いた所をドラッグ' }]] },
-  { id: 'add', label: '選択に足す・外す', ways: [[SHIFT, CLICK]] },
+  { id: 'add', label: ADD, ways: [[SHIFT, CLICK]] },
   { id: 'deep', label: 'グループの中を選ぶ', ways: [[COMMAND, CLICK]] },
   { id: 'duplicate', label: '複製', ways: [[ALT, DRAG]] },
   { id: 'straight', label: 'まっすぐ動かす', ways: [[SHIFT, DRAG]] },
@@ -70,6 +71,7 @@ export const TOUCH_GESTURES: Gesture[] = [
   { id: 'write', label: WRITE, ways: [[{ move: 'ダブルタップ' }]] },
   { id: 'menu', label: MENU, ways: [[{ move: '長押し' }]] },
   { id: 'marquee', label: MARQUEE, ways: [[{ move: '空いた所を長押ししてドラッグ' }]] },
+  { id: 'add', label: ADD, ways: [[{ move: '要素を長押し' }]] },
   KEEP,
 ]
 

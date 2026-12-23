@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { CanvasStore } from '../store'
+import { refreshPointerAction } from '../canvas/pointerAction'
 import { clampZoom, fitToBox, MAX_ZOOM, MIN_ZOOM, nextZoomStep, zoomAt } from '../canvas/viewport'
 import { getSceneBox, unionBoxes } from '../geometry/absolute'
 import { getActiveTarget } from '../text/editingOwner'
@@ -25,7 +26,9 @@ export interface ViewportSlice {
 
 export const createViewportSlice: StateCreator<CanvasStore, [], [], ViewportSlice> = (set, get) => {
   const apply = (percent: number) => {
-    get().fabricCanvas?.requestRenderAll()
+    const canvas = get().fabricCanvas
+    if (canvas) refreshPointerAction(canvas)
+    canvas?.requestRenderAll()
     set({ zoom: Math.round(percent) })
   }
   return {

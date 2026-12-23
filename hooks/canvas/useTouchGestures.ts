@@ -1,17 +1,19 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { internalsOf } from '@/lib/canvas/internals'
+import { sendLongPress } from '@/lib/canvas/longPress'
 import { cancelPointerAction, startMarquee } from '@/lib/canvas/pointerAction'
 import { panBy, zoomAt } from '@/lib/canvas/viewport'
+import { TOUCH_DRAG_SLOP } from '@/lib/dom/pointer'
+import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { openTarget } from '@/lib/editor/openTarget'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
+import { getActiveTarget } from '@/lib/text/editingOwner'
 import { getActiveEditor } from '@/lib/text/writing'
 
 const LONG_PRESS_MS = 500
 const DOUBLE_TAP_MS = 300
-// 指の揺れとみなす距離（px）
-const TAP_SLOP = 10
 const DOUBLE_TAP_SLOP = 24
 // 長押しになったことを指に伝える振動（対応している端末だけ）
 const HOLD_VIBRATION_MS = 10
@@ -35,26 +37,21 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
     let last: Point2D = start
     // 触れた位置（ボードの座標）
     let origin: Point2D = start
+    let isMoved = false
     let spread = 0
     let pressTimer: ReturnType<typeof setTimeout> | null = null
     let lastTap: { at: Point2D; time: number } | null = null
     // 触れたときに、もう文字を入力していたか
     let wasEditing = false
+    // 触れる前に選んでいた要素
+    let selected: fabric.Object[] = []
 
     const stopPress = () => {
       if (pressTimer) clearTimeout(pressTimer)
       pressTimer = null
     }
 
-    const openMenu = () =>
-      upperCanvasEl.dispatchEvent(
-        new MouseEvent('contextmenu', {
-          bubbles: true,
-          cancelable: true,
-          clientX: start.x,
-          clientY: start.y,
-        })
-      )
+    const openMenu = () => sendLongPress(upperCanvasEl, start, selected)
 
     // 要素の上ではメニューを開く。何もない場所では、続けて動かせば範囲選択、離せばメニューにする
     const handlePress = () => {
@@ -86,6 +83,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       }
       start = pointOf(e.touches[0])
       last = start
+      isMoved = false
       origin = canvas.getPointer(e)
       if (useCanvasStore.getState().selectedTool === 'hand') {
         e.preventDefault()
@@ -95,6 +93,8 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       }
       gesture = 'touch'
       wasEditing = !!getActiveEditor(canvas)
+      const active = getActiveTarget(canvas)
+      selected = active ? selectedObjectsOf(active) : []
       pressTimer = setTimeout(handlePress, LONG_PRESS_MS)
     }
 
@@ -115,13 +115,13 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
 
     const handleMove = (e: TouchEvent) => {
       const point = pointOf(e.touches[0])
-      if (gesture === 'hold' && distance(point, start) > TAP_SLOP) {
+      isMoved ||= distance(point, start) > TOUCH_DRAG_SLOP
+      if (gesture === 'hold' && isMoved) {
         startMarquee(canvas, origin)
         gesture = 'marquee'
       }
       if (gesture === 'marquee') return
       if (gesture === 'touch') {
-        const isMoved = distance(point, start) > TAP_SLOP
         if (isMoved) stopPress()
         if (!isMoved || !internalsOf(canvas)._groupSelector) {
           last = point
@@ -142,17 +142,27 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       canvas.requestRenderAll()
     }
 
+    // 通知を引き出すなど、端末が指の操作を打ち切ったとき。fabric はこの知らせを受け取らないため、
+    // 途中の操作を取り消し、指を離したときの後始末もここで行う
+    const stopFabric = (e: TouchEvent) => {
+      cancelPointerAction(canvas)
+      const internals = internalsOf(canvas)
+      if (internals.mainTouchId !== null) internals._onTouchEnd(e)
+    }
+
     // fabric の後始末が済んでから判断する（文字の入力を始めるには、指を離した瞬間に行う必要がある）
     const handleEnd = (e: TouchEvent) => {
       stopPress()
+      const isCancelled = e.type === 'touchcancel'
+      if (isCancelled && gesture !== 'none') stopFabric(e)
       if (e.touches.length > 0) {
         last = pointOf(e.touches[0])
         // ピンチの後に残った1本の指では、続けて画面を動かす
         if (gesture === 'pinch') gesture = 'pan'
         return
       }
-      const isTap = gesture === 'touch' && distance(last, start) < TAP_SLOP
-      if (gesture === 'hold' && e.type === 'touchend') openMenu()
+      const isTap = gesture === 'touch' && !isMoved && !isCancelled
+      if (gesture === 'hold' && !isCancelled) openMenu()
       gesture = 'none'
       if (!isTap || wasEditing || useCanvasStore.getState().selectedTool !== 'select') return
       const at = pointOf(e.changedTouches[0])

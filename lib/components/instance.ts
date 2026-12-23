@@ -138,7 +138,8 @@ export const buildInstance = async (
       type: 'instance',
       componentId: definition.id,
       componentVersion: definition.version,
-      lockAspect: lockAspect ?? definition.lockAspect,
+      // 固定していない部品は、中の画像などに合わせて決める
+      lockAspect: lockAspect ?? (definition.lockAspect || undefined),
       ...(content !== definition && { variantId: content.id }),
       ...(overrides && { overrides }),
       ...(size && { size }),

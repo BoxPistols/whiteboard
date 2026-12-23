@@ -9,37 +9,24 @@ import {
   isLinearObject,
   setLinearEndpoints,
   snapToAngle,
+  type Point2D,
 } from '../geometry/linear'
+import { findHandle, HANDLE_SIZE, isRoomy, placeHandle, placeLineHandle } from './handles'
 import { COMPONENT_COLOR, HANDLE_FILL, SELECTION_COLOR } from './uiColors'
 
-const HANDLE_SIZE = 9
-const TOUCH_HANDLE_SIZE = 28
 const LINE_ANGLE_STEP = 45
-// 画面上でこれより小さい要素は、つまみを減らして本体をつかめるようにする
-const SMALL_SIDE_PX = 36
-// 細い線を、線の近くをクリックして選べるようにする許容幅
-export const LINE_HIT_TOLERANCE = 6
-
 // 回転のつまみは、上に出る操作バーと重ならないよう、要素の下に置く
 const ROTATE_OFFSET = 24
 const ROTATE_CURSOR = 'grab'
 
-const HORIZONTAL_SIDES = ['ml', 'mr']
-const VERTICAL_SIDES = ['mt', 'mb']
+// 最後につかんだつまみを、fabric が控えておく場所
+type HandleOwner = fabric.Object & { __corner: string | 0 }
 
 const { drawControls } = fabric.Object.prototype
 const { getVisibility } = fabric.Control.prototype
 const { renderCircleControl } = (
   fabric as unknown as { controlsUtils: { renderCircleControl: fabric.Control['render'] } }
 ).controlsUtils
-
-// 小さく見えている辺のつまみは隠す（角のつまみと重なり、本体をつかめなくなるため）
-const isRoomy = (obj: fabric.Object, key: string): boolean => {
-  const zoom = obj.canvas?.getZoom() ?? 1
-  if (HORIZONTAL_SIDES.includes(key)) return obj.getScaledHeight() * zoom >= SMALL_SIDE_PX
-  if (VERTICAL_SIDES.includes(key)) return obj.getScaledWidth() * zoom >= SMALL_SIDE_PX
-  return true
-}
 
 // 選択枠・ハンドルの見た目と出し方（シリアライズ対象外の既定値）
 export const applySelectionStyle = (): void => {
@@ -49,12 +36,17 @@ export const applySelectionStyle = (): void => {
     cornerStrokeColor: SELECTION_COLOR,
     borderColor: SELECTION_COLOR,
     cornerSize: HANDLE_SIZE,
-    touchCornerSize: TOUCH_HANDLE_SIZE,
     lockScalingFlip: true,
     // インスタンスの中の要素など、グループの中にあるものは枠だけを示す
     // （fabric 5 はグループ内の要素のハンドルをつかめないため、出すと誤解を招く）
     drawControls(this: fabric.Object, ...args: Parameters<typeof drawControls>) {
       return this.group?.type === 'group' ? this : drawControls.apply(this, args)
+    },
+    _findTargetCorner(this: HandleOwner, pointer: Point2D, isTouch?: boolean): string | false {
+      const isGrabbable = this.hasControls && !this.group && this.canvas?.getActiveObject() === this
+      const key = isGrabbable ? findHandle(this, pointer, !!isTouch) : null
+      this.__corner = key ?? 0
+      return key ?? false
     },
   })
   Object.assign(fabric.Object.prototype.controls.mtr, {
@@ -67,7 +59,11 @@ export const applySelectionStyle = (): void => {
   Object.assign(fabric.Control.prototype, {
     // ロックした要素は、レイヤーの一覧から選んでも、つまみでは動かせないようにする
     getVisibility(this: fabric.Control, obj: fabric.Object, key: string) {
-      return getVisibility.call(this, obj, key) && obj.selectable !== false && isRoomy(obj, key)
+      return getVisibility.call(this, obj, key) && obj.selectable !== false && isRoomy(obj, this)
+    },
+    positionHandler(this: fabric.Control, dim: Point2D, matrix: number[]) {
+      const { x, y } = placeHandle(this, dim.x, dim.y)
+      return fabric.util.transformPoint(new fabric.Point(x, y), matrix)
     },
   })
 }
@@ -76,12 +72,12 @@ export const applySelectionStyle = (): void => {
 // 図形の上に置くとつながる（⌘/Ctrl を押している間はつながない）
 const createEndpointControl = (index: 0 | 1): fabric.Control =>
   new fabric.Control({
+    x: index === 0 ? -0.5 : 0.5,
     actionName: 'moveEndpoint',
     cursorStyle: 'crosshair',
-    positionHandler: (_dim, _matrix, obj) => {
-      const point = getLinearEndpoints(obj)[index]
-      const vpt = obj.canvas?.viewportTransform ?? [1, 0, 0, 1, 0, 0]
-      return fabric.util.transformPoint(new fabric.Point(point.x, point.y), vpt)
+    positionHandler(this: fabric.Control, _dim, _matrix, obj) {
+      const { x, y } = placeLineHandle(obj, this)
+      return new fabric.Point(x, y)
     },
     actionHandler: (event, transform, x, y) => {
       const e = event as MouseEvent
@@ -128,8 +124,6 @@ export const applyObjectBehavior = (obj: fabric.Object): void => {
     obj.set({ lockRotation: true })
     obj.setControlsVisibility({ mtr: false })
   }
-  // ペンの線は、描いた線の上だけを当たりにする（選択中は枠の中のどこでもつかめる）
-  if (obj.type === 'path') obj.perPixelTargetFind = !obj.fill || obj.fill === 'transparent'
   if (obj.data?.type === 'instance') {
     obj.set({ borderColor: COMPONENT_COLOR, cornerStrokeColor: COMPONENT_COLOR })
   }

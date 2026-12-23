@@ -77,17 +77,20 @@ export const getOutline = (obj: fabric.Object): Outline => {
   }
 }
 
-const toScene = (o: Outline, local: Point2D): Point2D => {
+type Placement = Pick<Outline, 'center' | 'angle'>
+
+// 中心からの傾きに沿った位置と、ボードの座標を変換する
+export const fromOutlineSpace = (o: Placement, local: Point2D): Point2D => {
   const r = rotate(local, o.angle)
   return { x: o.center.x + r.x, y: o.center.y + r.y }
 }
 
-const toLocal = (o: Outline, p: Point2D): Point2D =>
+export const toOutlineSpace = (o: Placement, p: Point2D): Point2D =>
   rotate({ x: p.x - o.center.x, y: p.y - o.center.y }, -o.angle)
 
 // 四辺の接続点。gap だけ外側へ離す
 export const getSidePoint = (o: Outline, side: AnchorSide, gap = 0): Point2D =>
-  toScene(o, {
+  fromOutlineSpace(o, {
     x: o.sides[side].x * o.halfWidth + NORMALS[side].x * gap,
     y: o.sides[side].y * o.halfHeight + NORMALS[side].y * gap,
   })
@@ -114,16 +117,16 @@ const distanceToEdge = (o: Outline, dir: Point2D): number => {
 
 // 中心から target へ向かう線が輪郭を出る点。gap だけ外側へ離す
 export const clipToOutline = (o: Outline, target: Point2D, gap = 0): Point2D => {
-  const local = toLocal(o, target)
+  const local = toOutlineSpace(o, target)
   const length = Math.hypot(local.x, local.y)
   if (length < 1e-6) return { ...o.center }
   const dir = { x: local.x / length, y: local.y / length }
   const distance = distanceToEdge(o, dir) + gap
-  return toScene(o, { x: dir.x * distance, y: dir.y * distance })
+  return fromOutlineSpace(o, { x: dir.x * distance, y: dir.y * distance })
 }
 
 export const isInsideOutline = (o: Outline, p: Point2D, margin = 0): boolean => {
-  const local = toLocal(o, p)
+  const local = toOutlineSpace(o, p)
   const length = Math.hypot(local.x, local.y)
   if (length < 1e-6) return true
   return length <= distanceToEdge(o, { x: local.x / length, y: local.y / length }) + margin
@@ -139,5 +142,5 @@ export const getOutlinePoints = (o: Outline): Point2D[] => {
           return { x: Math.cos(t), y: Math.sin(t) }
         })
       : o.vertices
-  return unit.map((v) => toScene(o, { x: v.x * o.halfWidth, y: v.y * o.halfHeight }))
+  return unit.map((v) => fromOutlineSpace(o, { x: v.x * o.halfWidth, y: v.y * o.halfHeight }))
 }

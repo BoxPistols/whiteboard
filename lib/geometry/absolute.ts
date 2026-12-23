@@ -40,6 +40,13 @@ export const boxOfPoints = (points: Point2D[]): SceneBox => {
   return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top }
 }
 
+export const cornersOfBox = ({ left, top, width, height }: SceneBox): Point2D[] => [
+  { x: left, y: top },
+  { x: left + width, y: top },
+  { x: left + width, y: top + height },
+  { x: left, y: top + height },
+]
+
 // ボード全体の座標での四隅（回転・グループの変形込み、線幅を含む）
 export const getSceneCorners = (obj: fabric.Object): Point2D[] => {
   const { x: w, y: h } = (

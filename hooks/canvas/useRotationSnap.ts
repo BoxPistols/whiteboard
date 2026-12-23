@@ -8,11 +8,14 @@ const STEP = 15
 export const useRotationSnap = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
-    const handleRotating = ({ e, target }: CanvasEvent) => {
+    const handleRotating = ({ e, target, transform }: CanvasEvent) => {
       const { shiftKey, metaKey } = e as MouseEvent
-      if (target && (shiftKey || metaKey)) {
-        target.angle = Math.round((target.angle ?? 0) / STEP) * STEP
-      }
+      if (!target || !transform || !(shiftKey || metaKey)) return
+      // 角度だけを変えると左上を軸に回るため、回転の中心を元の位置へ置き直す
+      const { originX, originY } = transform
+      const pivot = target.translateToOriginPoint(target.getCenterPoint(), originX, originY)
+      target.angle = Math.round((target.angle ?? 0) / STEP) * STEP
+      target.setPositionByOrigin(pivot, originX, originY)
     }
     return listen(canvas, { 'object:rotating': handleRotating })
   }, [canvas])

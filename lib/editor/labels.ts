@@ -6,6 +6,8 @@ export const EDITOR_LABELS = {
   text: 'text',
   unlock: 'ロックを解除',
   connect: '矢印でつなぐ',
+  addToSelection: '選択に加える',
+  removeFromSelection: '選択から外す',
   stopAutoLayout: '自動で並べるのをやめる',
   boardMenu: 'ボードの操作',
   toolbar: 'ツール',
@@ -247,4 +249,4 @@ export const CRASH_LABELS = {
 } as const
 
 export const SCALE_LABEL = '線や文字も一緒に拡大縮小'
-export const SCALE_HINT = 'オンの間は、角をつまむと線の太さや文字も含めて比例で変わります'
+export const SCALE_HINT = 'オンの間は、大きさを変えると、線の太さや文字も同じ比率で変わります'
