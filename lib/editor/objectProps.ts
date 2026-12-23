@@ -139,9 +139,21 @@ const readGeometry = (obj: fabric.Object): ObjectProperties => ({
   ...getObjectSize(obj),
   lockAspect: isAspectLocked(obj),
 })
+const TEXT_KEYS = new Set<string>(['fontSize', 'textFill', 'textAlign', 'bold'])
+
+// いま文字が見えている要素か
+const showsText = (obj: fabric.Object): boolean =>
+  isTextObject(obj) || isSticky(obj) || hasLabelText(obj)
+
 // 文字だけの要素の色は、図形の中の文字と同じ「文字色」として扱う
 const readTokenRef = (obj: fabric.Object, key: BindableProp): string | undefined =>
   obj.data?.tokenRefs?.[isTextObject(obj) && key === 'textFill' ? 'fill' : key]
+
+// 結び付いたトークンを比べる要素。値と同じく、文字の書式は、文字のあるものが選択にあれば、それだけを比べる
+const tokenHoldersOf = (targets: fabric.Object[], key: BindableProp): fabric.Object[] => {
+  const isTextOnly = TEXT_KEYS.has(key) && targets.some(showsText)
+  return targets.filter((o) => canBindToken(o, key) && (!isTextOnly || showsText(o)))
+}
 
 // トークンを当てられる項目と、その項目を持つ要素がすべて同じトークンを使っているときの、そのトークン
 const readTokenUse = (
@@ -151,8 +163,7 @@ const readTokenUse = (
   const bindable = BINDABLE_PROPS.filter((key) => targets.some((o) => canBindToken(o, key)))
   const tokenRefs = Object.fromEntries(
     bindable.flatMap((key) => {
-      const holders = targets.filter((o) => canBindToken(o, key))
-      const [ref, ...rest] = new Set(holders.map((o) => readTokenRef(o, key)))
+      const [ref, ...rest] = new Set(tokenHoldersOf(targets, key).map((o) => readTokenRef(o, key)))
       return ref && rest.length === 0 ? [[key, ref]] : []
     })
   )
@@ -201,7 +212,11 @@ const SHARED_KEYS = [
   'opacity',
 ] as const
 
-const TEXT_KEYS = new Set<string>(['fontSize', 'textFill', 'textAlign', 'bold'])
+// その項目の値を比べる要素。まだ文字の無い図形の書式は見えないため、文字のあるものが選択にあれば、それだけを比べる
+const holdersOf = (all: ObjectProperties[], key: keyof ObjectProperties): ObjectProperties[] => {
+  const isTextOnly = TEXT_KEYS.has(key) && all.some((p) => p.hasText)
+  return all.filter((p) => p[key] !== undefined && (!isTextOnly || p.hasText))
+}
 
 // すべて同じ部品なら、1つのときと同じ操作ができるよう、その部品として扱う
 const readSharedComponent = ([first, ...rest]: ObjectProperties[]): ObjectProperties => {
@@ -218,7 +233,9 @@ const COLOR_KEYS = ['fill', 'stroke', 'textFill'] as const
 const readSharedAlphas = (all: ObjectProperties[]): ObjectProperties['sharedAlphas'] =>
   Object.fromEntries(
     COLOR_KEYS.flatMap((key) => {
-      const [alpha, ...rest] = new Set(all.flatMap((p) => readRgba(p[key])?.a ?? []))
+      const [alpha, ...rest] = new Set(
+        holdersOf(all, key).flatMap((p) => readRgba(p[key])?.a ?? [])
+      )
       return alpha !== undefined && rest.length === 0 ? [[key, alpha]] : []
     })
   )
@@ -234,11 +251,8 @@ export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
   }
   const component = readSharedComponent(all)
   const mixed: string[] = [...(component.mixed ?? [])]
-  const withText = all.filter((p) => p.hasText)
   SHARED_KEYS.forEach((key) => {
-    // まだ文字の無い図形の書式は見えないため、文字のあるものがそろっていれば、そろっているとみなす
-    const holders = TEXT_KEYS.has(key) && withText.length > 0 ? withText : all
-    const values = holders.map((p) => p[key]).filter((v) => v !== undefined)
+    const values = holdersOf(all, key).map((p) => p[key])
     if (values.length === 0) return
     result[key] = values[0]
     if (values.some((v) => v !== values[0])) mixed.push(key)

@@ -25,7 +25,8 @@ function GridSection() {
     <PanelSection title={PANEL_LABELS.grid}>
       <Switch label={PANEL_LABELS.gridShow} isOn={isShown} onChange={toggleGrid} />
       <Switch label={PANEL_LABELS.gridSnap} isOn={isSnapping} onChange={toggleGridSnap} />
-      <div className="flex items-center gap-1.5">
+      {/* 値が読めないほど狭いときは、濃さを次の行に送る */}
+      <div className="flex flex-wrap items-center gap-1.5">
         <ColorButton
           label={PANEL_LABELS.gridColor}
           side="bottom"
@@ -40,7 +41,7 @@ function GridSection() {
           value={gridSize}
           onChange={setGridSize}
           {...GRID_SIZE}
-          className="flex-1"
+          className="flex-[1_1_5.6rem]"
         />
         <NumberInput
           label={PANEL_LABELS.gridOpacity}
@@ -49,7 +50,7 @@ function GridSection() {
           value={gridOpacity}
           onChange={setGridOpacity}
           {...GRID_OPACITY}
-          className="flex-1"
+          className="flex-[1_1_5.6rem]"
         />
       </div>
     </PanelSection>

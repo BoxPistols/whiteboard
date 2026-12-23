@@ -126,6 +126,12 @@ describe('2つ以上選んだときの文字の書式', () => {
     expect(store().selectedObjectProps?.mixed).not.toContain('fontSize')
   })
 
+  it('文字の無い図形が混ざっていても、文字に結び付いたトークンを示す', () => {
+    canvas.add(rect('c', 0, 200, { ...label('あ', 32), tokenRefs: { textFill: 't1' } }))
+    select('a', 'c')
+    expect(store().selectedObjectProps?.tokenRefs?.textFill).toBe('t1')
+  })
+
   it('文字を持つものどうしで違えば、混在とする', () => {
     canvas.add(rect('c', 0, 200, label('あ', 32)), rect('d', 200, 200, label('い', 16)))
     select('c', 'd')

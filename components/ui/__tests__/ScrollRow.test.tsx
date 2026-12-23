@@ -38,6 +38,25 @@ describe('横に送れる操作の並び', () => {
     expect(arrows()).toHaveLength(1)
   })
 
+  it('中身を描き直さずに幅だけが変わったときも、調べ直す', () => {
+    let notify = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          notify = callback
+        }
+        observe() {}
+        disconnect() {}
+      }
+    )
+    const { arrows } = renderRow(200)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(120)
+    act(() => notify())
+    expect(arrows()).toHaveLength(1)
+    vi.unstubAllGlobals()
+  })
+
   it('矢印を押すと、その方向へ送る', () => {
     const { row, arrows, scrollTo } = renderRow(300)
     fireEvent.click(arrows()[0])
