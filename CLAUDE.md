@@ -199,7 +199,9 @@
 - 最初の読み込みに失敗したら、開き直すまで IndexedDB に書かない（空のボードで上書きしないため）。`pagesInitialized` が true になるまで自動保存もしない
 - 容量不足は request の `error` ではなく、transaction の `abort` だけに届く
 - 2つのタブで開いたときは BroadcastChannel で保存を知らせ合い、このタブで触っていないページを読み直す。同じページをほぼ同時に変えたときは、後から保存した方が残る
-- 失敗と読み込みの問題は `SaveIndicator` に出す
+- 失敗は `saveErrors`、読み込みの問題は `loadNotice` に入れ、`SaveIndicator` に出す
+- Chrome では IndexedDB の1件が約127MBまで。全ページを1件で持つため、写真の合計がこれを超えると保存できない
+- localStorage は `lib/dom/safeStorage.ts` を通す（保存を禁じたブラウザでは、触るだけで例外になる）
 
 ## アーキテクチャ
 
@@ -207,6 +209,7 @@
 - `lib/`=画面に依存しない処理、`hooks/canvas/`=ボードの操作ごとのフック、`components/`=表示。`useBoard` がフックを有効にする順番には意味がある（コメント参照）
 - 操作は `lib/commands/commands.ts` に1つずつ登録し、ボタン・メニュー・キーのどれからも `runCommand(id)` で呼ぶ
 - 内容を変える操作は、先に `commitEdits()` を呼ぶ（書いている文字を確定し、記録待ちの履歴を区切る）。`runCommand` は自動で呼ぶため、要るのは `runCommand` を通らないストアの関数だけ。呼んだ後は `get()` を読み直す
+- キャンバスを片付ける前に `CANVAS_CLOSE_EVENT` が届く。閉じる直前の保存はここで行う（フックの片付けの順では、先に空になる）
 - 操作の結果の短い知らせは `showNotice`、隠れた要素を見える所へ動かすのは `lib/editor/reveal.ts`。ボードの上に浮かせる道具には `data-overlay` を付ける（隠れる分を避けるため）
 - 画面の色は `app/globals.css` の変数と Tailwind の名前（`bg-panel`, `text-sub` など）で当てる。**Tailwind は `lib/` と `hooks/` を見ない**ため、クラス名は `components/` に書く
 - `touch:` は指の端末、`stacked:` は下の道具が1列に収まらない幅で効く variant
@@ -216,10 +219,16 @@
 
 - レイヤーの配列は**先頭が最前面**。`FRAME` はレイヤーだけのフォルダ、`SECTION` がボード上のフレーム（所属は `parentId`）
 - ハンドルでの変形は寸法だけを変え、線の太さ・角丸・文字の大きさを保つ（`lib/geometry/resize.ts`）。`K` の拡大縮小だけが全部を比例させる
+- フレーム・フォルダ・開いたグループの中身は、ボードの重なりでも続けて並べる（`lib/editor/boardStack.ts`）。要素を足した・入れ物を変えた後は `syncLayerOrder` を呼ぶ
+- 自動で並べる順は、フレームが `data.layoutOrder` に覚える。変わるのは、ドラッグ・矢印キー・新しく入ったときだけ
 - 自動で並べるフレームの中は `settleFrames` が並べ直す。要素の大きさ・並び・表示を変える処理は、最後に呼ぶ
 - 部品は、定義（node と版）と、置いたもの（`data.type: 'instance'`）に分かれる。置いた先の変更は上書きとして別に持ち、定義を直したときに当て直す
+- 部品の作り直しは、置いたもの自体は残して中身だけを入れ替える（`rebuildInstance`）。`data.size` には、変えた向きの大きさだけを持つ。部品の中のフレームは `data.frame`
 - グループの中の編集は、子をいったんキャンバス直下へ出し、閉じるときに組み直す（`lib/groups/groupEditing.ts`）。保存と履歴は `withClosedGroups` で閉じた形にして書き出す
-- 図形・線の文字は `data.label`、線のつながりは `data.connect`、トークンの参照は `data.tokenRefs`
+- 図形・線の文字は `data.label`、線のつながりは `data.connect`（離した点は、相手の中心を0・縁を±1とした `at`）、かぎ形の道筋は `data.elbow`、トークンの参照は `data.tokenRefs`
+- 色は、画面の明暗ではなく、ボードの明るさ（`getBoardTone`）で決める。選んだ色と、選んだときの明るさを `data` に控え（`lib/editor/chosenColor.ts`）、そこから計算し直す。前の計算結果からは計算しない（往復で色がずれるため）
+- 要素がその項目（塗り・角丸など）を持つかは `holdsProperty` で決める
+- 消したトークンは、別のタブや読み込みで戻らないよう、印（`isRemoved`）で残す。一覧に出すときは `withoutRemoved` を通す
 
 ## fabric.js の注意
 
@@ -230,6 +239,8 @@
 
 ## Undo/Redo
 
+- 履歴は、要素ごとの文字列で持つ（`history[].board`。読むときは `readBoard`）。座標は小数6桁まで残す（少ないと、取り消しのたびにずれる）
+- 明暗を切り替えたときは、`amendHistory` でいまの記録を置き換える（取り消しの回数を増やさない）
 - 履歴はメモリ内のみ（100件・30MBまで）。変更を 300ms まとめて記録し、永続化しない。ページ切り替えで消える
 - 復元の途中（`isUndoRedoAction`）は記録しない（読み込みが object:added を発火するため）
 
