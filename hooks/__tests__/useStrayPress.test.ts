@@ -1,0 +1,90 @@
+import { renderHook } from '@testing-library/react'
+import { fabric } from 'fabric'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useStrayPress } from '@/hooks/canvas/useStrayPress'
+import { internalsOf } from '@/lib/canvas/internals'
+import { FLOATING_ATTRIBUTE } from '@/lib/dom/floating'
+
+interface PressOptions {
+  at?: { x: number; y: number }
+  time: number
+}
+
+const handleBoard = vi.fn()
+const handleCard = vi.fn()
+let board: HTMLElement
+let button: HTMLElement
+let card: HTMLElement
+let menu: HTMLElement
+
+const press = (target: Element, { at = { x: 100, y: 100 }, time }: PressOptions) => {
+  const init = { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, detail: 1 }
+  const down = new PointerEvent('pointerdown', init)
+  Object.defineProperty(down, 'timeStamp', { value: time })
+  target.dispatchEvent(down)
+  target.dispatchEvent(new MouseEvent('mousedown', init))
+  target.dispatchEvent(new MouseEvent('click', init))
+}
+
+beforeEach(() => {
+  const canvas = new fabric.Canvas(null)
+  const { wrapperEl, upperCanvasEl } = internalsOf(canvas)
+  board = upperCanvasEl
+  button = document.createElement('button')
+  card = document.createElement('button')
+  menu = document.createElement('div')
+  menu.setAttribute(FLOATING_ATTRIBUTE, '')
+  menu.append(document.createElement('button'))
+  document.body.append(wrapperEl, button, card, menu)
+  handleBoard.mockClear()
+  handleCard.mockClear()
+  board.addEventListener('mousedown', handleBoard)
+  card.addEventListener('click', handleCard)
+  renderHook(() => useStrayPress(canvas))
+})
+afterEach(() => document.body.replaceChildren())
+
+describe('ボタンを続けて押し、1回目でボタンが消えたとき', () => {
+  it('ボードに届いた2回目は、何回続いても無視する', () => {
+    press(button, { time: 0 })
+    press(board, { time: 150 })
+    press(board, { time: 400 })
+    press(board, { time: 700 })
+    expect(handleBoard).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['間が空いたとき', { time: 600 }],
+    ['離れた所を押したとき', { time: 150, at: { x: 160, y: 100 } }],
+  ])('%sは、ボードの操作にする', (_, options) => {
+    press(button, { time: 0 })
+    press(board, options)
+    expect(handleBoard).toHaveBeenCalledOnce()
+  })
+
+  it('ボードを続けて押したときは、どちらもボードに届く', () => {
+    press(board, { time: 0 })
+    press(board, { time: 150 })
+    expect(handleBoard).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('メニューの項目を続けて押したとき', () => {
+  const pressItem = () => press(menu.firstElementChild!, { time: 0 })
+
+  it('1回目でメニューが閉じたら、下にあるボタンに届いた2回目は無視する', () => {
+    pressItem()
+    menu.remove()
+    press(card, { time: 150 })
+    expect(handleCard).not.toHaveBeenCalled()
+    // その後にキーで押した分は届く
+    card.click()
+    expect(handleCard).toHaveBeenCalledOnce()
+  })
+
+  it('開いたままなら、続けて押せる', () => {
+    pressItem()
+    press(card, { time: 150 })
+    expect(handleCard).toHaveBeenCalledOnce()
+  })
+})

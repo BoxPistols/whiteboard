@@ -37,6 +37,8 @@ interface StartOptions {
 // 部品の中身の編集と、バリアント（同じ部品の別の見た目）を扱うスライス。
 export interface ComponentEditSlice {
   componentEdit: ComponentEditSession | null
+  // 編集を始める・終える・やめる処理の途中か。途中でもう一度呼んでも、何も起きない
+  isComponentEditBusy: boolean
   startComponentEdit: (componentId?: string, options?: StartOptions) => Promise<void>
   finishComponentEdit: () => Promise<void>
   cancelComponentEdit: () => Promise<void>
@@ -129,118 +131,136 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
     get().saveHistory()
   }
 
+  // 中身の作り直しを待つ間に続けて押されると、部品が2つに重なるため、終わるまで次を受け付けない
+  const runAlone = async (task: () => Promise<void>) => {
+    if (get().isComponentEditBusy) return
+    set({ isComponentEditBusy: true })
+    try {
+      await task()
+    } finally {
+      set({ isComponentEditBusy: false })
+    }
+  }
+
+  const start = async (componentId?: string, { isNewVariant = false }: StartOptions = {}) => {
+    get().commitEdits()
+    const { fabricCanvas: canvas, components, currentPageId } = get()
+    if (!canvas || get().componentEdit) return
+    const [selected] = getSameInstances(getActiveTarget(canvas))
+    const id = componentId ?? selected?.data?.componentId
+    const definition = components.find((c) => c.id === id)
+    if (!definition) return
+    // 同じ部品をいくつか選んでいるときは、いちばん手前の1つを編集する
+    const instances = selected?.data?.componentId === id ? takeSelectedRoots(canvas) : []
+    const own = instances[instances.length - 1]
+    // グループの中にあるものや、一覧から選んだだけのものは、手前に一時的な写しを広げて編集する
+    const target = get().openGroupIds.length === 0 ? own : undefined
+    const sourceId = own?.data?.variantId
+    const center = own ? getSceneCenter(own) : getViewCenter(canvas)
+    const placement = target
+      ? readPlacement(target)
+      : placementAt(resolveVariant(definition, sourceId), center, sourceId)
+    // 上書き・回転・リサイズの無い素の状態で展開し、元コンポーネントそのものを編集させる
+    const base = await buildInstance(definition, {
+      ...placement,
+      angle: 0,
+      opacity: 1,
+      flipX: false,
+      flipY: false,
+      overrides: undefined,
+      size: undefined,
+      styleScale: undefined,
+    })
+    if (get().fabricCanvas !== canvas || get().currentPageId !== currentPageId) return
+    get().exitAllGroups()
+    const index = target ? canvas.getObjects().indexOf(target) : canvas.getObjects().length
+    if (index < 0) return
+    const layer = target && get().layers.find((l) => l.objectId === placement.id)
+
+    const items = [...(base as fabric.Group).getObjects()]
+    ;(base as fabric.Group).destroy()
+    items.forEach((item) => delete item.group)
+    assignIds(items, { keepNodeId: true })
+    canvas.discardActiveObject()
+    if (target) removeObjects(set, canvas, [target])
+    const baselineIds = canvas.getObjects().flatMap((o) => o.data?.id ?? [])
+    const { layers } = get()
+    const restored = restoreNodes(items, { layers, components })
+    items.forEach((item, i) => canvas.insertAt(item, index + i, false))
+    set({ layers: [...restored, ...layers] })
+    setEditSession({
+      componentId: definition.id,
+      pageId: currentPageId,
+      baselineIds,
+      index,
+      instance: placement,
+      layerName: layer?.name ?? definition.name,
+      layerParentId: layer?.parentId,
+      variantId: isNewVariant ? crypto.randomUUID() : placement.variantId,
+      ...(isNewVariant && { newVariantName: nextVariantName(definition) }),
+      ...(!target && { isTemporary: true }),
+      ...(target &&
+        instances.length > 1 && { selectedIds: instances.flatMap((o) => o.data?.id ?? []) }),
+    })
+    get().syncLayerOrder()
+    applyCurrentStyles(get, canvas)
+    canvas.requestRenderAll()
+    get().saveHistory()
+  }
+
+  const finish = async () => {
+    get().commitEdits()
+    const { fabricCanvas: canvas, componentEdit: session, components } = get()
+    if (!canvas || !session) return
+    get().exitAllGroups()
+    canvas.discardActiveObject()
+    const definition = components.find((c) => c.id === session.componentId)
+    const edited = collectEdited(canvas, session)
+    if (!definition || edited.length === 0) {
+      await cancel()
+      return
+    }
+    // 編集中の部品（を含む部品）が中に貼り付けられていたら、入れ子が終わらなくなるため切り離す
+    edited.forEach((root) =>
+      walkObjects(root, (o) => {
+        const { componentId } = o.data ?? {}
+        if (isInstance(o) && componentId && dependsOn(components, componentId, definition.id)) {
+          releaseInstance(o)
+        }
+      })
+    )
+    const content = await buildContent(captureNodes(edited, get()))
+    const updated = applyContent(definition, session, content)
+    const next = await refreshNestedDefinitions(
+      get().components.map((c) => (c.id === updated.id ? updated : c))
+    )
+    commitComponents(set, next)
+    const latest = next.find((c) => c.id === updated.id) ?? updated
+    await closeSession(session, edited, latest, session.variantId)
+  }
+
+  const cancel = async () => {
+    get().commitEdits()
+    const { fabricCanvas: canvas, componentEdit: session, components } = get()
+    if (!canvas || !session) return
+    get().exitAllGroups()
+    const definition = components.find((c) => c.id === session.componentId)
+    if (!definition) {
+      // 元の部品が失われているときは、展開した要素をそのまま残す
+      setEditSession(null)
+      get().saveHistory()
+      return
+    }
+    const edited = collectEdited(canvas, session)
+    await closeSession(session, edited, definition, session.instance.variantId)
+  }
+
   return {
     componentEdit: null,
-    startComponentEdit: async (componentId, { isNewVariant = false } = {}) => {
-      get().commitEdits()
-      const { fabricCanvas: canvas, components, currentPageId } = get()
-      if (!canvas || get().componentEdit) return
-      const [selected] = getSameInstances(getActiveTarget(canvas))
-      const id = componentId ?? selected?.data?.componentId
-      const definition = components.find((c) => c.id === id)
-      if (!definition) return
-      // 同じ部品をいくつか選んでいるときは、いちばん手前の1つを編集する
-      const instances = selected?.data?.componentId === id ? takeSelectedRoots(canvas) : []
-      const own = instances[instances.length - 1]
-      // グループの中にあるものや、一覧から選んだだけのものは、手前に一時的な写しを広げて編集する
-      const target = get().openGroupIds.length === 0 ? own : undefined
-      const sourceId = own?.data?.variantId
-      const center = own ? getSceneCenter(own) : getViewCenter(canvas)
-      const placement = target
-        ? readPlacement(target)
-        : placementAt(resolveVariant(definition, sourceId), center, sourceId)
-      // 上書き・回転・リサイズの無い素の状態で展開し、元コンポーネントそのものを編集させる
-      const base = await buildInstance(definition, {
-        ...placement,
-        angle: 0,
-        opacity: 1,
-        flipX: false,
-        flipY: false,
-        overrides: undefined,
-        size: undefined,
-        styleScale: undefined,
-      })
-      if (get().fabricCanvas !== canvas || get().currentPageId !== currentPageId) return
-      get().exitAllGroups()
-      const index = target ? canvas.getObjects().indexOf(target) : canvas.getObjects().length
-      if (index < 0) return
-      const layer = target && get().layers.find((l) => l.objectId === placement.id)
-
-      const items = [...(base as fabric.Group).getObjects()]
-      ;(base as fabric.Group).destroy()
-      items.forEach((item) => delete item.group)
-      assignIds(items, { keepNodeId: true })
-      canvas.discardActiveObject()
-      if (target) removeObjects(set, canvas, [target])
-      const baselineIds = canvas.getObjects().flatMap((o) => o.data?.id ?? [])
-      const { layers } = get()
-      const restored = restoreNodes(items, { layers, components })
-      items.forEach((item, i) => canvas.insertAt(item, index + i, false))
-      set({ layers: [...restored, ...layers] })
-      setEditSession({
-        componentId: definition.id,
-        pageId: currentPageId,
-        baselineIds,
-        index,
-        instance: placement,
-        layerName: layer?.name ?? definition.name,
-        layerParentId: layer?.parentId,
-        variantId: isNewVariant ? crypto.randomUUID() : placement.variantId,
-        ...(isNewVariant && { newVariantName: nextVariantName(definition) }),
-        ...(!target && { isTemporary: true }),
-        ...(target &&
-          instances.length > 1 && { selectedIds: instances.flatMap((o) => o.data?.id ?? []) }),
-      })
-      get().syncLayerOrder()
-      applyCurrentStyles(get, canvas)
-      canvas.requestRenderAll()
-      get().saveHistory()
-    },
-    finishComponentEdit: async () => {
-      get().commitEdits()
-      const { fabricCanvas: canvas, componentEdit: session, components } = get()
-      if (!canvas || !session) return
-      get().exitAllGroups()
-      canvas.discardActiveObject()
-      const definition = components.find((c) => c.id === session.componentId)
-      const edited = collectEdited(canvas, session)
-      if (!definition || edited.length === 0) {
-        await get().cancelComponentEdit()
-        return
-      }
-      // 編集中の部品（を含む部品）が中に貼り付けられていたら、入れ子が終わらなくなるため切り離す
-      edited.forEach((root) =>
-        walkObjects(root, (o) => {
-          const { componentId } = o.data ?? {}
-          if (isInstance(o) && componentId && dependsOn(components, componentId, definition.id)) {
-            releaseInstance(o)
-          }
-        })
-      )
-      const content = await buildContent(captureNodes(edited, get()))
-      const updated = applyContent(definition, session, content)
-      const next = await refreshNestedDefinitions(
-        get().components.map((c) => (c.id === updated.id ? updated : c))
-      )
-      commitComponents(set, next)
-      const latest = next.find((c) => c.id === updated.id) ?? updated
-      await closeSession(session, edited, latest, session.variantId)
-    },
-    cancelComponentEdit: async () => {
-      get().commitEdits()
-      const { fabricCanvas: canvas, componentEdit: session, components } = get()
-      if (!canvas || !session) return
-      get().exitAllGroups()
-      const definition = components.find((c) => c.id === session.componentId)
-      if (!definition) {
-        // 元の部品が失われているときは、展開した要素をそのまま残す
-        setEditSession(null)
-        get().saveHistory()
-        return
-      }
-      const edited = collectEdited(canvas, session)
-      await closeSession(session, edited, definition, session.instance.variantId)
-    },
+    isComponentEditBusy: false,
+    startComponentEdit: (componentId, options) => runAlone(() => start(componentId, options)),
+    finishComponentEdit: () => runAlone(finish),
+    cancelComponentEdit: () => runAlone(cancel),
     restoreComponentEdit: () => {
       const { fabricCanvas: canvas, components, currentPageId, componentEdit } = get()
       if (!canvas || componentEdit) return

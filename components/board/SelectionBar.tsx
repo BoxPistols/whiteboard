@@ -8,6 +8,7 @@ import { useSelectionAnchor } from '@/hooks/canvas/useSelectionAnchor'
 import { useFloating } from '@/hooks/useFloating'
 import type { AnchorRect } from '@/lib/dom/placement'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
+import { getClearArea } from '@/lib/editor/reveal'
 import { hasValue } from '@/lib/editor/selectionValues'
 import type { SceneBox } from '@/lib/geometry/absolute'
 import { useCanvasStore, type SelectionKind } from '@/lib/store'
@@ -38,7 +39,9 @@ function FloatingBar({ canvas, box, kind, isTouchOnly, children }: FloatingBarPr
   const ref = useRef<HTMLDivElement>(null)
   const getBounds = (): AnchorRect => {
     const { left, right, top, bottom } = canvas.getElement().getBoundingClientRect()
-    return { left, right, top: top + TOP_INSET, bottom: bottom - BOTTOM_INSET }
+    // 部品の編集中は、上に出ている帯の「完了」も隠さない
+    const inset = Math.max(TOP_INSET, getClearArea(canvas).top)
+    return { left, right, top: top + inset, bottom: bottom - BOTTOM_INSET }
   }
   const getAnchor = (): AnchorRect => {
     const { left, top } = canvas.getElement().getBoundingClientRect()

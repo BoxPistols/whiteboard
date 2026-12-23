@@ -32,6 +32,10 @@ export const COMPONENT_LABELS = {
   emptyHint: '部品を編集すると、置いたものすべてに反映されます。',
   noMatch: '見つかりません',
   missing: '元の部品は削除されています',
+  // 編集の帯では、長い名前だけを省けるよう、前後の言葉を分けて持つ
+  quoteStart: '「',
+  quoteEnd: '」',
+  variantOf: 'の',
   editing: 'を編集中',
   editingHint: '完了すると、ボードに置いたものすべてに反映されます',
   done: '完了',
