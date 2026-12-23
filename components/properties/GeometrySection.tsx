@@ -25,7 +25,7 @@ export default function GeometrySection({ props }: GeometrySectionProps) {
   const setLockAspect = useCanvasStore((s) => s.setLockAspect)
   const scaleMode = useCanvasStore((s) => s.scaleMode)
   const setScaleMode = useCanvasStore((s) => s.setScaleMode)
-  const { isLinear, lockAspect, count = 1, kind } = props
+  const { isLinear, lockAspect, kind } = props
   const opacity = sharedValue(props, 'opacity')
 
   const renderField = (key: NumberKey, label: string, mark: ReactNode, min?: number) =>
@@ -43,7 +43,6 @@ export default function GeometrySection({ props }: GeometrySectionProps) {
     <PanelSection
       title={PANEL_LABELS.position}
       action={
-        count === 1 &&
         !isLinear && (
           <IconButton
             label={PANEL_LABELS.lockAspect}
