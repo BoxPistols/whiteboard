@@ -4,7 +4,7 @@ import { hasInstanceChanges } from '../components/instanceChanges'
 import { isInstance } from '../components/nodePaths'
 import { getSameInstances } from '../components/selectedInstances'
 import { focusBoard } from '../dom/focus'
-import { copySelectionAsImage } from '../editor/exportBoard'
+import { copySelectionAsImage, saveSelectionAsImage } from '../editor/exportBoard'
 import { getSelectedRoots } from '../editor/objectGraph'
 import { toggleAllPanels } from '../editor/panels'
 import { getLastPointer } from '../editor/pointerPosition'
@@ -131,6 +131,7 @@ const editCommands: CommandTable = {
     isEnabled: hasSelection,
     run: ({ canvas }) => void copySelectionAsImage(canvas),
   },
+  saveAsImage: { isEnabled: hasSelection, run: ({ canvas }) => saveSelectionAsImage(canvas) },
   paste: { run: ({ canvas, at }) => void pasteFromMenu(canvas, at ?? getLastPointer(canvas)) },
   pasteInPlace: {
     isEnabled: ({ state }) => !!state.clipboard,
