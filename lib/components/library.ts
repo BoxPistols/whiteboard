@@ -104,6 +104,18 @@ const isDefinition = (raw: unknown): raw is ComponentDefinition => {
   )
 }
 
+// 定義と、すべてのバリアントの中身を、それぞれ作り直す
+export const mapContents = (
+  definition: ComponentDefinition,
+  change: (node: SerializedObject) => SerializedObject
+): ComponentDefinition => ({
+  ...definition,
+  node: change(definition.node),
+  ...(definition.variants && {
+    variants: definition.variants.map((v) => ({ ...v, node: change(v.node) })),
+  }),
+})
+
 const migrateContent = <T extends ComponentContent>(content: T): T => ({
   ...content,
   node: { ...content.node, objects: mergeLegacyStickies(content.node.objects ?? []) },

@@ -13,6 +13,7 @@ import {
   raiseIntoFrames,
 } from '../frames/frames'
 import { boxContainsBox, getSceneBox, unionBoxes } from '../geometry/absolute'
+import { getBoardTone } from '../editor/boardTone'
 import { autoLayerName } from '../editor/layerNames'
 import { settleTables } from '../editor/tableObject'
 import { getActiveTarget } from '../text/editingOwner'
@@ -55,7 +56,7 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
     get().insertObjects([frame], { parentId: null, members })
   },
   frameSelection: (layout) => {
-    const { fabricCanvas: canvas, layers, theme, openGroupIds } = get()
+    const { fabricCanvas: canvas, layers, openGroupIds } = get()
     if (!canvas || openGroupIds.length > 0) return
     if (getSelectedRoots(canvas).filter((o) => !isFrame(o)).length === 0) return
     const roots = takeSelectedRoots(canvas).filter((o) => !isFrame(o))
@@ -68,7 +69,7 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
         height: box.height + FRAME_PADDING * 2,
       },
       '',
-      theme
+      getBoardTone(get())
     )
     frame.data = { ...frame.data, name: autoLayerName(frame, layers), ...(layout && { layout }) }
     canvas.insertAt(frame, canvas.getObjects().indexOf(roots[0]), false)

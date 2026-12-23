@@ -1,169 +1,66 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
+  contrastBetween,
+  formatRgba,
+  fromOklch,
   hexToRgb,
-  rgbToHsl,
-  hslToRgb,
+  isDarkColor,
+  mixOver,
+  readRgba,
   rgbToHex,
-  hexToHsl,
-  hslToHex,
-  generateDarkModeColor,
-  generateLightModeColor,
-  detectColorTheme,
-  convertColorForTheme,
+  toOklch,
+  type Rgba,
 } from '../colorUtils'
 
-describe('colorUtils', () => {
-  describe('Color conversion', () => {
-    it('should convert HEX to RGB', () => {
-      expect(hexToRgb('#FFFFFF')).toEqual({ r: 255, g: 255, b: 255 })
-      expect(hexToRgb('#000000')).toEqual({ r: 0, g: 0, b: 0 })
-      expect(hexToRgb('#FF0000')).toEqual({ r: 255, g: 0, b: 0 })
-    })
+const color = (text: string): Rgba => readRgba(text)!
 
-    it('should convert RGB to HEX', () => {
-      expect(rgbToHex(255, 255, 255)).toBe('#FFFFFF')
-      expect(rgbToHex(0, 0, 0)).toBe('#000000')
-      expect(rgbToHex(255, 0, 0)).toBe('#FF0000')
-    })
-
-    it('should convert HEX to HSL', () => {
-      const white = hexToHsl('#FFFFFF')
-      expect(white?.l).toBe(100)
-
-      const black = hexToHsl('#000000')
-      expect(black?.l).toBe(0)
-    })
-
-    it('should convert HSL to HEX', () => {
-      expect(hslToHex(0, 0, 100)).toBe('#FFFFFF')
-      expect(hslToHex(0, 0, 0)).toBe('#000000')
-    })
+describe('色の読み書き', () => {
+  it('HEX と RGB を行き来する', () => {
+    expect(hexToRgb('#FFFFFF')).toEqual({ r: 255, g: 255, b: 255 })
+    expect(hexToRgb('#FF0000')).toEqual({ r: 255, g: 0, b: 0 })
+    expect(rgbToHex(255, 0, 0)).toBe('#FF0000')
+    expect(rgbToHex(0, 0, 0)).toBe('#000000')
   })
 
-  describe('Theme detection', () => {
-    it('should detect light colors', () => {
-      expect(detectColorTheme('#FFFFFF')).toBe('light')
-      expect(detectColorTheme('#D1D5DB')).toBe('light') // Gray 300
-      expect(detectColorTheme('#93C5FD')).toBe('light') // Blue 300
-    })
-
-    it('should detect dark colors', () => {
-      expect(detectColorTheme('#000000')).toBe('dark')
-      expect(detectColorTheme('#6B7280')).toBe('dark') // Gray 500
-      expect(detectColorTheme('#1E40AF')).toBe('dark') // Blue 800
-    })
+  it('保存されている色の書き方を、どれも読む', () => {
+    expect(color('#0af')).toEqual({ r: 0, g: 170, b: 255, a: 1 })
+    expect(color('#00AAFF80').a).toBeCloseTo(0.5, 1)
+    expect(color('rgba(1, 2, 3, 0.4)')).toEqual({ r: 1, g: 2, b: 3, a: 0.4 })
+    expect(color('rgb(1,2,3)')).toEqual({ r: 1, g: 2, b: 3, a: 1 })
+    expect(['', 'transparent', 'red', null, undefined].map(readRgba)).toEqual(Array(5).fill(null))
   })
 
-  describe('Dark mode color generation', () => {
-    it('should generate darker colors from light colors', () => {
-      const lightGray = '#D1D5DB' // Gray 300
-      const darkGray = generateDarkModeColor(lightGray)
-      const darkGrayHsl = hexToHsl(darkGray)
+  it('半透明の色は、透け具合も書き出す', () => {
+    expect(formatRgba(color('#123456'))).toBe('#123456')
+    expect(formatRgba({ ...color('#123456'), a: 0.5 })).toBe('rgba(18, 52, 86, 0.5)')
+  })
+})
 
-      // Darker color should have lower lightness
-      const lightGrayHsl = hexToHsl(lightGray)
-      expect(darkGrayHsl!.l).toBeLessThan(lightGrayHsl!.l)
-    })
-
-    it('should generate lighter colors from very dark colors', () => {
-      const veryDark = '#111827' // Gray 900
-      const forDark = generateDarkModeColor(veryDark)
-      const forDarkHsl = hexToHsl(forDark)
-
-      // Should be lighter than the original very dark color
-      expect(forDarkHsl!.l).toBeGreaterThan(10)
-    })
+describe('明るさと差', () => {
+  it('白と黒の差は 21、同じ色の差は 1', () => {
+    expect(contrastBetween(color('#FFFFFF'), color('#000000'))).toBeCloseTo(21)
+    expect(contrastBetween(color('#2E7DE1'), color('#2E7DE1'))).toBe(1)
   })
 
-  describe('Light mode color generation', () => {
-    it('should generate lighter colors from dark colors', () => {
-      const darkGray = '#6B7280' // Gray 500
-      const lightGray = generateLightModeColor(darkGray)
-      const lightGrayHsl = hexToHsl(lightGray)
+  it('半透明の色を重ねた後の明るさが分かる', () => {
+    const [white, black] = [color('#FFFFFF'), color('#000000')]
+    expect(mixOver({ ...black, a: 0.5 }, white)).toEqual({ r: 127.5, g: 127.5, b: 127.5, a: 1 })
+    expect(mixOver(null, white)).toEqual(white)
+    expect([white, black].map(isDarkColor)).toEqual([false, true])
+  })
+})
 
-      // Lighter color should have higher lightness
-      const darkGrayHsl = hexToHsl(darkGray)
-      expect(lightGrayHsl!.l).toBeGreaterThan(darkGrayHsl!.l)
-    })
+describe('明るさの感じ方が均一な色（oklch）', () => {
+  it('行き来しても同じ色に戻る', () => {
+    const colors = ['#000000', '#FFFFFF', '#E5484D', '#2E7DE1', '#FEF3B5', '#806000', '#9B9BA1']
+    expect(colors.map((c) => formatRgba(fromOklch(toOklch(color(c)))))).toEqual(colors)
   })
 
-  describe('convertColorForTheme', () => {
-    it('should preserve color when already in correct theme', () => {
-      const lightColor = '#D1D5DB' // Gray 300 (light)
-      const result = convertColorForTheme(lightColor, 'light')
-
-      // Should be the same or very similar
-      const originalHsl = hexToHsl(lightColor)
-      const resultHsl = hexToHsl(result)
-      expect(Math.abs(originalHsl!.l - resultHsl!.l)).toBeLessThan(5)
-    })
-
-    it('should convert light color to dark theme', () => {
-      const lightColor = '#D1D5DB' // Gray 300 (light)
-      const darkResult = convertColorForTheme(lightColor, 'dark')
-      const darkHsl = hexToHsl(darkResult)
-
-      // Should be darker
-      expect(darkHsl!.l).toBeLessThan(50)
-    })
-
-    it('should convert dark color to light theme', () => {
-      const darkColor = '#6B7280' // Gray 500 (dark)
-      const lightResult = convertColorForTheme(darkColor, 'light')
-      const lightHsl = hexToHsl(lightResult)
-
-      // Should be lighter
-      expect(lightHsl!.l).toBeGreaterThan(50)
-    })
-
-    it('should handle transparent color', () => {
-      expect(convertColorForTheme('transparent', 'dark')).toBe('transparent')
-      expect(convertColorForTheme('transparent', 'light')).toBe('transparent')
-      expect(convertColorForTheme('', 'dark')).toBe('')
-    })
-  })
-
-  describe('Multiple theme switches', () => {
-    it('should maintain color consistency across multiple switches', () => {
-      const originalColor = '#3B82F6' // Blue 500
-      const originalHsl = hexToHsl(originalColor)!
-
-      // Light -> Dark -> Light -> Dark -> Light
-      let currentColor = originalColor
-      for (let i = 0; i < 5; i++) {
-        const targetTheme = i % 2 === 0 ? 'dark' : 'light'
-        currentColor = convertColorForTheme(currentColor, targetTheme)
-      }
-
-      // After switching back to light theme, should be similar to original
-      // (允許一定誤差 - 複数回の変換で完全な可逆性は保証できないため)
-      const finalHsl = hexToHsl(currentColor)!
-      expect(Math.abs(finalHsl.h - originalHsl.h)).toBeLessThan(10) // Hue should be similar
-      expect(Math.abs(finalHsl.s - originalHsl.s)).toBeLessThan(30) // Saturation drift is acceptable
-    })
-
-    it('should work correctly with baseColor approach (real use case)', () => {
-      const originalColor = '#60A5FA' // Blue 400
-      const originalHsl = hexToHsl(originalColor)!
-      const originalTheme = detectColorTheme(originalColor)
-
-      // Simulate real app behavior: always convert from baseColor
-      const baseColor = originalColor
-      const baseTheme = originalTheme
-
-      // Switch to opposite theme multiple times
-      let result1 = convertColorForTheme(baseColor, 'dark')
-      let result2 = convertColorForTheme(baseColor, 'light')
-      let result3 = convertColorForTheme(baseColor, 'dark')
-      let result4 = convertColorForTheme(baseColor, 'light')
-
-      // All light theme conversions should be consistent
-      const result2Hsl = hexToHsl(result2)!
-      const result4Hsl = hexToHsl(result4)!
-
-      // Should produce same result every time
-      expect(Math.abs(result2Hsl.l - result4Hsl.l)).toBeLessThan(5)
-      expect(Math.abs(result2Hsl.h - result4Hsl.h)).toBeLessThan(5)
-    })
+  it('画面に出せない鮮やかさは、明るさを保って落とす', () => {
+    const blue = toOklch(color('#1B4C94'))
+    const pale = toOklch(fromOklch({ ...blue, l: 0.95 }))
+    expect(pale.l).toBeCloseTo(0.95, 1)
+    expect(pale.c).toBeLessThan(blue.c)
+    expect(pale.h).toBeCloseTo(blue.h, 1)
   })
 })

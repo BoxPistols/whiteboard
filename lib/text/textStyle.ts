@@ -1,4 +1,6 @@
 import type { fabric } from 'fabric'
+import { rememberChosen } from '../editor/chosenColor'
+import type { Theme } from '../editor/palette'
 import type { LabelAlign } from '../label/labelTypes'
 import {
   canHaveLabel,
@@ -47,7 +49,8 @@ export const readTextStyle = (obj: fabric.Object): TextStyle | null => {
 export const writeTextStyle = (
   obj: fabric.Object,
   patch: TextStyle,
-  theme: 'light' | 'dark'
+  // いまのボードの明るさ
+  theme: Theme
 ): void => {
   const { text, fontSize, textFill, textAlign, bold } = patch
   if (isTextObject(obj)) {
@@ -59,7 +62,7 @@ export const writeTextStyle = (
       ...(bold !== undefined && { fontWeight: bold ? 'bold' : 'normal' }),
     })
     if (textFill !== undefined) {
-      obj.data = { ...obj.data, baseFill: textFill, baseTheme: theme }
+      rememberChosen(obj, 'fill', textFill, theme)
     }
     fitTextWidth(obj)
     markDirty(obj)

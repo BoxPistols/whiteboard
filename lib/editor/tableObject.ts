@@ -7,6 +7,7 @@ import { alignTableRows, measureRowHeights, type CellPlane } from '../geometry/t
 import { isEditingInside, isInOpenGroup } from '../groups/groupEditing'
 import { labelTextOptions, setLabel } from '../label/shapeLabel'
 import { measureUnwrappedWidth } from '../label/smartWrap'
+import { chosenColorData } from './chosenColor'
 import type { TableCell, TableData } from './pasteTable'
 import { SHAPE_FILL, SHAPE_STROKE, type Theme } from './palette'
 
@@ -26,7 +27,11 @@ const createCell = ({ text, isBold }: TableCell, width: number, theme: Theme): f
     fill,
     stroke,
     strokeWidth: BORDER_WIDTH,
-    data: { id: crypto.randomUUID(), baseFill: fill, baseStroke: stroke, baseTheme: theme },
+    data: {
+      id: crypto.randomUUID(),
+      ...chosenColorData('fill', fill, theme),
+      ...chosenColorData('stroke', stroke, theme),
+    },
   })
   setLabel(rect, { text, align: 'left', ...(isBold && { bold: true }) })
   return rect

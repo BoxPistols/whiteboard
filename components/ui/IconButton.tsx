@@ -17,6 +17,8 @@ type IconButtonProps = Omit<
   size?: 'sm' | 'md' | 'lg'
   // オンのときの見え方。solid はツールのように1つだけ選ぶもの、soft は設定の切り替え
   tone?: 'solid' | 'soft'
+  // オンでないときの色。className に色を渡すと、ここで付ける色と打ち消し合うため、必ずこれで選ぶ
+  color?: keyof typeof COLOR_CLASS
   tipSide?: TipSide
   tipAlign?: TipAlign
   // 押せない見た目にする。disabled と違い、キーで押した結果こうなっても、フォーカスがここに残る
@@ -30,6 +32,12 @@ const SIZE_CLASS = {
   sm: 'h-7 min-w-7 rounded',
   md: 'h-8 min-w-8 rounded-md',
   lg: 'h-10 min-w-10 rounded-lg',
+}
+const COLOR_CLASS = {
+  ink: 'text-ink',
+  sub: 'text-sub',
+  accent: 'text-accent-ink',
+  danger: 'text-danger',
 }
 const ACTIVE_CLASS = {
   solid: 'bg-accent text-white',
@@ -49,6 +57,7 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
     isActive,
     size = 'md',
     tone = 'soft',
+    color = 'ink',
     tipSide,
     tipAlign,
     isUnavailable,
@@ -74,10 +83,10 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
       {...(hasTip && tipProps({ label: tip, shortcut, side: tipSide, align: tipAlign }))}
       className={`relative inline-flex flex-shrink-0 touch-manipulation select-none items-center justify-center disabled:cursor-default disabled:opacity-40 touch:h-11 touch:min-w-11 ${SIZE_CLASS[size]} ${
         isUnavailable
-          ? 'cursor-default text-ink opacity-40'
+          ? `cursor-default opacity-40 ${COLOR_CLASS[color]}`
           : isActive
             ? ACTIVE_CLASS[tone]
-            : 'text-ink enabled:hover:bg-hover'
+            : `${COLOR_CLASS[color]} enabled:hover:bg-hover`
       } ${className}`}
       {...rest}
       onClick={isUnavailable ? undefined : onClick}

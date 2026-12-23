@@ -10,6 +10,7 @@ import {
   type DrawStyle,
 } from '@/lib/editor/shapeFactory'
 import type { SceneBox } from '@/lib/geometry/absolute'
+import { LIGHT_CANVAS_BG } from '@/lib/slices/themeSlice'
 import { useCanvasStore } from '@/lib/store'
 import { createTextObject } from '@/lib/text/textObject'
 import { createEmptyTokensData } from '@/lib/tokens/tokenConstants'
@@ -97,6 +98,7 @@ export const setupComponentBoard = () => {
     useCanvasStore.setState({
       fabricCanvas: canvas,
       theme: 'light',
+      canvasBackground: LIGHT_CANVAS_BG,
       layers: [],
       components: [],
       componentEdit: null,

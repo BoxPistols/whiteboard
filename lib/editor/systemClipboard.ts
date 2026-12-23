@@ -3,6 +3,7 @@ import { getViewCenter } from '../canvas/viewport'
 import type { Point2D } from '../geometry/linear'
 import { useCanvasStore } from '../store'
 import { createTextAt } from '../text/createText'
+import { getBoardTone } from './boardTone'
 import { readClipboardHtml, toClipboardHtml, toClipboardText } from './clipboardHtml'
 import { insertImageFiles, isImageFile } from './images'
 import { EDITOR_LABELS, NOTICE_LABELS } from './labels'
@@ -66,13 +67,13 @@ const readSystemClipboard = async (): Promise<ClipboardContent | null> => {
 }
 
 const placeTable = (canvas: fabric.Canvas, data: TableData, at: Point2D | null): void => {
-  const { theme, insertObjects, toggleLayerExpanded } = useCanvasStore.getState()
-  const table = createTable(data, at ?? getViewCenter(canvas), theme)
+  const store = useCanvasStore.getState()
+  const table = createTable(data, at ?? getViewCenter(canvas), getBoardTone(store))
   moveToOpenSpot(canvas, [table])
-  insertObjects([table], { name: EDITOR_LABELS.table })
+  store.insertObjects([table], { name: EDITOR_LABELS.table })
   // セルが並ぶと、一覧のほかのレイヤーが見えなくなるため、畳んでおく
   const layer = useCanvasStore.getState().layers.find((l) => l.objectId === table.data?.id)
-  if (layer?.expanded) toggleLayerExpanded(layer.id)
+  if (layer?.expanded) store.toggleLayerExpanded(layer.id)
 }
 
 // クリップボードの中身をボードに置く。置けるものが無ければ false

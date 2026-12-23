@@ -3,9 +3,12 @@
 import { TokenIcon } from '@/components/icons'
 import type { MenuItem } from '@/components/ui/Menu'
 import MenuButton from '@/components/ui/MenuButton'
+import { getBoardTone } from '@/lib/editor/boardTone'
 import { useCanvasStore } from '@/lib/store'
 import { PROP_ALLOWED_TYPES, TOKEN_LABELS, type BindableProp } from '@/lib/tokens/tokenConstants'
 import { resolveToken } from '@/lib/tokens/tokenResolver'
+import { readTokenPlaces } from '@/lib/tokens/tokenPlaces'
+import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 
 const SAVE_ID = 'save'
 const UNBIND_ID = 'unbind'
@@ -16,23 +19,29 @@ interface TokenButtonProps {
 
 // 結び付いていない間は、区画にマウスを重ねたときだけ出す（指で操作する端末では、いつも出す）
 const QUIET_CLASS =
-  'text-sub opacity-0 focus-visible:opacity-100 group-hover/section:opacity-100 aria-expanded:opacity-100 touch:opacity-100'
+  'opacity-0 focus-visible:opacity-100 group-hover/section:opacity-100 aria-expanded:opacity-100 touch:opacity-100'
 
 // 値をトークンに結び付けるボタン。結び付いているときは、トークンの名前を見せる
 export default function TokenButton({ prop }: TokenButtonProps) {
   const tokenId = useCanvasStore((s) => s.selectedObjectProps?.tokenRefs?.[prop])
-  const token = useCanvasStore((s) => s.tokensData.tokens.find((t) => t.id === tokenId))
+  const token = useCanvasStore((s) =>
+    withoutRemoved(s.tokensData).tokens.find((t) => t.id === tokenId)
+  )
   const isMissing = !!tokenId && !token
 
   const getGroups = (): MenuItem[][] => {
-    const { tokensData, theme } = useCanvasStore.getState()
-    const candidates = tokensData.tokens
-      .filter((t) => PROP_ALLOWED_TYPES[prop].includes(t.type))
+    const state = useCanvasStore.getState()
+    const { tokensData } = state
+    const tone = getBoardTone(state)
+    const places = readTokenPlaces(tokensData)
+    const candidates = withoutRemoved(tokensData)
+      .tokens.filter((t) => PROP_ALLOWED_TYPES[prop].includes(t.type))
       .map((t) => ({
         id: t.id,
         label: t.name,
+        detail: places.get(t.id),
         isChecked: t.id === tokenId,
-        color: t.type === 'color' ? String(resolveToken(tokensData, t.id, theme)) : undefined,
+        color: t.type === 'color' ? String(resolveToken(tokensData, t.id, tone)) : undefined,
       }))
     const action = tokenId
       ? { id: UNBIND_ID, label: TOKEN_LABELS.unbind }
@@ -52,12 +61,14 @@ export default function TokenButton({ prop }: TokenButtonProps) {
       label={isMissing ? TOKEN_LABELS.missingToken : TOKEN_LABELS.bindToToken}
       value={token?.name}
       getGroups={getGroups}
+      note={isMissing ? TOKEN_LABELS.missingToken : undefined}
       onSelect={select}
       align="end"
       size="sm"
       tipAlign="end"
+      color={token ? 'accent' : isMissing ? 'danger' : 'sub'}
       className={`max-w-[8.75rem] !flex-shrink gap-1 ${
-        token ? 'bg-accent/15 px-1.5 text-accent-ink' : isMissing ? 'text-danger' : QUIET_CLASS
+        token ? 'bg-accent/15 px-1.5' : isMissing ? '' : QUIET_CLASS
       }`}
     >
       <TokenIcon size={16} className="flex-shrink-0" />

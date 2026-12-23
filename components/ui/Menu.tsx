@@ -15,6 +15,8 @@ export interface MenuItem {
   id: string
   label: string
   shortcut?: string
+  // 同じ名前の項目を見分けるために、右に小さく添える言葉
+  detail?: string
   isDanger?: boolean
   isDisabled?: boolean
   // オン・オフのある項目の状態
@@ -128,6 +130,11 @@ export default function Menu({
                 />
               )}
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {item.detail && (
+                <span className="max-w-[40%] flex-shrink-0 truncate text-xs text-sub">
+                  {item.detail}
+                </span>
+              )}
               {item.shortcut && (
                 <kbd className="pl-4 font-sans text-xs text-sub touch:hidden">{item.shortcut}</kbd>
               )}

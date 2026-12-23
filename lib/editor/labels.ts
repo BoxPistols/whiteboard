@@ -236,6 +236,7 @@ export const NOTICE_LABELS = {
   tooLargeToPaste: '大きすぎるため、別のタブには貼り付けられません',
   importWhileEditing: '部品の編集を終えてから読み込んでください',
   pasteEmpty: '貼り付けられる文字がありません',
+  tokensKept: 'トークンの値は、いまのボードのままです',
   pasteFailed: 'クリップボードを読み取れませんでした。ブラウザの許可を確かめてください',
 } as const
 

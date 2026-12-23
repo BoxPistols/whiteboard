@@ -1,4 +1,5 @@
 import { fabric } from 'fabric'
+import { rememberChosen, type ColorKey, type ColorTone } from '../editor/chosenColor'
 import type { SerializedObject } from '../editor/objectGraph'
 import { enliven, serializeObject } from '../editor/objectGraph'
 import {
@@ -86,22 +87,30 @@ const setNodeText = (
   }
 }
 
-// 上書きした色は、トークンの反映でも明暗の切り替えでも変えない
-const paintNode = (target: fabric.Object, { fill, stroke, textFill }: NodeOverride): void => {
-  const lineColor = stroke ?? fill
-  // 線と矢印は、軸と矢じりを同じ色に保つ
-  const colors = isLinearObject(target) ? { fill: lineColor, stroke: lineColor } : { fill, stroke }
-  Object.entries(colors).forEach(([key, color]) => {
+// 上書きした色は、トークンの値では変えない。明暗では、選んだときの明るさが分かるものだけを変える
+const paintNode = (target: fabric.Object, override: NodeOverride): void => {
+  const { fill, stroke, textFill, fillTone, strokeTone, textFillTone } = override
+  const paint = (key: ColorKey, color: string | undefined, tone: ColorTone = 'both') => {
     if (color === undefined) return
     target.set({ [key]: color })
     dropTokenRefs(target, key)
-    if (target.data) target.data = { ...target.data, baseTheme: undefined }
-  })
+    rememberChosen(target, key, color, tone)
+  }
+  if (isLinearObject(target)) {
+    // 線と矢印は、軸と矢じりを同じ色に保つ
+    const color = stroke ?? fill
+    const tone = stroke === undefined ? fillTone : strokeTone
+    paint('fill', color, tone)
+    paint('stroke', color, tone)
+  } else {
+    paint('fill', fill, fillTone)
+    paint('stroke', stroke, strokeTone)
+  }
   const label = target.data?.label
   if (textFill === undefined || !label) return
   target.data = {
     ...target.data,
-    label: { ...label, fill: textFill, baseFill: textFill, baseTheme: undefined },
+    label: { ...label, fill: textFill, baseFill: textFill, baseTheme: textFillTone },
   }
   dropTokenRefs(target, 'textFill')
 }

@@ -3,26 +3,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { EyedropperIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
-import NumberInput from '@/components/ui/NumberInput'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { hexToRgba, parseColor } from '@/lib/colorUtils'
 import { keepBoardFocus } from '@/lib/dom/focus'
 import { TOUCH_QUERY } from '@/lib/dom/platform'
+import { getBoardTone } from '@/lib/editor/boardTone'
 import { COLOR_LABELS, PANEL_LABELS } from '@/lib/editor/labels'
 import { loadSavedColors, rememberColor } from '@/lib/editor/savedColors'
 import { BASIC_SWATCHES, TRANSPARENT, type Swatch as SwatchItem } from '@/lib/editor/swatches'
 import { STICKY_COLORS } from '@/lib/editor/sticky'
 import { useCanvasStore } from '@/lib/store'
 import { resolveToken } from '@/lib/tokens/tokenResolver'
+import { readTokenPlaces } from '@/lib/tokens/tokenPlaces'
+import type { DesignToken } from '@/lib/tokens/tokenTypes'
+import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 import HexInput from './HexInput'
 import { MIXED_STYLE } from './mixedStyle'
+import OpacityInput, { isEmptyColor, type MixedColorProps } from './OpacityInput'
 import Swatch from './Swatch'
 
 interface EyeDropperApi {
   open: () => Promise<{ sRGBHex: string }>
 }
 
-export interface ColorPickerProps {
+export interface ColorPickerProps extends MixedColorProps {
   // 選んだ要素ごとに違うときは undefined
   value: string | undefined
   onChange: (color: string) => void
@@ -54,13 +58,17 @@ export default function ColorPicker({
   hasTransparent = true,
   onTokenSelect,
   boundTokenId,
+  sharedAlpha,
+  onAdjust,
 }: ColorPickerProps) {
   const [saved] = useState(loadSavedColors)
   const tokensData = useCanvasStore((s) => s.tokensData)
-  const theme = useCanvasStore((s) => s.theme)
+  const tone = useCanvasStore(getBoardTone)
   const isTouch = useMediaQuery(TOUCH_QUERY)
   const { hex, alpha } = parseColor(value ?? '')
-  const isEmpty = value === TRANSPARENT || value === ''
+  const isEmpty = isEmptyColor(value)
+  // 色を選んでも、透け具合は変えない（塗っていないときは、透けない色にする）
+  const kept = (value === undefined ? sharedAlpha : alpha) || 1
 
   // 閉じるときに使っていた色を、次からすぐ選べるように覚える（ドラッグ中の途中の色は残さない）
   const picked = useRef<string | null>(null)
@@ -75,7 +83,7 @@ export default function ColorPicker({
     picked.current = color
     onChange(color)
   }
-  const pickHex = (next: string) => pick(withAlpha(next, isEmpty || alpha === 0 ? 1 : alpha))
+  const pickHex = (next: string) => pick(withAlpha(next, kept))
   const isCurrent = (color: string): boolean =>
     value !== undefined &&
     (color === TRANSPARENT ? isEmpty : !isEmpty && hex === parseColor(color).hex)
@@ -89,7 +97,12 @@ export default function ColorPicker({
       onSelect={() => (color === TRANSPARENT ? pick(color) : pickHex(color))}
     />
   )
-  const colorTokens = onTokenSelect ? tokensData.tokens.filter((t) => t.type === 'color') : []
+  const colorTokens = onTokenSelect
+    ? withoutRemoved(tokensData).tokens.filter((t) => t.type === 'color')
+    : []
+  const places = readTokenPlaces(tokensData)
+  const nameOf = ({ id, name }: DesignToken): string =>
+    places.has(id) ? `${name}（${places.get(id)}）` : name
   const isSticky = variant === 'sticky'
   const swatches = isSticky
     ? STICKY_SWATCHES
@@ -132,8 +145,8 @@ export default function ColorPicker({
             {colorTokens.map((token) => (
               <Swatch
                 key={token.id}
-                name={token.name}
-                color={String(resolveToken(tokensData, token.id, theme) ?? '')}
+                name={nameOf(token)}
+                color={String(resolveToken(tokensData, token.id, tone) ?? '')}
                 isSelected={token.id === boundTokenId}
                 onSelect={() => onTokenSelect?.(token.id)}
               />
@@ -160,13 +173,12 @@ export default function ColorPicker({
         </span>
         <HexInput value={value === undefined ? undefined : isEmpty ? '' : hex} onChange={pickHex} />
         {!isSticky && (
-          <NumberInput
+          <OpacityInput
             label={PANEL_LABELS.opacity}
-            value={value === undefined ? undefined : Math.round((isEmpty ? 0 : alpha) * 100)}
-            onChange={(percent) => pick(withAlpha(hex, percent / 100))}
-            min={0}
-            max={100}
-            unit="%"
+            value={value}
+            onChange={pick}
+            sharedAlpha={sharedAlpha}
+            onAdjust={onAdjust}
             className="w-[4.25rem] flex-shrink-0"
           />
         )}

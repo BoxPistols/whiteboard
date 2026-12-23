@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { childrenOf, setupComponentBoard } from '@/tests/componentBoard'
 import { canRunCommand, runCommand } from '../commands/commands'
 import type { ComponentDefinition } from '../components/componentTypes'
+import { applyProperty } from '../editor/applyProperty'
 import { readSelectionProps, selectedObjectsOf } from '../editor/objectProps'
 import { getSceneBox } from '../geometry/absolute'
 import { useCanvasStore } from '../store'
@@ -36,7 +37,7 @@ const paintRed = async () => {
   await store().startComponentEdit()
   const { baselineIds } = store().componentEdit!
   const card = board.canvas.getObjects().find((o) => !baselineIds.includes(o.data!.id!))!
-  card.set({ fill: RED })
+  applyProperty(card, 'fill', RED, 'light')
   return card
 }
 

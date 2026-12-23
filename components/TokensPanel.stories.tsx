@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/nextjs'
 import TokensPanel from './TokensPanel'
 import { useCanvasStore } from '@/lib/store'
-import { createEmptyTokensData } from '@/lib/tokens/tokenConstants'
+import { BINDABLE_PROPS, createEmptyTokensData } from '@/lib/tokens/tokenConstants'
 
 const meta: Meta<typeof TokensPanel> = {
   title: 'Components/TokensPanel',
@@ -53,6 +53,7 @@ export const WithSelection: Story = {
         strokeWidth: 2,
         cornerRadius: 8,
         fontSize: 16,
+        bindable: [...BINDABLE_PROPS],
         tokenRefs: { fill: idOf('color/primary'), cornerRadius: idOf('radius/md') },
       },
     })

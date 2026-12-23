@@ -7,6 +7,10 @@ import {
   type BindableProp,
 } from './tokenConstants'
 import { toNumber } from './tokenValues'
+import { rememberChosen, type ColorKey } from '../editor/chosenColor'
+import { holdsProperty } from '../editor/objectProps'
+import type { Theme } from '../editor/palette'
+import { isLinearObject } from '../geometry/linear'
 import { arrangeFrames } from '../components/instanceLayout'
 import { isInstance } from '../components/nodePaths'
 import { getOuterSize, refitGroup, refitGroupInPlace, setStrokeWidth } from '../geometry/resize'
@@ -51,15 +55,23 @@ const setFabricProp = (obj: fabric.Object, key: string, value: unknown) => {
 }
 
 // 解決済みの値をオブジェクトへ適用する（バインド時 / 再解決時で共通）。
-// - group は fill/stroke/strokeWidth を子要素へカスケード（updateObjectProperty と同じ手法）。
-// - color は base 色（baseFill/baseStroke）と baseTheme を同期（アンバインド後のテーマ追従用）。
+// - グループなら、中の要素のうち、その項目を持つものに適用する。
+// - 色は、いまのボードの明るさで選んだ色として控える（トークンを外した後も、明暗に合わせて変えるため）。
 // - 文字色と文字サイズは、文字だけの要素か、図形の中の文字に適用する。
 export function applyResolvedValue(
   obj: fabric.Object,
   prop: BindableProp,
   value: string | number,
-  theme: 'light' | 'dark'
+  theme: Theme
 ): void {
+  if (obj.type === 'group') {
+    ;(obj as fabric.Group)
+      .getObjects()
+      .filter((child) => !isInstance(child))
+      .forEach((child) => applyResolvedValue(child, prop, value, theme))
+    obj.dirty = true
+    return
+  }
   if (prop === 'cornerRadius') {
     if (obj.type !== 'rect') return
     ;(obj as fabric.Rect).set({ rx: Number(value), ry: Number(value) })
@@ -79,19 +91,18 @@ export function applyResolvedValue(
     return
   }
 
-  const targets = obj.type === 'group' ? (obj as fabric.Group).getObjects() : [obj]
-  targets.forEach((target) => {
-    if (prop === 'strokeWidth') setStrokeWidth(target, Number(value))
-    else setFabricProp(target, prop, value)
-    target.dirty = true
-  })
-
-  if (prop === 'fill' && obj.data) {
-    obj.data.baseFill = String(value)
-    obj.data.baseTheme = theme
-  } else if (prop === 'stroke' && obj.data) {
-    obj.data.baseStroke = String(value)
-    obj.data.baseTheme = theme
+  if (prop === 'strokeWidth') {
+    if (holdsProperty(obj, prop)) setStrokeWidth(obj, Number(value))
+  } else {
+    const color = String(value)
+    // 線と矢印は、軸と矢じりを同じ色に保つ
+    const keys: ColorKey[] = isLinearObject(obj) ? ['fill', 'stroke'] : [prop]
+    // 文字だけの要素の色は、塗りとして持つ
+    if (!isTextObject(obj) && !isLinearObject(obj) && !holdsProperty(obj, prop)) return
+    keys.forEach((key) => {
+      setFabricProp(obj, key, color)
+      rememberChosen(obj, key, color, theme)
+    })
   }
   obj.dirty = true
 }
@@ -132,7 +143,7 @@ export function resolveTokensOnCanvas(
   canvas: fabric.Canvas,
   data: TokensData,
   mode: ModeId,
-  theme: 'light' | 'dark'
+  theme: Theme
 ): boolean {
   let changed = false
   // scale は、線や文字も一緒に拡大縮小した部品の倍率。中身の大きさの値にも掛ける

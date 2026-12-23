@@ -10,8 +10,13 @@ export type ModeId = string
 // トークン値（色は文字列、dimension/number は number か '4px' 等の文字列）
 export type TokenValue = string | number
 
+// 消したもの。使っている要素の見た目を変えないため、印を付けてデータは残す
+export interface Removable {
+  isRemoved?: true
+}
+
 // 単一のデザイントークン。値はモード別に保持する
-export interface DesignToken {
+export interface DesignToken extends Removable {
   id: string // 安定 ID（crypto.randomUUID）。参照は ID で持ち、リネームしても壊れない
   name: string // DTCG-safe なパス名（例: 'brand/primary'）
   collectionId: string
@@ -21,14 +26,14 @@ export interface DesignToken {
 }
 
 // トークンの束（コレクション）
-export interface TokenCollection {
+export interface TokenCollection extends Removable {
   id: string
   name: string // 'Brand Colors' / 'Spacing' 等
   modeIds: ModeId[] // このコレクションが定義するモード
 }
 
 // モード定義（light / dark 等）
-export interface TokenMode {
+export interface TokenMode extends Removable {
   id: ModeId
   name: string
 }

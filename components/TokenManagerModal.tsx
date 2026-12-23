@@ -6,13 +6,15 @@ import Dialog from '@/components/ui/Dialog'
 import { runAndFocusResult } from '@/lib/dom/focusReturn'
 import { useCanvasStore } from '@/lib/store'
 import { TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
+import { withoutRemoved } from '@/lib/tokens/visibleTokens'
+import ImportModeQuestion from './tokens/ImportModeQuestion'
 import TokenTable from './tokens/TokenTable'
 import { useTokenFiles } from './tokens/useTokenFiles'
 
 function TokenDialog() {
-  const isEmpty = useCanvasStore((s) => s.tokensData.tokens.length === 0)
+  const isEmpty = useCanvasStore((s) => withoutRemoved(s.tokensData).tokens.length === 0)
   const { setShowTokenManager, addCollection, addStarterTokens } = useCanvasStore.getState()
-  const { inputRef, message, exportFile, chooseFile, handleFile } = useTokenFiles()
+  const { inputRef, message, question, exportFile, chooseFile, handleFile } = useTokenFiles()
   const [newId, setNewId] = useState<string | null>(null)
   const tableRef = useRef<HTMLDivElement>(null)
   const addStarter = (e: React.MouseEvent) =>
@@ -26,6 +28,7 @@ function TokenDialog() {
       className="max-w-4xl"
       footer={
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {question && <ImportModeQuestion {...question} />}
           {message && (
             <p
               role={message.isError ? 'alert' : 'status'}

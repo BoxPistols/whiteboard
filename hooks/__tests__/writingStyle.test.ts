@@ -5,6 +5,7 @@ import { useInlineText } from '@/hooks/canvas/useInlineText'
 import { runCommand } from '@/lib/commands/commands'
 import { selectObjects } from '@/lib/editor/objectGraph'
 import { setLabel } from '@/lib/label/shapeLabel'
+import { DARK_CANVAS_BG, LIGHT_CANVAS_BG } from '@/lib/slices/themeSlice'
 import { useCanvasStore } from '@/lib/store'
 import { createTextAt } from '@/lib/text/createText'
 import { startTextEditing } from '@/lib/text/inlineEditor'
@@ -53,6 +54,7 @@ beforeEach(() => {
   useCanvasStore.setState({
     fabricCanvas: canvas,
     theme: 'light',
+    canvasBackground: LIGHT_CANVAS_BG,
     layers: [],
     components: [],
     openGroupIds: [],
@@ -148,7 +150,7 @@ describe('書いている途中に書式を変えた後の「元に戻す」', (
   it('間に明暗を切り替えていたら、読めなくならないよう、色は戻さない', () => {
     const text = writeText()
     type('文')
-    useCanvasStore.setState({ theme: 'dark' })
+    useCanvasStore.setState({ theme: 'dark', canvasBackground: DARK_CANVAS_BG })
     text.set({ fill: '#ffffff' })
     change('bold', true)
     runCommand('undo')

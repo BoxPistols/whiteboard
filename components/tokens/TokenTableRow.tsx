@@ -100,7 +100,7 @@ function TokenTableRow({ token, collectionName, modes, isNew }: TokenTableRowPro
           label={`${name}${TOKEN_LABELS.removeSuffix}`}
           tipAlign="end"
           onClick={remove}
-          className="!text-sub"
+          color="sub"
         >
           <TrashIcon size={16} />
         </IconButton>

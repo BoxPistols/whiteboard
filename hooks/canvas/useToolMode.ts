@@ -2,7 +2,9 @@ import { useEffect } from 'react'
 import { fabric } from 'fabric'
 import type { Tool } from '@/types'
 import { cancelPointerAction, isPointerActionActive } from '@/lib/canvas/pointerAction'
-import { penStyle } from '@/lib/editor/palette'
+import { getBoardColor, toneOf } from '@/lib/editor/boardTone'
+import { penStyle } from '@/lib/editor/drawStyle'
+import { inkOnBoard } from '@/lib/editor/themeColors'
 import { useCanvasStore } from '@/lib/store'
 
 const CURSORS: Partial<Record<Tool, string>> = {
@@ -16,10 +18,11 @@ const DRAW_CURSOR = 'crosshair'
 const cursorFor = (tool: Tool): string => CURSORS[tool] ?? DRAW_CURSOR
 
 const updateBrush = (canvas: fabric.Canvas): void => {
-  const { styleDefaults, theme } = useCanvasStore.getState()
-  const { stroke, strokeWidth } = penStyle(styleDefaults, theme)
+  const state = useCanvasStore.getState()
+  const background = getBoardColor(state)
+  const { ink, strokeWidth } = penStyle(state.styleDefaults, toneOf(background))
   const brush = canvas.freeDrawingBrush ?? new fabric.PencilBrush(canvas)
-  brush.color = stroke
+  brush.color = inkOnBoard(ink, background)
   brush.width = Math.max(1, strokeWidth)
   canvas.freeDrawingBrush = brush
 }
@@ -53,7 +56,8 @@ export const useToolMode = (canvas: fabric.Canvas | null) => {
         applyTool()
       } else if (
         state.selectedTool === 'pencil' &&
-        (state.styleDefaults !== previous.styleDefaults || state.theme !== previous.theme)
+        (state.styleDefaults !== previous.styleDefaults ||
+          getBoardColor(state) !== getBoardColor(previous))
       ) {
         updateBrush(canvas)
       }

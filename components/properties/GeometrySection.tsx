@@ -7,7 +7,7 @@ import NumberInput from '@/components/ui/NumberInput'
 import PanelSection from '@/components/ui/PanelSection'
 import Switch from '@/components/ui/Switch'
 import { PANEL_LABELS, SCALE_HINT, SCALE_LABEL } from '@/lib/editor/labels'
-import { hasValue, sharedValue } from '@/lib/editor/selectionValues'
+import { eachNumber, hasValue, sharedValue } from '@/lib/editor/selectionValues'
 import { useCanvasStore, type ObjectProperties } from '@/lib/store'
 import NumberRow from './NumberRow'
 
@@ -84,6 +84,12 @@ export default function GeometrySection({ props }: GeometrySectionProps) {
           label={PANEL_LABELS.opacity}
           value={opacity === undefined ? undefined : Math.round(opacity * 100)}
           onChange={(percent) => update('opacity', percent / 100)}
+          onStep={(step) =>
+            update(
+              'opacity',
+              eachNumber((current) => step(Math.round(current * 100)) / 100)
+            )
+          }
           min={0}
           max={100}
           unit="%"

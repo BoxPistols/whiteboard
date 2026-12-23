@@ -5,12 +5,12 @@ import { internalsOf } from '@/lib/canvas/internals'
 import { ACTION_CANCEL_EVENT, isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { isContentOutOfView } from '@/lib/canvas/viewport'
 import { parsePage, showPage } from '@/lib/editor/pageContent'
+import { getBoardColor } from '@/lib/editor/boardTone'
 import { hasSameContent, mergeSavedPages } from '@/lib/editor/pageList'
 import { reconcileLayers } from '@/lib/editor/reconcileLayers'
 import { rememberView, restoreView } from '@/lib/editor/viewMemory'
 import { dropGroupSessions } from '@/lib/groups/groupEditing'
 import { LOADING_PAGE_ID } from '@/lib/slices/pagesSlice'
-import { getDefaultBackground } from '@/lib/slices/themeSlice'
 import { keepUnsaved, loadPagesFromDB, onSavedElsewhere } from '@/lib/storage'
 import { useCanvasStore, type CanvasStore } from '@/lib/store'
 import type { Page } from '@/lib/storeHelpers'
@@ -98,8 +98,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       if (isDisposed) return
       if (brokenCount > 0) getState().setLoadNotice('brokenObjects')
       // 読み込みで消えたり巻き戻ったりした背景を、いまの設定に戻す
-      const { canvasBackground, theme } = getState()
-      canvas.backgroundColor = canvasBackground || getDefaultBackground(theme)
+      canvas.backgroundColor = getBoardColor(getState())
       // 部品の編集の途中なら、先に再開する。編集している部品の抜けた所が、並べ直しで詰まってしまうため
       if (!getState().componentEdit) getState().restoreComponentEdit()
       await getState().syncCanvasInstances()

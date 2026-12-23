@@ -6,15 +6,22 @@ import type { SceneBox } from '../geometry/absolute'
 import { setLinearEndpoints, type Point2D } from '../geometry/linear'
 import { createPolygonPoints, setPolygonSize, type PolygonShape } from '../geometry/polygon'
 import type { StyleDefaults } from '../slices/styleDefaultsSlice'
-import { lineStyle, SHAPE_RADIUS, shapeStyle, type Theme } from './palette'
+import { getDefaultBackground } from '../slices/themeSlice'
+import { chosenColorData } from './chosenColor'
+import { lineStyle, shapeStyle } from './drawStyle'
+import { SHAPE_RADIUS, type Theme } from './palette'
 import { createSticky, STICKY_SIZE } from './sticky'
+import { fitToBoard } from './themeColors'
 
 export type BoxTool = 'rectangle' | 'circle' | 'diamond' | 'triangle' | 'frame' | 'sticky'
 export type LineTool = 'line' | 'arrow'
 
 export interface DrawStyle {
   defaults: StyleDefaults
+  // ボードの明るさ。画面の明暗とは限らない
   theme: Theme
+  // ボードの色。省くと、明るさごとの初期色
+  background?: string
 }
 
 interface DragOptions {
@@ -63,13 +70,8 @@ export const boxFromDrag = (
 const createByTool = (tool: BoxTool, { defaults, theme }: DrawStyle): fabric.Object => {
   if (tool === 'frame') return createFrame({ left: 0, top: 0, width: 1, height: 1 }, '', theme)
   if (tool === 'sticky') return createSticky({ x: 0, y: 0 }, defaults.stickyColor)
-  const style = shapeStyle(defaults, theme)
-  const data = {
-    id: crypto.randomUUID(),
-    baseFill: style.fill,
-    baseStroke: style.stroke,
-    baseTheme: theme,
-  }
+  const { data: colors, ...style } = shapeStyle(defaults, theme)
+  const data = { id: crypto.randomUUID(), ...colors }
   if (tool === 'rectangle') {
     return new fabric.Rect({ ...style, rx: SHAPE_RADIUS, ry: SHAPE_RADIUS, data })
   }
@@ -99,6 +101,7 @@ export const setShapeBox = (obj: fabric.Object, box: SceneBox): void => {
 
 export const createBoxShape = (tool: BoxTool, box: SceneBox, style: DrawStyle): fabric.Object => {
   const obj = createByTool(tool, style)
+  fitToBoard(obj, style.background ?? getDefaultBackground(style.theme))
   setShapeBox(obj, box)
   return obj
 }
@@ -107,25 +110,24 @@ export const createLinear = (
   tool: LineTool,
   start: Point2D,
   end: Point2D,
-  { defaults, theme }: DrawStyle
+  { defaults, theme, background = getDefaultBackground(theme) }: DrawStyle
 ): fabric.Path => {
-  const { stroke, strokeWidth } = lineStyle(defaults, theme)
+  const { ink, strokeWidth } = lineStyle(defaults, theme)
   const heads: LineHeads = tool === 'arrow' ? 'end' : 'none'
   const line = createArrowObject(createArrowPathData(1, 1, heads), {
-    stroke,
+    stroke: ink.color,
     strokeWidth: Math.max(1, strokeWidth),
-    fill: stroke,
+    fill: ink.color,
     strokeLineCap: 'round',
     data: {
       id: crypto.randomUUID(),
       type: 'arrow',
       heads,
       ...(defaults.lineShape === 'elbow' && { elbow: { points: [] } }),
-      baseFill: stroke,
-      baseStroke: stroke,
-      baseTheme: theme,
+      ...chosenColorData('stroke', ink.color, ink.tone),
     },
   })
+  fitToBoard(line, background)
   setLinearEndpoints(line, start, end)
   return line
 }

@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
+import { applyProperty } from '../editor/applyProperty'
 import { SHAPE_FILL } from '../editor/palette'
 import { findOpenShift } from '../editor/openSpot'
 import { selectObjects } from '../editor/objectGraph'
 import { getSceneBox } from '../geometry/absolute'
+import { getDefaultBackground } from '../slices/themeSlice'
 import { useCanvasStore } from '../store'
 import { setupComponentBoard } from '@/tests/componentBoard'
 
@@ -119,16 +121,16 @@ describe('貼り付け', () => {
   })
 
   it('コピーした後に明暗を変えていたら、いまの色で置く', async () => {
-    useCanvasStore.setState({ theme: 'light' })
+    useCanvasStore.setState({ canvasBackground: getDefaultBackground('light') })
     const shape = board.shape('a', { left: 300, top: 200, width: 100, height: 100 })
     shape.set({ fill: SHAPE_FILL.light })
     shape.data = { ...shape.data, baseFill: SHAPE_FILL.light, baseTheme: 'light' }
     board.select('a')
     store().copySelection()
-    useCanvasStore.setState({ theme: 'dark' })
+    useCanvasStore.setState({ canvasBackground: getDefaultBackground('dark') })
     await store().pasteClipboard()
     expect(board.active().fill).toBe(SHAPE_FILL.dark)
-    useCanvasStore.setState({ theme: 'light' })
+    useCanvasStore.setState({ canvasBackground: getDefaultBackground('light') })
   })
 
   it('コピーした後に部品を直していたら、直した形で置く', async () => {
@@ -136,7 +138,7 @@ describe('貼り付け', () => {
     const { id } = await board.create('a')
     store().copySelection()
     await store().startComponentEdit()
-    board.canvas.getObjects().forEach((o) => o.set({ fill: '#ff0000' }))
+    board.canvas.getObjects().forEach((o) => applyProperty(o, 'fill', '#ff0000', 'light'))
     await store().finishComponentEdit()
     expect(board.definition(id).version).toBeGreaterThan(1)
     await store().pasteClipboard()

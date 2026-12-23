@@ -1,19 +1,23 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { fabric } from 'fabric'
 import { selectObjects } from '../editor/objectGraph'
+import { readSelectionProps } from '../editor/objectProps'
 import { getSceneBox, unionBoxes } from '../geometry/absolute'
 import { applyResize, captureGeometry, type GeometrySnapshot } from '../geometry/resize'
 import { applyCurrentStyles } from '../slices/componentHelpers'
+import { LIGHT_CANVAS_BG } from '../slices/themeSlice'
 import { useCanvasStore } from '../store'
 import { canUseToken } from '../tokens/canUseToken'
 import { releaseScaledRefs } from '../tokens/releaseScaledRefs'
 import {
+  BINDABLE_PROPS,
   createEmptyTokensData,
   TOKENS_STORAGE_KEY,
   MODE_LIGHT,
   MODE_DARK,
 } from '../tokens/tokenConstants'
 import { usageOf } from '../tokens/tokenNames'
+import { withoutRemoved } from '../tokens/visibleTokens'
 
 // tokensSlice の回帰テスト。合成済みストア経由で CRUD・永続化・サニタイズロードを検証。
 // localStorage は tests/setup.ts が beforeEach で Map バックのモックに差し替える。
@@ -74,12 +78,14 @@ describe('TokensSlice', () => {
     expect(tok.values[MODE_LIGHT]).toBe('#123456')
   })
 
-  it('removeToken はトークンを削除する', () => {
+  it('removeToken はトークンを一覧から消し、使っていた要素のために値は残す', () => {
     const collectionId = useCanvasStore.getState().tokensData.collections[0].id
     useCanvasStore.getState().addToken({ name: 'c', collectionId, type: 'color' })
     const id = useCanvasStore.getState().tokensData.tokens[0].id
     useCanvasStore.getState().removeToken(id)
-    expect(useCanvasStore.getState().tokensData.tokens).toHaveLength(0)
+    const { tokensData } = useCanvasStore.getState()
+    expect(withoutRemoved(tokensData).tokens).toHaveLength(0)
+    expect(tokensData.tokens).toMatchObject([{ id, isRemoved: true, values: { light: '#6B7280' } }])
   })
 
   it('removeCollection は配下トークンもまとめて削除する', () => {
@@ -92,10 +98,9 @@ describe('TokensSlice', () => {
     expect(useCanvasStore.getState().tokensData.tokens).toHaveLength(1)
 
     useCanvasStore.getState().removeCollection(spacing.id)
-    expect(
-      useCanvasStore.getState().tokensData.collections.find((c) => c.id === spacing.id)
-    ).toBeUndefined()
-    expect(useCanvasStore.getState().tokensData.tokens).toHaveLength(0)
+    const visible = withoutRemoved(useCanvasStore.getState().tokensData)
+    expect(visible.collections.find((c) => c.id === spacing.id)).toBeUndefined()
+    expect(visible.tokens).toHaveLength(0)
   })
 
   it('addMode は全コレクションへモードを足し、各トークンに値をシードする', () => {
@@ -117,19 +122,18 @@ describe('TokensSlice', () => {
     expect(tokensData.tokens[0].values[newMode.id]).toBe('#abc')
   })
 
-  it('removeMode は値も消すが、最後の1モードは保護する', () => {
+  it('removeMode は一覧から消すが、最後の1モードは保護する', () => {
     const collectionId = useCanvasStore.getState().tokensData.collections[0].id
     useCanvasStore.getState().addToken({ name: 'c', collectionId, type: 'color' })
     useCanvasStore.getState().removeMode(MODE_DARK)
 
-    let { tokensData } = useCanvasStore.getState()
-    expect(tokensData.modes.map((m) => m.id)).toEqual([MODE_LIGHT])
-    expect(MODE_DARK in tokensData.tokens[0].values).toBe(false)
+    const modeIds = () =>
+      withoutRemoved(useCanvasStore.getState().tokensData).modes.map((m) => m.id)
+    expect(modeIds()).toEqual([MODE_LIGHT])
 
     // 最後の1モードは消えない
     useCanvasStore.getState().removeMode(MODE_LIGHT)
-    tokensData = useCanvasStore.getState().tokensData
-    expect(tokensData.modes).toHaveLength(1)
+    expect(modeIds()).toEqual([MODE_LIGHT])
   })
 
   it('loadSavedTokens は妥当な保存値を復元する', () => {
@@ -313,7 +317,11 @@ describe('要素との結び付き', () => {
     canvas = new fabric.Canvas(null, { width: 800, height: 600 })
     canvas.renderAll = () => canvas
     canvas.requestRenderAll = () => canvas
-    useCanvasStore.setState({ fabricCanvas: canvas, theme: 'light' })
+    useCanvasStore.setState({
+      fabricCanvas: canvas,
+      theme: 'light',
+      canvasBackground: LIGHT_CANVAS_BG,
+    })
     // 画面と同じく、トークンが変わったらボードへ反映する
     unsubscribe = useCanvasStore.subscribe((state, previous) => {
       if (state.tokensVersion !== previous.tokensVersion) {
@@ -498,12 +506,13 @@ describe('拡大縮小と、トークンとの結び付き', () => {
 
 describe('canUseToken', () => {
   it('その項目を持つ要素にだけ使え、部品と付箋の色には使えない', () => {
-    const props = { fill: '#ffffff', strokeWidth: 2 }
+    const usable = (obj: fabric.Object) =>
+      BINDABLE_PROPS.filter((prop) => canUseToken(readSelectionProps(obj), prop))
+    const rect = (type?: string) => new fabric.Rect({ data: { id: 'a', type } })
     expect(canUseToken(null, 'fill')).toBe(false)
-    expect(canUseToken(props, 'fill')).toBe(true)
-    expect(canUseToken(props, 'cornerRadius')).toBe(false)
-    expect(canUseToken({ ...props, componentId: 'c' }, 'fill')).toBe(false)
-    expect(canUseToken({ ...props, kind: 'sticky' }, 'fill')).toBe(false)
-    expect(canUseToken({ ...props, kind: 'sticky', textFill: '#000000' }, 'textFill')).toBe(true)
+    expect(usable(rect())).toEqual([...BINDABLE_PROPS])
+    expect(usable(rect('sticky'))).toEqual(['textFill', 'fontSize'])
+    expect(usable(new fabric.Group([rect()], { data: { type: 'instance' } }))).toEqual([])
+    expect(usable(new fabric.Group([rect('sticky')]))).toEqual(['textFill', 'fontSize'])
   })
 })

@@ -4,6 +4,7 @@ import { fabric } from 'fabric'
 import { useThumbnail } from '../library/useThumbnail'
 import type { ComponentContent } from '@/lib/components/componentTypes'
 import { walkObjects } from '@/lib/geometry/resize'
+import { DARK_CANVAS_BG, LIGHT_CANVAS_BG } from '@/lib/slices/themeSlice'
 import { useCanvasStore } from '@/lib/store'
 import { createEmptyTokensData, TOKENS_STORAGE_KEY } from '@/lib/tokens/tokenConstants'
 
@@ -36,7 +37,7 @@ describe('useThumbnail', () => {
     toDataURL = vi
       .spyOn(fabric.StaticCanvas.prototype, 'toDataURL')
       .mockImplementation(() => `data:,drawn-${(count += 1)}`)
-    useCanvasStore.setState({ theme: 'light' })
+    useCanvasStore.setState({ theme: 'light', canvasBackground: LIGHT_CANVAS_BG })
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -60,11 +61,11 @@ describe('useThumbnail', () => {
     expect(Math.trunc(height * multiplier)).toBeGreaterThanOrEqual((333 - top) * multiplier)
   })
 
-  it('画面の明るさが変わると描き直す。同じ見た目では、控えを使う', async () => {
+  it('ボードの色が変わると描き直す。同じ見た目では、控えを使う', async () => {
     const content = contentOf(100, 50)
     const picture = show(content)
     await waitFor(() => expect(picture.current).toBe('data:,drawn-1'))
-    act(() => useCanvasStore.setState({ theme: 'dark' }))
+    act(() => useCanvasStore.setState({ theme: 'dark', canvasBackground: DARK_CANVAS_BG }))
     await waitFor(() => expect(picture.current).toBe('data:,drawn-2'))
     expect(show(content).current).toBe('data:,drawn-2')
     expect(toDataURL).toHaveBeenCalledTimes(2)

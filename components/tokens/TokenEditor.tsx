@@ -8,6 +8,7 @@ import { TOKEN_LABELS, type TokenUsageSpec } from '@/lib/tokens/tokenConstants'
 import { cleanTokenName, getModeLabel, splitTokenName } from '@/lib/tokens/tokenNames'
 import type { DesignToken, ModeId, TokenValue } from '@/lib/tokens/tokenTypes'
 import { hasModeDifference } from '@/lib/tokens/tokenValues'
+import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 import ModeLabel from './ModeLabel'
 import NameInput from './NameInput'
 import TokenValueInput from './TokenValueInput'
@@ -36,7 +37,7 @@ interface TokenEditorProps {
 
 // トークン1つの名前と値を変える、小窓の中身
 export default function TokenEditor({ token, usage, isNaming, onRemove }: TokenEditorProps) {
-  const modes = useCanvasStore((s) => s.tokensData.modes)
+  const modes = useCanvasStore((s) => withoutRemoved(s.tokensData).modes)
   const { updateToken } = useCanvasStore.getState()
   const { id, name, type, values } = token
   const { prefix, rest } = splitTokenName(name)

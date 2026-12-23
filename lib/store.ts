@@ -68,6 +68,8 @@ export interface ObjectProperties {
   // 複数選択のときの個数と、要素ごとに値が違う項目
   count?: number
   mixed?: (keyof ObjectProperties)[]
+  // 色が要素ごとに違っても、透け具合（0〜1）がそろっているものの、その値
+  sharedAlphas?: Partial<Record<'fill' | 'stroke' | 'textFill', number>>
   fill?: string
   stroke?: string
   strokeWidth?: number
@@ -96,6 +98,8 @@ export interface ObjectProperties {
   isArrow?: boolean
   // 各プロパティが参照するデザイントークンID（未参照なら undefined）。PropertiesPanel の表示に使う
   tokenRefs?: Partial<Record<BindableProp, string>>
+  // トークンを当てられる項目。グループは、中の要素が持つもの
+  bindable?: BindableProp[]
   angle?: number
   cornerRadius?: number
   // グループ内で使われている色（まとめて差し替えるため）

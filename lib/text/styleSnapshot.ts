@@ -1,5 +1,6 @@
 import type { fabric } from 'fabric'
 import { getNodeKey } from '../components/nodePaths'
+import { getBoardTone } from '../editor/boardTone'
 import { createLabel, fitLabel, markDirty } from '../label/shapeLabel'
 import { useCanvasStore } from '../store'
 import { getTextSession } from './inlineEditor'
@@ -17,17 +18,17 @@ export interface StyleSnapshot {
 const captureText = (text: fabric.IText): StyleSnapshot => {
   const { fontSize, fontWeight, textAlign, scaleX, scaleY, fill } = text
   // 色は、トークンに従うかどうかなど、決め方も一緒に戻す
-  const { baseFill, baseTheme, tokenRefs } = text.data ?? {}
-  const { theme } = useCanvasStore.getState()
+  const { baseFill, fillTone, baseTheme, tokenRefs } = text.data ?? {}
+  const tone = getBoardTone(useCanvasStore.getState())
   const shape = { fontSize, fontWeight, textAlign, scaleX, scaleY }
-  const color = { baseFill, baseTheme, tokenRefs }
+  const color = { baseFill, fillTone, baseTheme, tokenRefs }
   return {
     key: JSON.stringify([shape, fill, color]),
     restore: () => {
-      // 明暗を切り替えた後は、前の色に戻すと読めなくなることがある
-      const isSameTheme = useCanvasStore.getState().theme === theme
-      text.set({ ...shape, ...(isSameTheme && { fill }) })
-      if (isSameTheme) text.data = { ...text.data, ...color }
+      // ボードの明るさが変わった後は、前の色に戻すと読めなくなることがある
+      const isSameTone = getBoardTone(useCanvasStore.getState()) === tone
+      text.set({ ...shape, ...(isSameTone && { fill }) })
+      if (isSameTone) text.data = { ...text.data, ...color }
       fitTextWidth(text)
     },
   }
@@ -36,14 +37,14 @@ const captureText = (text: fabric.IText): StyleSnapshot => {
 const captureLabel = (node: fabric.Object): StyleSnapshot => {
   const { text: _text, ...style } = createLabel(node)
   const tokenRefs = node.data?.tokenRefs
-  const { theme } = useCanvasStore.getState()
+  const tone = getBoardTone(useCanvasStore.getState())
   return {
     key: JSON.stringify([style, tokenRefs]),
     restore: () => {
       const { text, fill, baseFill, baseTheme } = createLabel(node)
       const label = { ...style, text }
       node.data =
-        useCanvasStore.getState().theme === theme
+        getBoardTone(useCanvasStore.getState()) === tone
           ? { ...node.data, label, tokenRefs }
           : { ...node.data, label: { ...label, fill, baseFill, baseTheme } }
       fitLabel(node)

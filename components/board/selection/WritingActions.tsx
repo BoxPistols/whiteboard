@@ -55,7 +55,8 @@ export default function WritingActions({ canvas, props }: WritingActionsProps) {
       <IconButton
         label={PANEL_LABELS.done}
         onClick={() => stopTextEditing(canvas)}
-        className={`!text-accent-ink ${TOUCH_ONLY_CLASS}`}
+        color="accent"
+        className={TOUCH_ONLY_CLASS}
       >
         <CheckIcon />
       </IconButton>

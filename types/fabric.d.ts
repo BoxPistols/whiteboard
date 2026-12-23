@@ -35,9 +35,13 @@ declare module 'fabric' {
         overrides?: InstanceOverrides
         size?: InstanceSize // インスタンスを手動リサイズしたサイズ（変えた向きだけ）
         styleScale?: number // K ツールによるインスタンスの累積倍率
-        baseFill?: string // テーマ切り替え用の基本色（fill）
-        baseStroke?: string // テーマ切り替え用の基本色（stroke）
-        baseTheme?: 'light' | 'dark' // 基本色のテーマ
+        baseFill?: string // 選んだ塗りの色。ボードの明暗に合わせた色は、ここから計算する
+        baseStroke?: string // 選んだ線の色
+        // 色を選んだときの、ボードの明るさ。both は、どちらの明るさでも変えない色
+        fillTone?: 'light' | 'dark' | 'both'
+        strokeTone?: 'light' | 'dark' | 'both'
+        // 塗りと線の明るさを1つで持っていた頃のデータにだけ残る
+        baseTheme?: 'light' | 'dark'
         stickyColor?: string // 付箋の背景色（自動反転判定等に利用）
         // 以下3つは、付箋が背景と本文の2要素だった頃の旧データにだけ残る（読込時に1要素へまとめる）
         stickyId?: string

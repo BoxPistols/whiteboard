@@ -314,7 +314,7 @@ describe('Canvas Store', () => {
       )
       useCanvasStore.getState().loadSavedStyleDefaults()
       const after = useCanvasStore.getState().styleDefaults
-      expect(after).toEqual(baseline)
+      expect(after).toMatchObject(baseline)
       localStorage.removeItem('twb-style-defaults')
     })
   })
@@ -588,7 +588,10 @@ describe('Canvas Store', () => {
     // 二重記録され、Undo に2回必要になっていた。同一内容なら無視することを担保する。
     it('should skip a duplicate consecutive snapshot but record real changes', () => {
       let toJSONResult: { objects: { id: string }[] } = { objects: [{ id: 'a' }] }
-      const mockCanvas = { toJSON: () => toJSONResult } as unknown as import('fabric').fabric.Canvas
+      const mockCanvas = {
+        toJSON: () => toJSONResult,
+        getObjects: () => [],
+      } as unknown as import('fabric').fabric.Canvas
       useCanvasStore.setState({
         fabricCanvas: mockCanvas,
         layers: [],

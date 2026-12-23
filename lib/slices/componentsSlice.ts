@@ -17,12 +17,13 @@ import {
   resolveVariant,
   syncInstances,
 } from '../components/instance'
-import { hasInstanceChanges } from '../components/instanceChanges'
+import { hasInstanceChanges, withColorTones } from '../components/instanceChanges'
 import { findRenames, isNamedAfter, renameLayersOnCanvas } from '../components/instanceNames'
 import { dependsOn, mergeDefinitions, readDefinitions } from '../components/library'
 import { isInstance } from '../components/nodePaths'
 import { getSameInstances } from '../components/selectedInstances'
 import { getViewCenter } from '../canvas/viewport'
+import { getBoardTone } from '../editor/boardTone'
 import { getObjectText } from '../editor/layerNames'
 import { isAspectLocked } from '../editor/objectProps'
 import { moveToOpenSpot } from '../editor/openSpot'
@@ -199,7 +200,7 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
       ? canvas?.getObjects().find((o) => o.data?.id === instanceId)
       : getActiveTarget(canvas)
     if (!canvas || !isInstance(target) || !target.data) return
-    overrideNodes(target, { [nodeKey]: patch })
+    overrideNodes(target, { [nodeKey]: withColorTones(patch, getBoardTone(get())) })
     if (changesText(patch) && needsRelayout(canvas, target)) {
       await relayoutInstances(get, canvas, [target])
     }
