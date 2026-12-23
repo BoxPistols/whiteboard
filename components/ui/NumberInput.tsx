@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useCommitOnOutsidePress } from '@/hooks/useCommitOnOutsidePress'
 import { undoFromField } from '@/lib/commands/fieldUndo'
 import { evaluate } from '@/lib/dom/evaluate'
-import { focusBoard } from '@/lib/dom/focus'
 import { PANEL_LABELS } from '@/lib/editor/labels'
 
 interface NumberInputProps {
@@ -68,14 +67,13 @@ export default function NumberInput({
     const input = e.currentTarget
     if (undoFromField(e.nativeEvent, draft, original)) setDraft(null)
     else if (e.key === 'Enter') {
-      // 戻った先の文字に、改行が入らないようにする
       e.preventDefault()
-      // 欄を離れると確定する。ボードの文字を書いている途中なら、続きへ戻る
-      focusBoard()
+      // 欄を離れると確定する。ボードの文字を書いている途中なら、キーを離したときに続きへ戻る（useWritingFocus）
+      input.blur()
     } else if (e.key === 'Escape') {
       setDraft(null)
       // 打ちかけの値を捨ててから離れる
-      requestAnimationFrame(focusBoard)
+      requestAnimationFrame(() => input.blur())
     } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault()
       const base = (draft === null ? null : evaluate(draft)) ?? value ?? 0

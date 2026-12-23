@@ -207,14 +207,14 @@ describe('NumberInput（数値の入力欄）', () => {
   })
 
   it.each(['Enter', 'Escape'])(
-    'ボードの文字を書いている途中なら、%s で欄を離れた後、続きを書ける',
+    '%s では欄を離れるだけで、押し続けたキーが、ボードで書いている文字に入らない',
     async (key) => {
       const user = userEvent.setup()
       const board = addBoardInput()
       show()
       await user.click(input())
       await user.keyboard(`40{${key}}`)
-      await waitFor(() => expect(board).toHaveFocus())
+      await waitFor(() => expect(document.body).toHaveFocus())
       expect(board).toHaveValue('')
       board.remove()
     }

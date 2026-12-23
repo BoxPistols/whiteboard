@@ -186,6 +186,18 @@ describe('求めた大きさに合わせる', () => {
     expect(rebuilt.picture.scaleY).toBeCloseTo(resized.picture.scaleY ?? 0)
   })
 
+  it('文字を入れた図形を縮めてから元の大きさへ戻すと、文字が減ったときに戻る高さも元のまま', () => {
+    const shape = new fabric.Rect({ width: 100, height: 34, strokeWidth: 0, data: { id: 'a' } })
+    setLabel(shape, { text: '開く' })
+    const { data } = shape
+    const { width, height } = getObjectSize(shape)
+    const resize = createResizer(captureGeometry(shape))
+    const anchor = { point: { x: 0, y: 0 }, originX: 'left', originY: 'top' }
+    const sizes = [20, 25, 30, 35, height]
+    sizes.forEach((h) => resize({ mode: 'resize', isUniform: false, width, height: h }, anchor))
+    expect(shape.data).toEqual(data)
+  })
+
   it('引いている間は、ほとんど1回の計算で合う', () => {
     const { group } = makeArticle()
     const resize = createResizer(captureGeometry(group))

@@ -49,7 +49,10 @@ export const fitFactors = (
   let factors: number[] = []
   let best = { miss: Infinity, factors }
   for (let step = 0; step < maxSteps; step += 1) {
-    const next = dials.map((dial, i) => estimate(dial, goals[i]))
+    const next = dials.map((dial, i) =>
+      // 始めの長さへ戻すときは、変えていないのと同じにする。縮めても変わらない要素は、ほかの倍率でも合ってしまう
+      step === 0 && Math.abs(goals[i] - dial.full) <= TOLERANCE ? 1 : estimate(dial, goals[i])
+    )
     if (step > 0 && next.every((factor, i) => factor === factors[i])) break
     factors = next
     const lengths = apply(factors)
