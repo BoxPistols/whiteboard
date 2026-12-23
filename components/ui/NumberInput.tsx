@@ -86,7 +86,7 @@ export default function NumberInput({
   return (
     <label
       title={label}
-      className={`flex h-8 min-w-0 items-center gap-1.5 rounded border border-line bg-raised px-2 text-sm text-ink focus-within:border-accent touch:h-11 ${
+      className={`flex h-8 min-w-0 items-center gap-1.5 rounded border border-line bg-raised px-2 text-sm text-ink focus-within:border-focus touch:h-11 ${
         isDisabled ? 'opacity-45' : ''
       } ${className}`}
     >

@@ -26,6 +26,8 @@ const config: Config = {
           hover: token('accent-hover'),
           ink: token('accent-ink'),
         },
+        // キー操作でいまいる所と、書いている欄の枠
+        focus: token('focus'),
         component: token('component'),
         danger: token('danger'),
       },

@@ -47,7 +47,7 @@ export default function PanelResizer({ side, width, onResize }: PanelResizerProp
       }}
       onPointerMove={handleMove}
       onKeyDown={handleKeyDown}
-      className={`absolute top-0 z-10 h-full w-2 cursor-col-resize touch-none hover:bg-accent/30 focus-visible:bg-accent focus-visible:outline-none active:bg-accent/50 ${
+      className={`absolute top-0 z-10 h-full w-2 cursor-col-resize touch-none hover:bg-accent/30 focus-visible:bg-focus focus-visible:outline-none active:bg-accent/50 ${
         isLeft ? '-right-1' : '-left-1'
       }`}
     />

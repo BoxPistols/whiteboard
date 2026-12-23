@@ -34,8 +34,8 @@ export interface ColorPickerProps {
   boundTokenId?: string
 }
 
-// 7つで1行。端を、下の入力欄の端とそろえる
-const GRID_CLASS = 'grid grid-cols-[repeat(7,auto)] justify-between gap-y-1.5'
+// 7つで1行。見本のまわりの余白の分だけ左右へ広げて、見本の端を、下の入力欄の端とそろえる
+const GRID_CLASS = '-mx-1 grid grid-cols-7'
 const STICKY_SWATCHES: readonly SwatchItem[] = STICKY_COLORS
 
 const withAlpha = (hex: string, alpha: number): string =>
@@ -103,8 +103,12 @@ export default function ColorPicker({
       .catch(() => undefined)
 
   return (
-    <div className="w-60 max-w-full space-y-3 touch:w-[300px]">
-      <div className={GRID_CLASS}>{swatches.map(renderSwatch)}</div>
+    <div className="w-[15rem] max-w-full space-y-3 touch:w-[18.75rem]">
+      <div className={GRID_CLASS}>
+        {/* 「透明」を出さないときも場所を空けて、縦に並ぶ色をそろえる */}
+        {!isSticky && !hasTransparent && <span />}
+        {swatches.map(renderSwatch)}
+      </div>
       {saved.length > 0 && (
         <div className="space-y-1">
           <p className="text-xs text-sub">{COLOR_LABELS.recent}</p>
@@ -141,7 +145,7 @@ export default function ColorPicker({
         <span
           // 値がそろっていないときに、欄が示す黒を、選んだ色と見間違えないようにする
           style={value === undefined ? MIXED_STYLE : undefined}
-          className="flex h-8 w-8 flex-shrink-0 overflow-hidden rounded border border-line bg-raised focus-within:border-accent touch:h-11 touch:w-11"
+          className="flex h-8 w-8 flex-shrink-0 overflow-hidden rounded bg-raised ring-1 ring-inset ring-line focus-within:ring-2 focus-within:ring-focus touch:h-11 touch:w-11"
         >
           <input
             type="color"
@@ -163,7 +167,7 @@ export default function ColorPicker({
             min={0}
             max={100}
             unit="%"
-            className="w-16 flex-shrink-0"
+            className="w-[4.25rem] flex-shrink-0"
           />
         )}
         {'EyeDropper' in window && (
