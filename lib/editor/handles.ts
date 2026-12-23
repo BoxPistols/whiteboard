@@ -2,6 +2,8 @@ import type { fabric } from 'fabric'
 import { objectAt } from '../canvas/hitTest'
 import { toScene, toScreen } from '../canvas/viewport'
 import { fromOutlineSpace, getOutline, toOutlineSpace } from '../connectors/connectorGeometry'
+import { isOnTitle } from '../frames/frameTitle'
+import { isFrame } from '../frames/frames'
 import { getLinearEndpoints, isLinearObject, type Point2D } from '../geometry/linear'
 
 // つかめる大きさと、小さく見えている要素でも本体をつかめるように残しておく幅（画面上の px）
@@ -110,6 +112,9 @@ export const findHandle = (
   const [width, height] = [frame.width * zoom, frame.height * zoom]
   const local = toOutlineSpace(frame, point)
   const p = { x: local.x * zoom, y: local.y * zoom }
+  // フレームは名前を押して動かすため、名前の上では、見えているつまみの中だけをつまみとみなす
+  const isOnName = isFrame(obj) && isOnTitle(canvas, obj, pointer)
+  const reach = (isOnName ? HANDLE_SIZE : grip.size) / 2
 
   const isOnFrame = (control: fabric.Control): boolean => {
     const x = measureAxis(control.x, p.x, width, grip)
@@ -121,16 +126,17 @@ export const findHandle = (
     if (!obj.isControlVisible(key)) return []
     const at = placeHandle(control, width, height)
     const [dx, dy] = [p.x - at.x, p.y - at.y]
-    const isAround = Math.max(Math.abs(dx), Math.abs(dy)) <= grip.size / 2
+    const isAround = Math.max(Math.abs(dx), Math.abs(dy)) <= reach
     const isHit = isDetached(control) ? isAround : isOnFrame(control)
     return isHit ? [{ key, isAround, distance: Math.hypot(dx, dy) }] : []
   })
   const [nearest] = hits.sort((a, b) => a.distance - b.distance)
   if (!nearest) return null
+  if (nearest.isAround) return nearest.key
   // 外側へ広げた所に別の要素が見えているときは、そちらを押したとみなす
   const selected = canvas.getActiveObjects()
   const isOther = (other: fabric.Object) => !selected.includes(other)
-  return nearest.isAround || !objectAt(canvas, point, isOther) ? nearest.key : null
+  return isOnName || objectAt(canvas, point, isOther) ? null : nearest.key
 }
 
 // つまみで動かす、角・辺・線の端の位置（ボードの座標）。描く位置は、外側へずらしていることがある

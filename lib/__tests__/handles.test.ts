@@ -132,6 +132,27 @@ describe('つまみをつかめる範囲', () => {
     expect(findHandle(icon, { x: 362, y: 190 }, true)).toBeNull()
     expect(findHandle(icon, { x: 346, y: 194 }, true)).toBe('tr')
   })
+
+  it('選んだフレームの名前の上では、見えているつまみのほかは、どこを押しても動かせる', () => {
+    const frame = createBoxShape('frame', { left: 100, top: 200, width: 500, height: 300 }, STYLE)
+    frame.data = { ...frame.data, name: 'A' }
+    select(add(frame))
+    for (const isTouch of [false, true]) {
+      for (const [x, y] of [
+        [102, 192],
+        [110, 189],
+        [350, 192],
+        [350, 186],
+      ]) {
+        expect(findHandle(frame, { x, y }, isTouch)).toBeNull()
+      }
+      for (const key of ['tl', 'mt', 'tr']) {
+        expect(findHandle(frame, handleOf(frame, key), isTouch)).toBe(key)
+      }
+    }
+    expect(findHandle(frame, { x: 92, y: 192 }, true)).toBe('tl')
+    expect(findHandle(frame, { x: 600, y: 190 }, true)).toBe('tr')
+  })
 })
 
 describe('つかんでから動かし始めるまで', () => {
