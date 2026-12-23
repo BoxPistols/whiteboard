@@ -1,3 +1,4 @@
+import { keepBoardFocus } from '@/lib/dom/focus'
 import { HELP_LABELS } from '@/lib/editor/labels'
 import { getShortcutKeys } from '@/lib/shortcuts'
 import type { ShortcutConfig } from '@/types'
@@ -20,6 +21,7 @@ export default function KeyButton({ shortcut, message, isRefused, onStart }: Key
   return (
     <button
       type="button"
+      onMouseDown={keepBoardFocus}
       onClick={(e) => onStart(id, e.currentTarget)}
       // Enter を割り当てた後も押し続けていると、ボタンが押し直され、また待ち始めてしまう
       onKeyDown={(e) => {

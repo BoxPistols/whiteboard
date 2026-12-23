@@ -15,7 +15,8 @@ const button = (name: string) => screen.getByRole('button', { name })
 const show = () =>
   render(
     <>
-      <input aria-label="付箋の文字" />
+      {/* ボードの文字を書いている間だけ、fabric が置く入力欄 */}
+      <textarea aria-label="付箋の文字" data-fabric-hiddentextarea="" />
       <PopoverButton label="線" face="線">
         <NumberInput label="太さ" value={2} onChange={vi.fn()} />
         <PopoverButton label="色" face="色">
@@ -250,7 +251,7 @@ describe('Popover（小窓）', () => {
     })
   })
 
-  it('マウスで開いたときは、文字を打っている場所から離れない', async () => {
+  it('マウスで開いたときは、ボードに文字を書き続けられる', async () => {
     const user = userEvent.setup()
     show()
     const editing = screen.getByLabelText('付箋の文字')

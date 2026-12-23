@@ -1,4 +1,5 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { keepBoardFocus } from '@/lib/dom/focus'
 import { tipProps, type TipAlign, type TipSide } from './tip'
 
 type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title' | 'aria-label'> & {
@@ -51,7 +52,7 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
       type="button"
       aria-label={label}
       aria-pressed={isActive}
-      onMouseDown={(e) => e.preventDefault()}
+      onMouseDown={keepBoardFocus}
       {...(hasTip && tipProps({ label, shortcut, side: tipSide, align: tipAlign }))}
       className={`relative inline-flex flex-shrink-0 touch-manipulation select-none items-center justify-center disabled:cursor-default disabled:opacity-40 touch:h-11 touch:min-w-11 ${SIZE_CLASS[size]} ${
         isActive ? ACTIVE_CLASS[tone] : 'text-ink enabled:hover:bg-hover'

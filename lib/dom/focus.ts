@@ -81,3 +81,10 @@ export const focusBoard = (): void => {
   if (input) input.focus({ preventScroll: true })
   else elementOf(document.activeElement)?.blur()
 }
+
+// 押せる部品の onMouseDown に渡す（指で押したときにも届く）。
+// 押した部品にフォーカスを残さず、それまで打っていた欄からも離れて、続けて押すキーをボードに効かせる
+export const keepBoardFocus = (e: Pick<Event, 'preventDefault'>): void => {
+  e.preventDefault()
+  focusBoard()
+}

@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
 import PopoverButton from '@/components/ui/PopoverButton'
 import TextInput from '@/components/ui/TextInput'
+import { keepBoardFocus } from '@/lib/dom/focus'
 import { PAGE_LABELS } from '@/lib/editor/labels'
 import { useCanvasStore } from '@/lib/store'
 
@@ -51,6 +52,7 @@ function PageList({ onClose }: PageListProps) {
                 <button
                   type="button"
                   aria-current={id === currentPageId ? 'page' : undefined}
+                  onMouseDown={keepBoardFocus}
                   onClick={() => {
                     setCurrentPage(id)
                     onClose()

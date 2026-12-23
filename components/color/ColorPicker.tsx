@@ -5,6 +5,7 @@ import { EyedropperIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import NumberInput from '@/components/ui/NumberInput'
 import { hexToRgba, parseColor } from '@/lib/colorUtils'
+import { keepBoardFocus } from '@/lib/dom/focus'
 import { COLOR_LABELS, PANEL_LABELS } from '@/lib/editor/labels'
 import { loadSavedColors, rememberColor } from '@/lib/editor/savedColors'
 import { BASIC_SWATCHES, TRANSPARENT, type Swatch as SwatchItem } from '@/lib/editor/swatches'
@@ -144,6 +145,7 @@ export default function ColorPicker({
             title={COLOR_LABELS.custom}
             aria-label={COLOR_LABELS.custom}
             value={hex}
+            onMouseDown={keepBoardFocus}
             onChange={(e) => pickHex(e.target.value.toUpperCase())}
             className={`h-full w-full cursor-pointer bg-transparent p-0.5 ${value === undefined ? 'opacity-0' : ''}`}
           />
