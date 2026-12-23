@@ -2,14 +2,7 @@ import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT, isActionCancelled, setCustomAction } from '@/lib/canvas/pointerAction'
-import {
-  applyConnections,
-  findConnection,
-  settleConnections,
-  showConnection,
-  type Connection,
-} from '@/lib/connectors/connecting'
-import { stretchLine } from '@/lib/connectors/elbowConnector'
+import { findConnection, showConnection } from '@/lib/connectors/connecting'
 import { isMetaOrCtrlHeld } from '@/lib/dom/platform'
 import { addDraft, releaseDraft } from '@/lib/editor/drafts'
 import {
@@ -19,25 +12,18 @@ import {
   isPrimaryDown,
   toDrawPoint,
 } from '@/lib/editor/drawing'
-import {
-  createPointSnapper,
-  getLineEnd,
-  snapLineEnd,
-  type PointSnapper,
-} from '@/lib/editor/pointSnap'
+import { pullLineEnd, type FixedEnd } from '@/lib/editor/lineEnd'
+import { createPointSnapper } from '@/lib/editor/pointSnap'
 import { createLinear, isLineTool } from '@/lib/editor/shapeFactory'
 import { showSnapGuides } from '@/lib/editor/snapGuides'
-import { boxOfPoints } from '@/lib/geometry/absolute'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
 
 interface Draft {
   line: fabric.Path
   pressed: Point2D
-  start: Point2D
-  snap: PointSnapper
-  // 描き始めた所にあった、つながる相手
-  from: Connection | null
+  // 描き始めた端
+  start: FixedEnd
   released: Point2D
   // クリックで始点を置き、終点のクリックを待っているか
   isWaitingEnd: boolean
@@ -65,22 +51,14 @@ export const useLineTools = (canvas: fabric.Canvas | null) => {
 
     const update = (e: Event) => {
       if (!draft) return
-      const { line, start, from, snap } = draft
       const pointer = canvas.getPointer(e)
-      const end = getLineEnd(e as MouseEvent, start, pointer)
-      const found = findConnection(canvas, end, line)
-      const settled = settleConnections({ start: from, end: found })
-      const to = isMetaOrCtrlHeld(e) ? null : settled.end
-      applyConnections(line, { start: settled.start, end: to })
-      const isWithin = !!from && found?.target === from.target
-      const free = to
-        ? null
-        : snapLineEnd(canvas, snap, { e: e as MouseEvent, fixed: start, end, isWithin })
-      const point = free?.point ?? end
-      stretchLine(line, start, point)
-      showSnapGuides(canvas, free && { lines: free.guidesFor(boxOfPoints([start, point])) })
+      pullLineEnd(canvas, draft.line, {
+        which: 'end',
+        fixed: draft.start,
+        e: e as MouseEvent,
+        pointer,
+      })
       draft.released = pointer
-      showConnection(canvas, to)
       canvas.requestRenderAll()
     }
 
@@ -95,9 +73,10 @@ export const useLineTools = (canvas: fabric.Canvas | null) => {
       const pressed = canvas.getPointer(event.e)
       const from = connectionAt(event.e, toDrawPoint(pressed))
       const snap = createPointSnapper(canvas)
-      const start = from ? toDrawPoint(pressed) : snap(event.e, pressed).point
-      const line = createLinear(tool, start, start, getDrawStyle())
-      draft = { line, pressed, start, snap, from, released: pressed, isWaitingEnd: false }
+      const point = from ? toDrawPoint(pressed) : snap(event.e, pressed).point
+      const line = createLinear(tool, point, point, getDrawStyle())
+      const start = { point, connection: from, under: from?.target ?? null, snap }
+      draft = { line, pressed, start, released: pressed, isWaitingEnd: false }
       setCustomAction(canvas, true)
       addDraft(canvas, line)
       showConnection(canvas, from)

@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import type { HistorySnapshot } from '../slices/historySlice'
 import { useCanvasStore } from '../store'
 import { getEditingOwner } from '../text/editingOwner'
 import { applyLatestInput, getInputSteps, stepInput } from '../text/inputHistory'
@@ -11,6 +12,19 @@ const isWritingBlank = (canvas: fabric.Canvas): boolean => {
   return !!editor && !getEditingOwner(editor) && !editor.text?.trim()
 }
 
+// いまの状態として記録してあるもの
+const getRecorded = (): HistorySnapshot | undefined => {
+  const { history, historyIndex } = useCanvasStore.getState()
+  return history[historyIndex]
+}
+
+// まだ記録していない要素（置いてすぐの付箋など）に書いているか
+const isWritingUnrecorded = (canvas: fabric.Canvas): boolean => {
+  const editor = getActiveEditor(canvas)
+  const owner = editor && (getEditingOwner(editor) ?? editor)
+  return !!owner && !getRecorded()?.layers.some((l) => l.objectId === owner.data?.id)
+}
+
 // 書いている途中は、入力を続けたまま、打った分を戻す。
 // 打った分を戻し終えたら、書いている文字を確定して、ボードの操作を戻す
 export const undoCommand: Command = {
@@ -21,14 +35,13 @@ export const undoCommand: Command = {
     if (stepInput(canvas, 'undo')) return
     const isBlank = isWritingBlank(canvas)
     // 打った分を戻し終えて、さらに戻すときも、打った文をやり直せるように、書いた後の状態を記録しておく。
-    // 書く前の変更とは別の回にするため、先に区切る
     if (getInputSteps(canvas).redo) {
-      if (!isBlank) state.flushHistory()
-      const { historyIndex } = useCanvasStore.getState()
+      // 置いたことと書いたことは、別の回にする。ほかの変更は、書き始める前の操作で記録してある
+      if (!isBlank && isWritingUnrecorded(canvas)) state.flushHistory()
+      const before = getRecorded()
       applyLatestInput(canvas)
       state.commitEdits()
-      const after = useCanvasStore.getState()
-      if (after.historyIndex > historyIndex) after.undo()
+      if (getRecorded() !== before) useCanvasStore.getState().undo()
       if (!isBlank) useCanvasStore.getState().undo()
       return
     }

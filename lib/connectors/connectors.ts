@@ -147,6 +147,16 @@ export const headsOf = (obj: fabric.Object): { start: boolean; end: boolean } =>
   end: isArrowObject(obj) && obj.data?.heads !== 'none',
 })
 
+// つながった端から伸びる線の、向きの基準になる点。場所を決めていない端は、相手の中心から伸びる
+export const getAimPoint = (
+  line: fabric.Object,
+  which: keyof ConnectorEnds,
+  { target, end }: { target: fabric.Object; end: ConnectorEnd }
+): Point2D => {
+  const outline = getOutline(target)
+  return fixedPoint(outline, end, headsOf(line)[which] ? HEAD_GAP : 0) ?? outline.center
+}
+
 const redrawStraight = (
   obj: fabric.Object,
   ends: ConnectorEnds,

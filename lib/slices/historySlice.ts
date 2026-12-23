@@ -33,7 +33,7 @@ const HISTORY_DELAY_MS = 300
 const SELECTING_TOOLS = new Set<Tool>(['select', 'hand'])
 
 // Undo/Redo用の履歴スナップショット
-interface HistorySnapshot {
+export interface HistorySnapshot {
   board: BoardRecord
   layers: Layer[]
   components: ComponentDefinition[]

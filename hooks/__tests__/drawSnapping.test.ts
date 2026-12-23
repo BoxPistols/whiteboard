@@ -240,6 +240,21 @@ describe('囲むように描いた図形', () => {
     expect(orderOf()).toEqual(['hidden', 'card', drawn.data?.id, 'shown'])
   })
 
+  it('グループにしたカードに隠れて見えない要素も、囲んだことにしない', () => {
+    addBox(420, 320, 20, 20, 'hidden')
+    const parts = [addBox(300, 200, 500, 400, 'face'), addBox(310, 210, 20, 20, 'mark')]
+    canvas.remove(...parts)
+    const card = new fabric.Group(parts, { data: { id: 'card' } })
+    canvas.add(card)
+    const over = draw('rectangle', { x: 400, y: 300 }, { x: 600, y: 380 })
+    expect(orderOf()).toEqual(['hidden', 'card', over.data?.id])
+    // 透けて見えるときは、囲んだものとして奥に入れる
+    canvas.remove(over)
+    card.set({ opacity: 0.5 })
+    const under = draw('rectangle', { x: 400, y: 300 }, { x: 600, y: 380 })
+    expect(orderOf()).toEqual([under.data?.id, 'hidden', 'card'])
+  })
+
   it('描いている途中で囲まなくなったら、手前へ戻る', () => {
     addBox(400, 300, 50, 50, 'a')
     store().setSelectedTool('rectangle')

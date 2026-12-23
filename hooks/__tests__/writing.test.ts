@@ -178,6 +178,23 @@ describe('書いている途中で次の操作をする', () => {
     expect(labelOf('box')).toBe('大事な文')
   })
 
+  it('記録が上限に達していても、取り消した文が、続けて取り消したときに戻らない', async () => {
+    addShape('a')
+    await wait(SETTLED_MS)
+    const box = objectOf('a')
+    for (let i = 0; i < 101; i += 1) {
+      box.set({ left: i + 1 })
+      store().saveHistory()
+    }
+    const full = store().history.length
+    startTextEditing(canvas, box)
+    typeByKeys('書いた文')
+    await undo()
+    await undo()
+    expect(store().history).toHaveLength(full)
+    expect(labelOf('a') ?? '').toBe('')
+  })
+
   it('消した後に取り消すと、書いた文字も一緒に戻る', async () => {
     startTextEditing(canvas, addShape('a'))
     type('こんにちは')
@@ -416,6 +433,21 @@ describe('部品の中の文字を書く', () => {
     await undo()
     const [restored] = canvas.getObjects().filter(isInstance)
     expect(restored.data?.overrides).toBeUndefined()
+  })
+
+  it('書いている途中で取り消し続けても、何も変わらない回は混ざらない', async () => {
+    const { instance, node } = await createLabelledInstance()
+    startTextEditing(canvas, node, { instance })
+    typeByKeys('書き直した文')
+    await wait(SETTLED_MS)
+    const count = store().history.length
+    await undo()
+    await undo()
+    expect(store().history).toHaveLength(count + 1)
+    await redo()
+    await redo()
+    const [restored] = canvas.getObjects().filter(isInstance)
+    expect(JSON.stringify(restored.data?.overrides)).toContain('書き直した文')
   })
 
   it('書き直して元の文に戻すと、変更した印が付かない', async () => {

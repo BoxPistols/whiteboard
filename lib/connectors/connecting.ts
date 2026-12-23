@@ -18,7 +18,7 @@ import {
   type Outline,
 } from './connectorGeometry'
 import type { AnchorSide, ConnectorEnd } from './connectorTypes'
-import { canConnectTo, indexTargets, setConnectorEnd } from './connectors'
+import { canConnectTo, indexTargets } from './connectors'
 
 export interface Connection {
   target: fabric.Object
@@ -122,11 +122,6 @@ export const settleConnections = ({ start, end }: LineConnections): LineConnecti
     start: isBeneath(start, end) ? null : start,
     end: isBeneath(end, start) ? null : end,
   }
-}
-
-export const applyConnections = (line: fabric.Object, { start, end }: LineConnections): void => {
-  setConnectorEnd(line, 'start', start?.end)
-  setConnectorEnd(line, 'end', end?.end)
 }
 
 const hints = new WeakMap<fabric.Canvas, Connection>()

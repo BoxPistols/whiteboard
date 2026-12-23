@@ -1,5 +1,5 @@
 import type { fabric } from 'fabric'
-import { isOpaque } from '../canvas/visibleLines'
+import { isOpaque, visibleChildrenOf } from '../canvas/visibleLines'
 import { getOutline, isInsideOutline } from '../connectors/connectorGeometry'
 import { frameAt } from '../frames/frames'
 import {
@@ -9,6 +9,7 @@ import {
   getSceneBox,
   type SceneBox,
 } from '../geometry/absolute'
+import type { Point2D } from '../geometry/linear'
 import { isInOpenGroup } from '../groups/groupEditing'
 
 // 囲んだ要素より、これだけは大きいこと（ボード上の px）。同じ大きさで重ねて描いた図形まで
@@ -19,12 +20,23 @@ const isAround = (outer: SceneBox, inner: SceneBox): boolean =>
   boxContainsBox(outer, inner) &&
   Math.max(outer.width - inner.width, outer.height - inner.height) >= MIN_ROOM
 
-// 写真やカードなど、手前にある cover に隠れて、まったく見えていないか
-const isHiddenBy = (cover: fabric.Object, obj: fabric.Object): boolean => {
-  if (cover.visible === false || cover.excludeFromExport || !isOpaque(cover)) return false
+// 手前にある cover の、透けて見えない面が、点をすべて覆っているか。
+// グループや部品では、中のどれか1つで覆っていればよい（切り抜いたものは、見えている形が分からないため数えない）
+const isCovering = (cover: fabric.Object, points: Point2D[]): boolean => {
+  if (cover.type === 'group') {
+    const isWhole = (cover.opacity ?? 1) === 1 && !cover.clipPath
+    return isWhole && visibleChildrenOf(cover).some((child) => isCovering(child, points))
+  }
+  if (!isOpaque(cover)) return false
   const outline = getOutline(cover)
-  return cornersOfBox(getSceneBox(obj)).every((corner) => isInsideOutline(outline, corner))
+  return points.every((point) => isInsideOutline(outline, point))
 }
+
+// 写真やカードなど、手前にある cover に隠れて、まったく見えていないか
+const isHiddenBy = (cover: fabric.Object, obj: fabric.Object): boolean =>
+  cover.visible !== false &&
+  !cover.excludeFromExport &&
+  isCovering(cover, cornersOfBox(getSceneBox(obj)))
 
 // 囲んでいる要素のうち、いちばん奥のもの。box の中心が載っているフレームより奥の要素は、
 // フレームに隠れて見えていないため数えない。写真やカードの下に隠れているものも同じ
