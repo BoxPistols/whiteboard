@@ -6,6 +6,7 @@ import { useWritingFocus } from '@/hooks/canvas/useWritingFocus'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { createSticky } from '@/lib/editor/sticky'
 import { useCanvasStore } from '@/lib/store'
+import { createTextAt } from '@/lib/text/createText'
 import { startTextEditing } from '@/lib/text/inlineEditor'
 import { getActiveEditor } from '@/lib/text/writing'
 import { setupCanvasContext } from '@/tests/canvasContext'
@@ -204,5 +205,85 @@ describe('書いている途中のキー', () => {
     useCanvasStore.setState({ showShortcutsModal: true, zoom: 150 })
     expect(press('0', { metaKey: true, code: 'Digit0' }).defaultPrevented).toBe(false)
     expect(store().zoom).toBe(150)
+  })
+})
+
+describe('書いている途中の取り消し', () => {
+  const undo = () => press('z', { metaKey: true, code: 'KeyZ' })
+  const redo = () => press('z', { metaKey: true, shiftKey: true, code: 'KeyZ' })
+  const settle = () => vi.advanceTimersByTimeAsync(1000)
+
+  it('打った分から順に戻り、入力は続く', () => {
+    writeSticky()
+    type('買う物')
+    type('、牛乳')
+    undo()
+    expect(labels()[0]).toBe('買う物')
+    expect(getActiveEditor(canvas)).not.toBeNull()
+    redo()
+    expect(labels()[0]).toBe('買う物、牛乳')
+    undo()
+    type('、卵')
+    redo()
+    expect(labels()[0]).toBe('買う物、卵')
+  })
+
+  it('間を空けずに打った分は、まとめて戻る', () => {
+    writeSticky()
+    type('あ')
+    for (const character of ['い', 'う', 'え']) {
+      const input = textarea()
+      input.dispatchEvent(new Event('beforeinput'))
+      input.setRangeText(character, input.value.length, input.value.length, 'end')
+      input.dispatchEvent(new InputEvent('input', { inputType: 'insertText' }))
+      vi.advanceTimersByTime(100)
+    }
+    undo()
+    expect(labels()[0]).toBe('あ')
+  })
+
+  it('変換は1回で戻り、やめた変換は残らない', () => {
+    writeSticky()
+    type('前')
+    const compose = (...steps: string[]) => {
+      const input = textarea()
+      const start = input.value.length
+      input.dispatchEvent(new CompositionEvent('compositionstart'))
+      for (const text of steps) {
+        input.dispatchEvent(new Event('beforeinput'))
+        input.setRangeText(text, start, input.value.length, 'end')
+        input.dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText' }))
+        vi.advanceTimersByTime(900)
+      }
+      input.dispatchEvent(new CompositionEvent('compositionend'))
+    }
+    compose('に', 'にほ', '日本')
+    compose('ご', '')
+    undo()
+    expect(textarea().value).toBe('前')
+  })
+
+  it('打った分を戻し終えたら、ボードの操作を戻す', async () => {
+    writeSticky()
+    store().flushHistory()
+    type('あ')
+    undo()
+    expect(labels()[0]).toBe('')
+    expect(getActiveEditor(canvas)).not.toBeNull()
+    undo()
+    await settle()
+    expect(canvas.getObjects()).toHaveLength(0)
+  })
+
+  it('置いただけの文字は、それだけを取り除く', async () => {
+    store().insertObjects([createSticky({ x: 200, y: 200 }, YELLOW)])
+    store().flushHistory()
+    const text = createTextAt({ x: 500, y: 200 })
+    store().insertObjects([text], { record: false })
+    startTextEditing(canvas, text)
+    undo()
+    await settle()
+    expect(getActiveEditor(canvas)).toBeNull()
+    expect(canvas.getObjects()).toHaveLength(1)
   })
 })

@@ -12,6 +12,8 @@ import { focusEditor, getActiveEditor } from '@/lib/text/writing'
 const CLIPBOARD_ACTIONS = new Set(['copy', 'cut', 'paste'])
 // どの欄で打っている間も使う操作。ブラウザの拡大の代わりに、ボードの倍率を変える
 const TYPING_ACTIONS = new Set(['zoomIn', 'zoomOut', 'resetZoom'])
+// ボードの文字を書いている間に使う操作。どれも、書いている文字を終わらせない
+const WRITING_ACTIONS = new Set([...TYPING_ACTIONS, 'undo', 'redo', 'toggleBold'])
 // ボタンなどにフォーカスがあるときは、その部品の操作に使うキー
 const CONTROL_KEYS = new Set(['Enter', ' ', 'Tab'])
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'])
@@ -21,6 +23,15 @@ const REPEATABLE = /^(nudge:|undo$|redo$|zoomIn$|zoomOut$|selectNext$|selectPrev
 
 const isControlKey = (e: KeyboardEvent): boolean =>
   CONTROL_KEYS.has(e.key) && isActivatableTarget(e.target)
+
+// 打っている間に使ってよい操作。文字の欄を使っていないときは null
+const getTypingActions = (
+  target: EventTarget | null,
+  editor: fabric.IText | null
+): Set<string> | null => {
+  if (isTypingTarget(target) && target !== editor?.hiddenTextarea) return TYPING_ACTIONS
+  return editor ? WRITING_ACTIONS : null
+}
 
 // 書いている文字へキーを渡す。文字は入力欄へそのまま入り、矢印や Esc は fabric が処理する
 const passToEditor = (editor: fabric.IText, e: KeyboardEvent): void => {
@@ -39,8 +50,8 @@ export const useKeyboardShortcuts = () => {
       const action = isImeKey(e) ? null : findShortcutAction(e, shortcuts)
       const isHeld = e.metaKey || e.ctrlKey
 
-      const isTyping = !!editor || isTypingTarget(e.target)
-      if (isTyping && !(action && isHeld && TYPING_ACTIONS.has(action))) {
+      const allowed = getTypingActions(e.target, editor)
+      if (allowed && !(action && isHeld && allowed.has(action))) {
         if (editor && !isTypingTarget(e.target)) passToEditor(editor, e)
         return
       }

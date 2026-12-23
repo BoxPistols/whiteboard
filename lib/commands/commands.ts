@@ -11,6 +11,7 @@ import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
 import type { AlignMode } from '../slices/editSlice'
 import type { Command, CommandContext, CommandTable } from './commandTypes'
+import { redoCommand, undoCommand } from './history'
 import { lockCommand, hideCommand } from './lockHide'
 import {
   canCloseSelection,
@@ -89,14 +90,8 @@ const restack = (mode: StackMode): Command => ({
 })
 
 const editCommands: CommandTable = {
-  undo: {
-    isEnabled: ({ state }) => state.canUndo(),
-    run: ({ state }) => state.undo(),
-  },
-  redo: {
-    isEnabled: ({ state }) => state.canRedo(),
-    run: ({ state }) => state.redo(),
-  },
+  undo: undoCommand,
+  redo: redoCommand,
   copy: {
     isEnabled: hasSelection,
     run: ({ state }) => {

@@ -10,6 +10,7 @@ import { isSticky } from '@/lib/label/shapeLabel'
 import { useCanvasStore } from '@/lib/store'
 import { getEditingOwner } from '@/lib/text/editingOwner'
 import { getTextSession } from '@/lib/text/inlineEditor'
+import { trackInputHistory } from '@/lib/text/inputHistory'
 import { fitTextWidth } from '@/lib/text/textObject'
 import { isTextObject } from '@/lib/text/textTypes'
 import { getActiveEditor, stopTextEditing } from '@/lib/text/writing'
@@ -59,7 +60,9 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
     // 何も書かずに終えた文字は、ボードに残さない。
     // fabric が続けて出すイベントは、ボードにあることを前提にしているため、その前に取り除く
     const handleEditingEntered = ({ target }: CanvasEvent) => {
-      if (!isTextObject(target) || getEditingOwner(target)) return
+      if (!isTextObject(target)) return
+      if (target.hiddenTextarea) trackInputHistory(target.hiddenTextarea)
+      if (getEditingOwner(target)) return
       const handleExit = () => {
         target.off('editing:exited', handleExit)
         if (target.text?.trim()) return
