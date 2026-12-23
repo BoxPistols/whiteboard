@@ -63,6 +63,12 @@ export const findNode = (instance: fabric.Object, key: string): fabric.Object | 
   return found ?? search(instance, head, true)
 }
 
+// 背景と本文が別の要素だった頃の、本文の方を指すキーか
+export const isLegacyTextKey = (obj: fabric.Object, key: string): boolean => {
+  const legacyNodeId = obj.data?.label?.legacyNodeId
+  return !!legacyNodeId && key.split(PATH_SEPARATOR).pop() === legacyNodeId
+}
+
 // ほかの要素を ID で指している所（線のつながりと、フレームの中身）を、付け直した ID に合わせる
 const remapReferences = (
   { connect: ends, frame, ...data }: ObjectData,

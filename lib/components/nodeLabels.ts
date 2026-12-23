@@ -16,10 +16,3 @@ export const labelNodes = (nodes: SerializedObject[]): string[] => {
     return same.length > 1 ? `${type} ${same.indexOf(node) + 1}` : type
   })
 }
-
-// 色の上書きを塗りに当てるか（線やフリーハンドのように塗りが無いものは線の色）
-export const isPaintedWithFill = (node: SerializedObject): boolean =>
-  node.type !== 'line' &&
-  typeof node.fill === 'string' &&
-  node.fill !== '' &&
-  node.fill !== 'transparent'

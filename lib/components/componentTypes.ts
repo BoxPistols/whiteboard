@@ -4,8 +4,11 @@ import type { FrameLayout } from '../frames/frameTypes'
 // インスタンスごとの上書き。要素の nodeId をキーに持つ
 export interface NodeOverride {
   text?: string
+  // 塗り。文字だけの要素では、文字の色
   fill?: string
   stroke?: string
+  // 図形の中や線の上の文字の色
+  textFill?: string
 }
 export type InstanceOverrides = Record<string, NodeOverride>
 

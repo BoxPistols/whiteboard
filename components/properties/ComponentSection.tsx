@@ -8,47 +8,50 @@ import PanelSection from '@/components/ui/PanelSection'
 import TextInput from '@/components/ui/TextInput'
 import { canRunCommand, runCommand } from '@/lib/commands/commands'
 import { COMPONENT_LABELS } from '@/lib/components/componentConstants'
-import type { InstanceOverrides } from '@/lib/components/componentTypes'
-import { isPaintedWithFill, labelNodes } from '@/lib/components/nodeLabels'
-import { listEditableNodes, type EditableNode } from '@/lib/components/nodePaths'
+import { resolveVariant } from '@/lib/components/instance'
+import { readOverrideFields, type OverrideField } from '@/lib/components/overrideFields'
 import { useCanvasStore, type ObjectProperties } from '@/lib/store'
 import { getActiveTarget } from '@/lib/text/editingOwner'
-import { isTextNode } from '@/lib/text/textTypes'
 
 interface OverrideRowProps {
-  item: EditableNode
-  label: string
-  overrides: InstanceOverrides
+  field: OverrideField
 }
 
 // 部品の中の要素1つ分の、ここだけの色と文字
-function OverrideRow({ item: { key: nodeKey, node }, label, overrides }: OverrideRowProps) {
+function OverrideRow({ field }: OverrideRowProps) {
+  const { nodeKey, label, colors, text, isTextOnly } = field
   const setInstanceOverride = useCanvasStore((s) => s.setInstanceOverride)
-  const override = overrides[nodeKey]
-  const isText = isTextNode(node)
-  const key = isText || isPaintedWithFill(node) ? 'fill' : 'stroke'
-  const text = String(node.data?.label?.text ?? node.text ?? '')
+  const input = text !== undefined && (
+    <TextInput
+      isMultiline
+      label={label}
+      value={text}
+      onCommit={(next) => setInstanceOverride(nodeKey, { text: next })}
+    />
+  )
 
   return (
-    <li className="flex items-start gap-1.5">
-      <ColorButton
-        label={`${label}${COMPONENT_LABELS.colorOf}`}
-        face={isText ? 'text' : key}
-        side="bottom"
-        align="end"
-        value={String(override?.[key] ?? node[key] ?? '')}
-        onChange={(color) => setInstanceOverride(nodeKey, { [key]: color })}
-      />
-      {isText || text ? (
-        <TextInput
-          isMultiline
-          label={label}
-          value={override?.text ?? text}
-          onCommit={(next) => setInstanceOverride(nodeKey, { text: next })}
-        />
-      ) : (
-        <span className="self-center text-sm text-sub">{label}</span>
-      )}
+    <li className="space-y-1">
+      <div className="flex items-start gap-1">
+        {/* 文字だけの要素は、書いてある文字で見分けられるため、名前を出さずに1行に収める */}
+        {isTextOnly ? (
+          input
+        ) : (
+          <span className="min-w-0 flex-1 self-center truncate text-sm">{label}</span>
+        )}
+        {colors.map((color) => (
+          <ColorButton
+            key={color.key}
+            label={`${label}${color.label}`}
+            face={color.face}
+            side="bottom"
+            align="end"
+            value={color.value}
+            onChange={(next) => setInstanceOverride(nodeKey, { [color.key]: next })}
+          />
+        ))}
+      </div>
+      {!isTextOnly && input}
     </li>
   )
 }
@@ -64,12 +67,11 @@ export default function ComponentSection({ props }: ComponentSectionProps) {
   const isEditing = useCanvasStore((s) => !!s.componentEdit)
   if (!componentId) return null
 
-  // 上書きのたびに props が作り直されるため、描画時に選択中の要素から読めば最新になる
+  // 上書きや明暗の切り替えのたびに props が作り直されるため、描画時に選択中の要素から読めば最新になる
   const canvas = useCanvasStore.getState().fabricCanvas
-  const overrides: InstanceOverrides = getActiveTarget(canvas)?.data?.overrides ?? {}
-  const content = definition?.variants?.find((v) => v.id === variantId) ?? definition
-  const nodes = content ? listEditableNodes(content.node) : []
-  const labels = labelNodes(nodes.map(({ node }) => node))
+  const fields = definition
+    ? readOverrideFields(resolveVariant(definition, variantId).node, getActiveTarget(canvas))
+    : []
   // 出たり消えたりしても見出しの高さが変わらないよう、余白を打ち消す（下の欄を押し損ねないため）
   const reset = canRunCommand('resetInstance') && (
     <Button
@@ -109,13 +111,13 @@ export default function ComponentSection({ props }: ComponentSectionProps) {
             {COMPONENT_LABELS.detach}
           </Button>
         </div>
-        {nodes.length === 0 && reset}
+        {fields.length === 0 && reset}
       </PanelSection>
-      {nodes.length > 0 && (
+      {fields.length > 0 && (
         <PanelSection title={COMPONENT_LABELS.overrides} action={reset}>
-          <ul className="space-y-1.5">
-            {nodes.map((item, i) => (
-              <OverrideRow key={item.key} item={item} label={labels[i]} overrides={overrides} />
+          <ul className="space-y-2">
+            {fields.map((field) => (
+              <OverrideRow key={field.nodeKey} field={field} />
             ))}
           </ul>
         </PanelSection>

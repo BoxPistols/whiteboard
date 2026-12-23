@@ -23,6 +23,7 @@ import type {
   NodeOverride,
 } from './componentTypes'
 import { layoutGroup } from './instanceLayout'
+import { foldLegacyKeys } from './legacyOverrides'
 import { findNode, isInstance, normalizeNodes } from './nodePaths'
 
 const THUMBNAIL_SIZE = 192
@@ -78,7 +79,7 @@ const setNodeText = (obj: fabric.IText, text: string, siblings: fabric.Object[])
 }
 
 // 上書きした色は、トークンの反映でも明暗の切り替えでも変えない
-const paintNode = (target: fabric.Object, { fill, stroke }: NodeOverride): void => {
+const paintNode = (target: fabric.Object, { fill, stroke, textFill }: NodeOverride): void => {
   const lineColor = stroke ?? fill
   // 線と矢印は、軸と矢じりを同じ色に保つ
   const colors = isLinearObject(target) ? { fill: lineColor, stroke: lineColor } : { fill, stroke }
@@ -88,6 +89,13 @@ const paintNode = (target: fabric.Object, { fill, stroke }: NodeOverride): void 
     dropTokenRefs(target, key)
     if (target.data) target.data = { ...target.data, baseTheme: undefined }
   })
+  const label = target.data?.label
+  if (textFill === undefined || !label) return
+  target.data = {
+    ...target.data,
+    label: { ...label, fill: textFill, baseFill: textFill, baseTheme: undefined },
+  }
+  dropTokenRefs(target, 'textFill')
 }
 
 const applyNodeOverride = (group: fabric.Object, key: string, override: NodeOverride): void => {
@@ -122,8 +130,8 @@ export const buildInstance = async (
 ): Promise<fabric.Object> => {
   const content = resolveVariant(definition, placement.variantId)
   const [group] = await enliven([content.node])
-  const { left, top, angle, opacity, flipX, flipY, overrides, size, styleScale, lockAspect } =
-    placement
+  const { left, top, angle, opacity, flipX, flipY, size, styleScale, lockAspect } = placement
+  const overrides = placement.overrides && foldLegacyKeys(group, placement.overrides)
   group.set({
     data: {
       id: placement.id,
