@@ -9,7 +9,6 @@ import { pasteFromMenu, writeSystemClipboard } from '../editor/systemClipboard'
 import { DEFAULT_LAYOUT, isFrame } from '../frames/frames'
 import { useCanvasStore } from '../store'
 import { getActiveTarget } from '../text/editingOwner'
-import { stopTextEditing } from '../text/inlineEditor'
 import type { AlignMode } from '../slices/editSlice'
 import type { Command, CommandContext, CommandTable } from './commandTypes'
 import {
@@ -55,14 +54,6 @@ const isEditingComponent = ({ state }: CommandContext): boolean => !!state.compo
 const contentsOf = ({ canvas }: CommandContext) =>
   getSelectedRoots(canvas).filter((o) => !isFrame(o))
 
-// 書いている途中の文字を、確定してから実行する。確定しないと、書いた分が記録に残らない
-const afterWriting =
-  (run: Command['run']): Command['run'] =>
-  (context) => {
-    stopTextEditing(context.canvas)
-    run(context)
-  }
-
 const toolCommands: CommandTable = Object.fromEntries(
   TOOLS.map((tool): [string, Command] => [
     `setTool:${tool}`,
@@ -76,6 +67,7 @@ const nudgeCommands: CommandTable = Object.fromEntries(
       `nudge:${direction}${isBig ? ':big' : ''}`,
       {
         isEnabled: hasSelection,
+        isContinuous: true,
         run: ({ state }) => state.moveSelectedObject(direction, isBig),
       },
     ])
@@ -100,11 +92,11 @@ const restack = (mode: StackMode): Command => ({
 const editCommands: CommandTable = {
   undo: {
     isEnabled: ({ state }) => state.canUndo(),
-    run: afterWriting(({ state }) => state.undo()),
+    run: ({ state }) => state.undo(),
   },
   redo: {
     isEnabled: ({ state }) => state.canRedo(),
-    run: afterWriting(({ state }) => state.redo()),
+    run: ({ state }) => state.redo(),
   },
   copy: {
     isEnabled: hasSelection,
@@ -192,7 +184,7 @@ const structureCommands: CommandTable = {
   createComponent: {
     isEnabled: (context) =>
       contentsOf(context).length > 0 && !isInstance(context.active) && !isEditingComponent(context),
-    run: afterWriting(({ state }) => state.createComponentFromSelection()),
+    run: ({ state }) => void state.createComponentFromSelection(),
   },
   editComponent: {
     isEnabled: (context) => isInstance(context.active) && !isEditingComponent(context),
@@ -205,13 +197,17 @@ const structureCommands: CommandTable = {
 }
 
 const viewCommands: CommandTable = {
-  resetZoom: { run: ({ state }) => state.resetZoom() },
-  zoomIn: { run: ({ state }) => state.zoomIn() },
-  zoomOut: { run: ({ state }) => state.zoomOut() },
-  zoomToFit: { run: ({ state }) => state.zoomToFit() },
-  zoomToSelection: { isEnabled: hasSelection, run: ({ state }) => state.zoomToSelection() },
-  showShortcuts: { run: ({ state }) => state.setShowShortcutsModal(true) },
-  togglePanels: { run: () => toggleAllPanels() },
+  resetZoom: { isContinuous: true, run: ({ state }) => state.resetZoom() },
+  zoomIn: { isContinuous: true, run: ({ state }) => state.zoomIn() },
+  zoomOut: { isContinuous: true, run: ({ state }) => state.zoomOut() },
+  zoomToFit: { isContinuous: true, run: ({ state }) => state.zoomToFit() },
+  zoomToSelection: {
+    isEnabled: hasSelection,
+    isContinuous: true,
+    run: ({ state }) => state.zoomToSelection(),
+  },
+  showShortcuts: { isContinuous: true, run: ({ state }) => state.setShowShortcutsModal(true) },
+  togglePanels: { isContinuous: true, run: () => toggleAllPanels() },
 }
 
 // 操作の一覧。キー・右クリックメニュー・ツールバーは、すべてここを通して実行する
@@ -238,9 +234,11 @@ export const canRunCommand = (id: string): boolean => {
 
 // 実行できたら true を返す
 export const runCommand = (id: string, at?: CommandContext['at']): boolean => {
+  if (!canRunCommand(id)) return false
   const command = COMMANDS[id]
+  if (!command.isContinuous) useCanvasStore.getState().commitEdits()
+  // 空の文字を書きかけていたときなど、確定した後では対象が無くなっていることがある
   const context = contextOf(at)
-  if (!command || !context || command.isEnabled?.(context) === false) return false
-  command.run(context)
+  if (context && command.isEnabled?.(context) !== false) command.run(context)
   return true
 }

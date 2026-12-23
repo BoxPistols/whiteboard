@@ -202,6 +202,7 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     canvas.fire('object:modified', { target })
   },
   resetInstanceOverrides: async () => {
+    get().commitEdits()
     const canvas = get().fabricCanvas
     const active = getActiveTarget(canvas)
     if (!canvas || !isInstance(active)) return

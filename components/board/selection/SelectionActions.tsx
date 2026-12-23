@@ -27,7 +27,7 @@ import { COMPONENT_LABELS } from '@/lib/components/componentConstants'
 import { PANEL_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
 import { togglePanel } from '@/lib/editor/panels'
 import { useCanvasStore, type ObjectProperties } from '@/lib/store'
-import { stopTextEditing } from '@/lib/text/inlineEditor'
+import { stopTextEditing } from '@/lib/text/writing'
 import StyleActions from './StyleActions'
 
 const MIN_DISTRIBUTE = 3

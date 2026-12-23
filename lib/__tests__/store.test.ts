@@ -503,6 +503,7 @@ describe('Canvas Store', () => {
       ({
         toJSON: () => ({ objects: [{ id: 'live' }] }),
         getObjects: () => [],
+        getActiveObject: () => null,
         renderAll: () => {},
       }) as unknown as fabric.Canvas
 

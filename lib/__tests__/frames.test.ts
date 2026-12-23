@@ -196,6 +196,24 @@ describe('フレームを作る', () => {
     expectBox(b, box(300, 200, 100, 50))
   })
 
+  it('グループの中を編集しているときに描いても、グループには入らず、グループごと囲む', () => {
+    selectObjects(canvas, [
+      addShape('a', box(100, 100, 50, 50)),
+      addShape('b', box(200, 100, 50, 50)),
+    ])
+    store().groupSelection()
+    const group = canvas.getActiveObject()!.data!.id!
+    store().revealObject('a')
+    // 描いている間は、ボードに載っている
+    const frame = createBoxShape('frame', box(50, 50, 300, 200), STYLE)
+    frame.data = { ...frame.data, id: 'frame' }
+    canvas.add(frame)
+    store().addFrame(frame)
+    expect(store().openGroupIds).toEqual([])
+    expect(stack()).toEqual(['frame', group])
+    expect(frameOf(group)).toBe('frame')
+  })
+
   it('フレームだけを選んでいるときは、囲んでも何も増えない', () => {
     selectObjects(canvas, [addFrame('frame', box(0, 0, 200, 150))])
     store().frameSelection()

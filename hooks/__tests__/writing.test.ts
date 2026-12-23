@@ -1,0 +1,286 @@
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fabric } from 'fabric'
+import { useActionBoundary } from '@/hooks/canvas/useActionBoundary'
+import { useInlineText } from '@/hooks/canvas/useInlineText'
+import { useIsWriting } from '@/hooks/canvas/useIsWriting'
+import { usePageSync } from '@/hooks/canvas/usePageSync'
+import { runCommand } from '@/lib/commands/commands'
+import { isInstance } from '@/lib/components/nodePaths'
+import { selectObjects } from '@/lib/editor/objectGraph'
+import { selectedObjectsOf } from '@/lib/editor/objectProps'
+import { createBoxShape, type DrawStyle } from '@/lib/editor/shapeFactory'
+import { useCanvasStore } from '@/lib/store'
+import { createTextAt } from '@/lib/text/createText'
+import { getActiveTarget } from '@/lib/text/editingOwner'
+import { startTextEditing } from '@/lib/text/inlineEditor'
+import { getActiveEditor } from '@/lib/text/writing'
+import { setupCanvasContext } from '@/tests/canvasContext'
+
+vi.mock('@/lib/storage', () => ({
+  savePagesToDB: vi.fn().mockResolvedValue(undefined),
+  loadPagesFromDB: vi.fn().mockResolvedValue(null),
+  onSaveStatusChange: vi.fn(),
+  onSavedElsewhere: vi.fn(() => () => undefined),
+  keepUnsaved: vi.fn(() => true),
+  saveLibraryRecord: vi.fn().mockResolvedValue(undefined),
+  loadLibraryRecord: vi.fn().mockResolvedValue(null),
+}))
+
+const STYLE: DrawStyle = {
+  defaults: { fill: '#ffffff', stroke: '#111111', strokeWidth: 2, textFill: '', stickyColor: '' },
+  theme: 'light',
+}
+const SETTLED_MS = 1000
+
+const store = () => useCanvasStore.getState()
+
+let canvas: fabric.Canvas
+
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+const objectOf = (id: string) => canvas.getObjects().find((o) => o.data?.id === id)!
+const ids = () => canvas.getObjects().map((o) => o.data?.id)
+const labelOf = (id: string) => objectOf(id).data?.label?.text
+const selectedIds = () => {
+  const active = canvas.getActiveObject()
+  return active ? selectedObjectsOf(active).map((o) => o.data?.id) : []
+}
+const savedPage = (id: string) => store().pages.find((p) => p.id === id)!.canvasData ?? ''
+
+const addShape = (id: string, left = 0): fabric.Object => {
+  const rect = createBoxShape('rectangle', { left, top: 0, width: 100, height: 50 }, STYLE)
+  rect.data = { ...rect.data, id }
+  store().insertObjects([rect])
+  return rect
+}
+
+// 文字を打ち込む。書き始めたときに選ばれている文字は、置き換わる
+const type = (text: string) => {
+  const editor = getActiveEditor(canvas)!
+  editor.set({ text })
+  editor.fire('changed')
+  canvas.fire('text:changed', { target: editor })
+}
+
+const undo = async () => {
+  runCommand('undo')
+  await wait(SETTLED_MS)
+}
+
+// マウスで押して離す。押した要素の判定は、fabric に任せる
+const press = (x: number, y: number, options: MouseEventInit = {}) => {
+  const at = { clientX: x, clientY: y, bubbles: true, ...options }
+  const element = canvas.getSelectionElement()
+  window.dispatchEvent(new MouseEvent('pointerdown', at))
+  element.dispatchEvent(new MouseEvent('mousedown', at))
+  document.dispatchEvent(new MouseEvent('mouseup', at))
+}
+
+// 四角を2つまとめた部品を作り、その中の要素を返す
+const createLabelledInstance = async () => {
+  addShape('box')
+  store().revealObject('box')
+  startTextEditing(canvas, objectOf('box'))
+  type('元の文')
+  selectObjects(canvas, [objectOf('box'), addShape('other', 200)])
+  await store().createComponentFromSelection()
+  await wait(SETTLED_MS)
+  const instance = canvas.getObjects().find(isInstance) as fabric.Group
+  return { instance, node: instance.getObjects().find((o) => !!o.data?.label)! }
+}
+
+setupCanvasContext()
+beforeEach(async () => {
+  vi.useFakeTimers()
+  vi.spyOn(fabric.Object.prototype, 'toDataURL').mockReturnValue('data:,')
+  canvas = new fabric.Canvas(document.createElement('canvas'), { width: 800, height: 600 })
+  useCanvasStore.setState({
+    fabricCanvas: canvas,
+    pages: ['page-a', 'page-b'].map((id) => ({ id, name: id, canvasData: null, layers: [] })),
+    currentPageId: 'page-a',
+    loadedPageId: null,
+    pagesInitialized: true,
+    selectedTool: 'select',
+    layers: [],
+    components: [],
+    componentEdit: null,
+    openGroupIds: [],
+    history: [],
+    historyIndex: -1,
+    isUndoRedoAction: false,
+  })
+  renderHook(() => {
+    useActionBoundary(canvas)
+    useInlineText(canvas)
+    usePageSync(canvas)
+  })
+  await wait(SETTLED_MS)
+})
+afterEach(() => {
+  store().clearHistory()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  useCanvasStore.setState({ fabricCanvas: null, componentEdit: null, pagesInitialized: false })
+})
+
+describe('書いている途中で次の操作をする', () => {
+  it('取り消しでは、書いた文字だけが消え、図形は残る', async () => {
+    startTextEditing(canvas, addShape('a'))
+    type('こんにちは')
+    await undo()
+    expect(ids()).toEqual(['a'])
+    expect(labelOf('a')).toBeFalsy()
+  })
+
+  it('消した後に取り消すと、書いた文字も一緒に戻る', async () => {
+    startTextEditing(canvas, addShape('a'))
+    type('こんにちは')
+    runCommand('delete')
+    expect(ids()).toEqual([])
+    await undo()
+    expect(labelOf('a')).toBe('こんにちは')
+  })
+
+  it('別の要素を置いてから取り消しても、書いた文字は残る', async () => {
+    startTextEditing(canvas, addShape('a'))
+    type('こんにちは')
+    addShape('b', 200)
+    await undo()
+    expect(ids()).toEqual(['a'])
+    expect(labelOf('a')).toBe('こんにちは')
+  })
+
+  it('ページを切り替えても、書いた文字が元のページに残る', async () => {
+    startTextEditing(canvas, addShape('a'))
+    type('こんにちは')
+    act(() => store().setCurrentPage('page-b'))
+    await wait(SETTLED_MS)
+    expect(ids()).toEqual([])
+    expect(savedPage('page-a')).toContain('こんにちは')
+    expect(savedPage('page-b')).not.toContain('こんにちは')
+  })
+
+  it('開いているページをもう一度選んでも、書き続けられる', () => {
+    startTextEditing(canvas, addShape('a'))
+    store().setCurrentPage('page-a')
+    expect(getActiveEditor(canvas)).not.toBeNull()
+  })
+
+  it('画面を拡大しても、書き続けられる', () => {
+    startTextEditing(canvas, addShape('a'))
+    runCommand('zoomIn')
+    expect(getActiveEditor(canvas)).not.toBeNull()
+  })
+
+  it('閉じるときは、書いた文字も保存する', async () => {
+    startTextEditing(canvas, addShape('a'))
+    type('こんにちは')
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedPage('page-a')).toContain('こんにちは')
+  })
+
+  it('Shift を押しながら別の要素を押すと、書いていた図形と一緒に選ばれる', () => {
+    addShape('b', 200)
+    startTextEditing(canvas, addShape('a'))
+    type('こんにちは')
+    press(250, 25, { shiftKey: true })
+    expect(selectedIds().sort()).toEqual(['a', 'b'])
+    expect(labelOf('a')).toBe('こんにちは')
+  })
+})
+
+describe('空のまま終えた文字', () => {
+  const startEmptyText = (): fabric.Textbox => {
+    const text = createTextAt({ x: 300, y: 300 })
+    store().insertObjects([text], { record: false })
+    startTextEditing(canvas, text)
+    return text
+  }
+
+  it('ボードにもレイヤーにも残らず、書き終えたことになる', () => {
+    const { result } = renderHook(() => useIsWriting(canvas))
+    act(() => void startEmptyText())
+    expect(result.current).toBe(true)
+    act(() => store().commitEdits())
+    expect(ids()).toEqual([])
+    expect(store().layers).toEqual([])
+    expect(result.current).toBe(false)
+  })
+
+  it('ページを切り替えても、元のページに残らない', async () => {
+    const text = startEmptyText()
+    act(() => store().setCurrentPage('page-b'))
+    await wait(SETTLED_MS)
+    expect(savedPage('page-a')).not.toContain(text.data!.id!)
+  })
+
+  it('文字を全部消して終えると取り除かれ、取り消すと元の文で戻る', async () => {
+    const text = createTextAt({ x: 300, y: 300 }, { text: 'メモ' })
+    store().insertObjects([text])
+    const { id } = text.data!
+    startTextEditing(canvas, text)
+    type('')
+    store().commitEdits()
+    expect(ids()).toEqual([])
+    await undo()
+    expect((objectOf(id!) as fabric.Textbox).text).toBe('メモ')
+  })
+})
+
+describe('部品の中の文字を書く', () => {
+  it('書き終える前に閉じても、書いた分が残る', async () => {
+    const { instance, node } = await createLabelledInstance()
+    startTextEditing(canvas, node, { instance })
+    type('途中まで')
+    await wait(SETTLED_MS)
+    expect(savedPage('page-a')).toContain('途中まで')
+    expect(getActiveEditor(canvas)).not.toBeNull()
+  })
+
+  it('何回書き直しても、1回の取り消しで元の文に戻る', async () => {
+    const { instance, node } = await createLabelledInstance()
+    startTextEditing(canvas, node, { instance })
+    type('あ')
+    await wait(SETTLED_MS)
+    type('あい')
+    await wait(SETTLED_MS)
+    store().commitEdits()
+    await undo()
+    const [restored] = canvas.getObjects().filter(isInstance)
+    expect(restored.data?.overrides).toBeUndefined()
+  })
+
+  it('書き直して元の文に戻すと、変更した印が付かない', async () => {
+    const { instance, node } = await createLabelledInstance()
+    startTextEditing(canvas, node, { instance })
+    type('別の文')
+    type('元の文')
+    store().commitEdits()
+    const texts = Object.values(instance.data?.overrides ?? {}).map((o) => o.text)
+    expect(texts.filter((text) => text !== undefined)).toEqual([])
+    expect(getActiveTarget(canvas)).toBe(instance)
+  })
+})
+
+describe('変更の区切り', () => {
+  it('続けて2つの操作をしても、取り消しは1つずつ戻る', async () => {
+    const a = addShape('a')
+    a.set({ left: 300 })
+    canvas.fire('object:modified', { target: a })
+    press(700, 500)
+    a.set({ top: 300 })
+    canvas.fire('object:modified', { target: a })
+    await undo()
+    expect(objectOf('a')).toMatchObject({ left: 300, top: 0 })
+  })
+
+  it('変更した直後から、取り消しを使える', () => {
+    const a = addShape('a')
+    store().clearHistory()
+    store().saveHistory()
+    expect(store().canUndo()).toBe(false)
+    a.set({ left: 300 })
+    canvas.fire('object:modified', { target: a })
+    expect(store().canUndo()).toBe(true)
+  })
+})

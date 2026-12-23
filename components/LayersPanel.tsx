@@ -41,6 +41,8 @@ export default function LayersPanel() {
     <>
       <div
         ref={listRef}
+        // 行の操作は、書きかけの文字を確定した要素に対して行う
+        onPointerDownCapture={() => useCanvasStore.getState().commitEdits()}
         onClick={handleClick}
         onContextMenu={handleContextMenu}
         onMouseOver={handleMouseOver}

@@ -8,6 +8,7 @@ import { attachImages, detachImages } from '../canvas/imageRefs'
 import { internalsOf } from '../canvas/internals'
 import { dropGroupSessions } from '../groups/groupEditing'
 import { getSelectedRoots, selectObjects } from '../editor/objectGraph'
+import { stopTextEditing } from '../text/writing'
 import { getDefaultBackground } from './themeSlice'
 
 const MAX_HISTORY_LENGTH = 100
@@ -39,6 +40,9 @@ export interface HistorySlice {
   scheduleHistory: () => void
   // 記録待ちの変更があれば、すぐに記録する
   flushHistory: () => void
+  // 書きかけの文字と記録待ちの変更を、1回分の取り消しとして確定する。
+  // 次の操作の前に呼ばないと、直前の変更が次の操作と一緒に取り消される
+  commitEdits: () => void
   // 条件に合う直近の記録をまとめて捨てる（途中経過を1回分の取り消しにするため）
   dropRecentHistory: (isTransient: (snapshot: HistorySnapshot) => boolean) => void
   clearHistory: () => void
@@ -216,6 +220,11 @@ export const createHistorySlice: StateCreator<CanvasStore, [], [], HistorySlice>
     flushHistory: () => {
       if (timer) get().saveHistory()
     },
+    commitEdits: () => {
+      const { fabricCanvas: canvas } = get()
+      if (canvas) stopTextEditing(canvas)
+      get().flushHistory()
+    },
     dropRecentHistory: (isTransient) => {
       cancelTimer()
       const { history, historyIndex } = get()
@@ -229,10 +238,7 @@ export const createHistorySlice: StateCreator<CanvasStore, [], [], HistorySlice>
       cancelTimer()
       set({ history: [], historyIndex: -1 })
     },
-    canUndo: () => {
-      const { historyIndex } = get()
-      return historyIndex > 0
-    },
+    canUndo: () => !!timer || get().historyIndex > 0,
     canRedo: () => {
       const { history, historyIndex } = get()
       return historyIndex < history.length - 1

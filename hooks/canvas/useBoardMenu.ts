@@ -6,7 +6,7 @@ import { runCommand } from '@/lib/commands/commands'
 import { getBoardMenu, UNLOCK_ID, type BoardMenuItem } from '@/lib/commands/boardMenu'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
-import { stopTextEditing } from '@/lib/text/inlineEditor'
+import { stopTextEditing } from '@/lib/text/writing'
 
 interface BoardMenuState {
   x: number

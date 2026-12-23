@@ -213,6 +213,11 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     const handleHidden = () => {
       if (document.visibilityState === 'hidden') flush()
     }
+    // 閉じるときは、書きかけの文字も書き終えた形で残す
+    const handleClose = () => {
+      getState().commitEdits()
+      flush()
+    }
     // 画像が多くて控えきれないときなどに限り、閉じてよいかをブラウザに確かめてもらう
     const handleLeave = (e: BeforeUnloadEvent) => {
       if (!flush()) e.preventDefault()
@@ -244,7 +249,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     })
     document.addEventListener('visibilitychange', handleHidden)
     window.addEventListener('beforeunload', handleLeave)
-    window.addEventListener('pagehide', flush)
+    window.addEventListener('pagehide', handleClose)
     void syncPage()
     return () => {
       flush()
@@ -255,7 +260,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       unsubscribe()
       document.removeEventListener('visibilitychange', handleHidden)
       window.removeEventListener('beforeunload', handleLeave)
-      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('pagehide', handleClose)
     }
   }, [canvas])
 }

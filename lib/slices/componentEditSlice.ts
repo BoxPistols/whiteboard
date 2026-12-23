@@ -129,6 +129,7 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
   return {
     componentEdit: null,
     startComponentEdit: async (componentId, { isNewVariant = false } = {}) => {
+      get().commitEdits()
       const { fabricCanvas: canvas, components, currentPageId } = get()
       if (!canvas || get().componentEdit) return
       const active = getActiveTarget(canvas)
@@ -189,6 +190,7 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       get().saveHistory()
     },
     finishComponentEdit: async () => {
+      get().commitEdits()
       const { fabricCanvas: canvas, componentEdit: session, components } = get()
       if (!canvas || !session) return
       get().exitAllGroups()
@@ -218,6 +220,7 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       await closeSession(session, edited, latest, session.variantId)
     },
     cancelComponentEdit: async () => {
+      get().commitEdits()
       const { fabricCanvas: canvas, componentEdit: session, components } = get()
       if (!canvas || !session) return
       get().exitAllGroups()
@@ -252,6 +255,7 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       if (get().componentEdit !== session) setEditSession(session)
     },
     setInstanceVariant: async (variantId) => {
+      get().commitEdits()
       const canvas = get().fabricCanvas
       const active = getActiveTarget(canvas)
       if (!canvas || !isInstance(active)) return

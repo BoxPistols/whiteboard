@@ -8,7 +8,8 @@ import { SELECTION_COLOR } from '@/lib/editor/uiColors'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
 import { createTextAt } from '@/lib/text/createText'
-import { startTextEditing, stopTextEditing } from '@/lib/text/inlineEditor'
+import { startTextEditing } from '@/lib/text/inlineEditor'
+import { stopTextEditing } from '@/lib/text/writing'
 
 // これより横に広くドラッグしたら、その幅で折り返す文字にする（画面上の px）
 const MIN_DRAG_WIDTH_PX = 24

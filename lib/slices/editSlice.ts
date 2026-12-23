@@ -153,6 +153,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     if (!canvas || get().fabricCanvas !== canvas || get().currentPageId !== pageId) {
       return { copies: [], idMap }
     }
+    if (options.record !== false) get().commitEdits()
     copies.forEach((obj, i) => {
       obj.set({ left: (obj.left ?? 0) + offset.x, top: (obj.top ?? 0) + offset.y })
       obj.setCoords()
@@ -194,9 +195,10 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       const canvas = get().fabricCanvas
       if (!canvas || objects.length === 0) return
       const onCanvas = new Set(canvas.getObjects())
-      objects.forEach((obj) => {
-        if (!onCanvas.has(obj)) canvas.add(obj)
-      })
+      const added = objects.filter((obj) => !onCanvas.has(obj))
+      // 描き終えた図形など、もうボードにあるものは、それ自体が記録待ちになっている
+      if (added.length === objects.length) get().commitEdits()
+      added.forEach((obj) => canvas.add(obj))
       const created = objects.reduce<Layer[]>((made, obj) => {
         const layers = createLayersFor(obj, {
           name,
@@ -310,6 +312,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       get().syncLayerOrder()
     },
     deleteSelection: () => {
+      get().commitEdits()
       const { fabricCanvas: canvas, layers, selectedLayerIds } = get()
       const roots = canvas ? getSelectedRoots(canvas) : []
       const ids = new Set(idsOf(roots))

@@ -282,6 +282,27 @@ describe('ページの読み込み', () => {
     expect(savedIds('page-b')).toEqual(['b'])
   })
 
+  it('次のページの読み込み中にレイヤーを変えても、前のページの内容は書かれない', async () => {
+    await open()
+    // 要素を作っている途中で、読み込みを止める
+    const { enlivenObjects } = fabric.util
+    let finish: () => void = () => undefined
+    vi.spyOn(fabric.util, 'enlivenObjects').mockImplementationOnce((...args) => {
+      finish = () => enlivenObjects(...args)
+    })
+    const [layerOfA] = store().layers
+    act(() => store().setCurrentPage('page-b'))
+    await wait(0)
+    store().setLayers([layerOfA])
+    store().updateLayerName(layerOfA.id, '読み込み中に変えた名前')
+    store().toggleLayerExpanded(layerOfA.id)
+    expect(pageOf('page-b').layers.map((l) => l.objectId)).toEqual(['b'])
+    expect(savedIds('page-b')).toEqual(['b'])
+    finish()
+    await wait(SAVE_DELAY_MS * 2)
+    expect(store().layers.map((l) => l.objectId)).toEqual(['b'])
+  })
+
   it('ページを切り替えると、取り消しで前のページの内容に戻らない', async () => {
     await open()
     store().insertObjects([createShape('added', 200)])

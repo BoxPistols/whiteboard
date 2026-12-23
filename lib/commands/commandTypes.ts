@@ -15,6 +15,9 @@ export interface Command {
   run: (context: CommandContext) => void
   // 使えない場面では、メニューに出さず、キーも効かせない
   isEnabled?: (context: CommandContext) => boolean
+  // 書きかけの文字や、直前の変更を確定せずに実行する。
+  // 内容を変えない操作と、続けて行った分を1回で取り消せるようにする操作に付ける
+  isContinuous?: boolean
 }
 
 export type CommandTable = Record<string, Command>

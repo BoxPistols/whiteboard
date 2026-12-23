@@ -98,28 +98,30 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
       if (trimmed) updatePage(id, { name: trimmed })
     },
     removePage: (id) => {
-      const { pages, currentPageId, componentEdit, clearHistory } = get()
+      const { pages, currentPageId, componentEdit, commitEdits, clearHistory } = get()
       const rest = pages.filter((page) => page.id !== id)
       if (componentEdit || rest.length === 0) return
       if (currentPageId !== id) {
         commit(rest)
         return
       }
-      // 消したページの内容が、取り消しで隣のページに現れないようにする
+      // 書きかけの文字や、消したページの内容が、隣のページに現れないようにする
+      commitEdits()
       clearHistory()
       const previous = pages.findIndex((page) => page.id === id) - 1
       commit(rest, { currentPageId: rest[Math.max(0, previous)].id })
     },
     setCurrentPage: (id) => {
-      const { fabricCanvas, currentPageId, layers, loadedPageId, componentEdit } = get()
-      // コンポーネント編集中は、展開した中身が別ページへ取り残されるため切り替えない
-      if (componentEdit) return
+      // 部品の編集中は、展開した中身が別のページへ取り残されるため切り替えない
+      if (id === get().currentPageId || get().componentEdit) return
+      get().commitEdits()
 
       // 切り替え前に現在のページデータを即座に保存（デバウンス中の変更を失わないため）。
       // ただし canvas が現在ページの内容を保持しているとき（loadedPageId === currentPageId）
       // のみ保存する。高速切替(A→B→A)中は canvas がまだ旧ページを表示しているため、
       // 無条件に保存すると別ページの内容で誤上書きしデータが壊れる。
-      if (fabricCanvas && currentPageId !== id && loadedPageId === currentPageId) {
+      const { fabricCanvas, currentPageId, layers, loadedPageId } = get()
+      if (fabricCanvas && loadedPageId === currentPageId) {
         get().updatePageData(currentPageId, stringifyCanvas(fabricCanvas), layers)
       }
 

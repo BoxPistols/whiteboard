@@ -18,6 +18,7 @@ import { useCanvasStore } from '../store'
 import { setEditingOwner } from './editingOwner'
 import { fitTextWidth } from './textObject'
 import { isTextObject } from './textTypes'
+import { stopTextEditing } from './writing'
 
 interface EditorInternals {
   mouseMoveHandler: (e: fabric.IEvent) => void
@@ -135,24 +136,32 @@ const editInPlace = (
   owner: fabric.Object,
   isSelectAll: boolean
 ): void => {
-  const isInInstance = owner !== node
+  const overrideKey = owner === node ? null : getNodeKey(owner, node)
+  const overrideBefore = overrideKey ? owner.data?.overrides?.[overrideKey]?.text : undefined
   const hadLabel = !!node.data?.label
   if (!isTextObject(node)) node.data = { ...node.data, label: createLabel(node) }
   const editor = createEditor(node)
   const session: TextSession = { editor, node, owner }
   const textBefore = editor.text ?? ''
   let isLeaving = false
+  let isRewritten = false
 
+  const setOverride = (key: string, text: string | undefined) =>
+    useCanvasStore.getState().setInstanceOverride(key, { text }, owner.data?.id)
+
+  // 途中で閉じられても残るよう、書くたびに要素へ書き戻す（部品の中では、置いた先での変更として残す）
   const handleChange = () => {
-    if (!isInInstance && node.data?.label) {
-      node.data = { ...node.data, label: { ...node.data.label, text: editor.text ?? '' } }
+    const text = editor.text ?? ''
+    if (overrideKey) {
+      isRewritten = true
+      setOverride(overrideKey, text)
+    } else if (node.data?.label) {
+      node.data = { ...node.data, label: { ...node.data.label, text } }
       fitLabel(node, internalsOf(editor).calcTextHeight())
     }
     if (isTextObject(node)) fitTextWidth(editor)
-    else {
-      fitLabelWidth(node, editor)
-      placeEditor(session)
-    }
+    else fitLabelWidth(node, editor)
+    placeEditor(session)
     markDirty(node)
     canvas.requestRenderAll()
   }
@@ -179,10 +188,9 @@ const editInPlace = (
     if (!text.trim() && (!hadLabel || isLinearObject(node))) removeLabel(node)
     if (isSelectingOwner) canvas.setActiveObject(owner)
     canvas.requestRenderAll()
-    if (!isChanged) return
-    const key = isInInstance ? getNodeKey(owner, node) : null
-    if (key) useCanvasStore.getState().setInstanceOverride(key, { text }, owner.data?.id)
-    else canvas.fire('object:modified', { target: owner })
+    if (isChanged) canvas.fire('object:modified', { target: owner })
+    // 書き直して元の文に戻したときは、変更として残さない
+    else if (overrideKey && isRewritten) setOverride(overrideKey, overrideBefore)
   }
 
   // 別の場所をクリックして終わったときは、クリックした先の選択を優先する
@@ -211,17 +219,6 @@ const editTextObject = (canvas: fabric.Canvas, obj: fabric.IText, isSelectAll: b
   if (!obj.isEditing) obj.enterEditing()
   if (isSelectAll) obj.selectAll()
   canvas.requestRenderAll()
-}
-
-// 入力中の要素（重ねた入力欄か、文字だけの要素）
-export const getActiveEditor = (canvas: fabric.Canvas): fabric.IText | null => {
-  const active = canvas.getActiveObject()
-  return isTextObject(active) && active.isEditing ? active : null
-}
-
-// 入力を終えて、内容を確定する
-export const stopTextEditing = (canvas: fabric.Canvas): void => {
-  getActiveEditor(canvas)?.exitEditing()
 }
 
 // 文字の編集を始める。instance を渡すと、その中の node を上書きとして編集する

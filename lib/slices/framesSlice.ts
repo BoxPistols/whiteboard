@@ -34,22 +34,20 @@ export interface FramesSlice {
 
 export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> = (set, get) => ({
   addFrame: (frame) => {
-    const { fabricCanvas: canvas, layers } = get()
+    const { fabricCanvas: canvas } = get()
     if (!canvas) return
+    // 描いた枠が、開いているグループの中身に数えられないよう、閉じる前に外しておく
+    canvas.remove(frame)
     get().exitAllGroups()
+    const { layers } = get()
     const box = getSceneBox(frame)
     const placed = new Set(layers.filter((l) => !l.parentId).map((l) => l.objectId))
     const members = canvas
       .getObjects()
       .filter(
-        (o) =>
-          o !== frame &&
-          !isFrame(o) &&
-          placed.has(o.data?.id ?? '') &&
-          boxContainsBox(box, getSceneBox(o))
+        (o) => !isFrame(o) && placed.has(o.data?.id ?? '') && boxContainsBox(box, getSceneBox(o))
       )
     frame.data = { ...frame.data, name: autoLayerName(frame, layers) }
-    canvas.remove(frame)
     canvas.insertAt(frame, getFrameIndex(canvas, layers, frame, members), false)
     get().insertObjects([frame], { parentId: null, members })
   },

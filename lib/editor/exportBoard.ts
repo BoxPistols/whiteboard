@@ -10,7 +10,7 @@ import { withClosedGroups } from '../groups/groupEditing'
 import { getPaintedBox } from '../label/lineLabel'
 import type { PageContent } from '../slices/pagesSlice'
 import { useCanvasStore } from '../store'
-import { stopTextEditing } from '../text/inlineEditor'
+import { stopTextEditing } from '../text/writing'
 import { getSelectedRoots } from './objectGraph'
 
 const FILE_VERSION = '1.3.0'

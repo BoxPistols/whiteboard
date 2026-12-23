@@ -6,7 +6,7 @@ import { panBy, zoomAt } from '@/lib/canvas/viewport'
 import { openTarget } from '@/lib/editor/openTarget'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
-import { getActiveEditor } from '@/lib/text/inlineEditor'
+import { getActiveEditor } from '@/lib/text/writing'
 
 const LONG_PRESS_MS = 500
 const DOUBLE_TAP_MS = 300

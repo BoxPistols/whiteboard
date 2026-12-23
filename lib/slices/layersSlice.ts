@@ -87,16 +87,23 @@ const withLocked = (layer: Layer, locked: boolean): Layer =>
   layer.locked === locked ? layer : { ...layer, locked }
 
 export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> = (set, get) => {
+  // ページの読み込み中は、前のページの内容が画面に残っているため、開こうとしているページには書かない
+  const isPageLoaded = (): boolean => {
+    const { loadedPageId, currentPageId } = get()
+    return !loadedPageId || loadedPageId === currentPageId
+  }
+
   // レイヤーの変更を、いまのキャンバスの状態と一緒に保存する。
   // 重なり順・表示・ロックは canvasData 側にも入るため、書き出し直さないと再読込で巻き戻る
   const commit = (layers: Layer[], action: string) => {
+    if (!isPageLoaded()) {
+      set({ layers })
+      return
+    }
     const state = get()
-    const { fabricCanvas, pages, currentPageId, loadedPageId } = state
+    const { fabricCanvas, pages, currentPageId } = state
     const saved = pages.find((p) => p.id === currentPageId)?.canvasData ?? null
-    // ページの読み込み中は、画面に残っている前のページの内容を保存しない
-    const isLoaded = !loadedPageId || loadedPageId === currentPageId
-    const canvasData = isLoaded ? getCanvasData(fabricCanvas, saved) : saved
-    set(persistLayersToStorage(state, layers, canvasData, action))
+    set(persistLayersToStorage(state, layers, getCanvasData(fabricCanvas, saved), action))
     get().scheduleHistory()
   }
 
@@ -269,8 +276,11 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
           known.filter((l) => ids.includes(l.id)).map((l) => [l, withExpanded(l, expanded)])
         )
         const apply = (layers: Layer[]) => layers.map((l) => changed.get(l) ?? l)
+        const layers = apply(state.layers)
         return {
-          ...persistLayersToStorage(state, apply(state.layers), undefined, 'layer expanded state'),
+          ...(isPageLoaded()
+            ? persistLayersToStorage(state, layers, undefined, 'layer expanded state')
+            : { layers }),
           history: state.history.map((s) => ({ ...s, layers: apply(s.layers) })),
         }
       }),

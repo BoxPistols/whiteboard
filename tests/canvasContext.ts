@@ -6,6 +6,8 @@ const MEASURED_FONT_SIZE = 400
 const createContext = () =>
   new Proxy(
     {
+      // 文字の向きは、描画先の要素の属性から読み取られる
+      canvas: { getAttribute: () => 'ltr', setAttribute: () => {} },
       // どの文字も、文字の大きさと同じ幅にして、結果を計算できるようにする
       measureText: (text: string) => ({ width: Array.from(text).length * MEASURED_FONT_SIZE }),
       setLineDash: (dash: unknown) => {

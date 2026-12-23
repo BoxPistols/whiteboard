@@ -7,9 +7,14 @@ import { writeNextSticky } from '@/lib/editor/stickyNeighbor'
 import { isSticky } from '@/lib/label/shapeLabel'
 import { useCanvasStore } from '@/lib/store'
 import { getEditingOwner } from '@/lib/text/editingOwner'
-import { getActiveEditor, getTextSession, stopTextEditing } from '@/lib/text/inlineEditor'
+import { getTextSession } from '@/lib/text/inlineEditor'
 import { fitTextWidth } from '@/lib/text/textObject'
 import { isTextObject } from '@/lib/text/textTypes'
+import { getActiveEditor, stopTextEditing } from '@/lib/text/writing'
+
+interface MoveListener {
+  mouseMoveHandler: (e: fabric.IEvent) => void
+}
 
 interface FrameRenderer {
   _renderControls: (ctx: CanvasRenderingContext2D, style: { hasControls: boolean }) => void
@@ -49,13 +54,20 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
       canvas.requestRenderAll()
     }
 
-    // 何も書かずに終えた文字は、ボードに残さない
-    const handleEditingExited = ({ target }: CanvasEvent) => {
-      if (!isTextObject(target) || getEditingOwner(target) || target.text?.trim()) return
-      const { layers, removeLayers } = useCanvasStore.getState()
-      const layer = layers.find((l) => l.objectId === target.data?.id)
-      if (layer) removeLayers([layer.id])
-      else canvas.remove(target)
+    // 何も書かずに終えた文字は、ボードに残さない。
+    // fabric が続けて出すイベントは、ボードにあることを前提にしているため、その前に取り除く
+    const handleEditingEntered = ({ target }: CanvasEvent) => {
+      if (!isTextObject(target) || getEditingOwner(target)) return
+      const handleExit = () => {
+        target.off('editing:exited', handleExit)
+        if (target.text?.trim()) return
+        canvas.off('mouse:move', (target as unknown as MoveListener).mouseMoveHandler)
+        const { layers, removeLayers } = useCanvasStore.getState()
+        const layer = layers.find((l) => l.objectId === target.data?.id)
+        if (layer) removeLayers([layer.id])
+        else canvas.remove(target)
+      }
+      target.on('editing:exited', handleExit)
     }
 
     // 図形の中の文字を書いている間も、どの図形かが分かるように枠を出す
@@ -86,7 +98,7 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
       'mouse:down:before': handleDownBefore,
       'mouse:dblclick': handleDoubleClick,
       'text:changed': handleTextChanged,
-      'text:editing:exited': handleEditingExited,
+      'text:editing:entered': handleEditingEntered,
       'after:render': handleAfterRender,
     })
     document.addEventListener('keydown', handleKeyDown, true)

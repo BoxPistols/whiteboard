@@ -1,10 +1,9 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
-import { listen } from '@/lib/canvas/events'
 import { boxToScreen, panBy } from '@/lib/canvas/viewport'
 import { getSceneBox } from '@/lib/geometry/absolute'
 import { getActiveTarget } from '@/lib/text/editingOwner'
-import { getActiveEditor } from '@/lib/text/inlineEditor'
+import { getActiveEditor, listenWriting } from '@/lib/text/writing'
 
 // 書いている文字と、キーボードの間に空ける距離（操作バーの分を含む）
 const MARGIN = 72
@@ -35,10 +34,7 @@ export const useKeyboardReveal = (canvas: fabric.Canvas | null) => {
       moved = 0
     }
 
-    const unlisten = listen(canvas, {
-      'text:editing:entered': reveal,
-      'text:editing:exited': restore,
-    })
+    const unlisten = listenWriting(canvas, (isWriting) => (isWriting ? reveal() : restore()))
     viewport.addEventListener('resize', reveal)
     return () => {
       unlisten()
