@@ -242,6 +242,19 @@ describe('グループの中の編集', () => {
     expect(boardOrder()).toBe(saved)
   })
 
+  it('開いたまま一覧でロックしたり隠したりしても、グループ自体に当たる', () => {
+    const group = setupGroup()
+    const { id } = store().layers.find((l) => l.objectId === group.data!.id)!
+    store().enterGroup(group)
+    store().setLayersLocked([id], true)
+    expect(store().openGroupIds).toEqual([])
+    expect(board.find(group.data!.id!).selectable).toBe(false)
+    store().setLayersLocked([id], false)
+    store().enterGroup(group)
+    store().setLayersVisible([id], false)
+    expect(board.find(group.data!.id!).visible).toBe(false)
+  })
+
   it('描き足して、取り消してやり直しても、並びが変わらない', async () => {
     const group = setupGroup()
     store().saveHistory()

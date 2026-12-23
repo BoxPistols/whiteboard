@@ -139,8 +139,15 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     isDeselected: boolean,
     action: string
   ) => {
+    const idsIn = (layers: Layer[]) =>
+      new Set(rootIds.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
+    // 開いているグループは、ボードには中身しか無い。グループ自体にも当たるよう、先に閉じる
+    const { openGroupIds } = get()
+    const targets = idsIn(get().layers)
+    const isOpenTarget = (l: Layer) => targets.has(l.id) && openGroupIds.includes(l.objectId)
+    if (get().layers.some(isOpenTarget)) get().exitAllGroups()
     const { fabricCanvas: canvas, layers } = get()
-    const ids = new Set(rootIds.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
+    const ids = idsIn(layers)
     if (canvas) {
       const objects = layers
         .filter((l) => ids.has(l.id))
