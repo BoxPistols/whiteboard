@@ -1,17 +1,19 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
-import { refreshAutoName } from '@/lib/editor/layerNames'
+import { refreshLayer } from '@/lib/editor/layerNames'
+import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { useCanvasStore } from '@/lib/store'
 
-// 書いた文字を、レイヤーの名前にも使う（利用者が名前を付けたレイヤーは変えない）
+// 書いた文字をレイヤーの名前にも使い、一覧の絵を要素の種類に合わせる
+// （利用者が付けた名前は変えない）
 export const useAutoLayerNames = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
     const handleChange = ({ target }: CanvasEvent) => {
-      if (!target || target.excludeFromExport || target.type === 'activeSelection') return
+      if (!target || target.excludeFromExport) return
       const { layers, setLayers } = useCanvasStore.getState()
-      const next = refreshAutoName(target, layers)
+      const next = selectedObjectsOf(target).reduce((all, obj) => refreshLayer(obj, all), layers)
       if (next !== layers) setLayers(next)
     }
     return listen(canvas, {

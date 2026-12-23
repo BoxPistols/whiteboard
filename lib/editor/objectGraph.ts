@@ -79,7 +79,7 @@ export const getObjectsCenter = (objects: fabric.Object[]): { x: number; y: numb
   boxCenter(unionBoxes(objects.map(getSceneBox)))
 
 // 複製時に ID が衝突しないよう、子孫まで含めて振り直す。旧ID→新ID の対応も返す。
-// 複製した線は、一緒に複製した相手につなぎ直す
+// 複製した線は、一緒に複製した相手につなぎ直し、フレームの中の並びも、複製した要素で表す
 export const remapIds = (
   objects: SerializedObject[]
 ): { objects: SerializedObject[]; idMap: Map<string, string> } => {
@@ -91,7 +91,7 @@ export const remapIds = (
   objects.forEach(collect)
 
   const visit = (node: SerializedObject, isInsideInstance: boolean): SerializedObject => {
-    const { connect, ...data } = node.data ?? {}
+    const { connect, layoutOrder, ...data } = node.data ?? {}
     // インスタンスの中の線は、要素IDではなく nodeId でつながっているため触らない
     const next = connect && (isInsideInstance ? connect : remapConnectorEnds(connect, idMap))
     const isInstance = isInsideInstance || data.type === 'instance'
@@ -102,6 +102,7 @@ export const remapIds = (
           ...data,
           ...(data.id && { id: idMap.get(data.id) }),
           ...(next && { connect: next }),
+          ...(layoutOrder && { layoutOrder: layoutOrder.flatMap((id) => idMap.get(id) ?? []) }),
         },
       }),
       ...(node.objects && { objects: node.objects.map((o) => visit(o, isInstance)) }),

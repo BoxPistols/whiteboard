@@ -7,7 +7,6 @@ import { getOtherBoxes } from '../connectors/elbowConnector'
 import {
   getLinearEndpoints,
   getLinearPoints,
-  isArrowObject,
   isLinearObject,
   setLinearPoints,
   setLineShape,

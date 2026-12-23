@@ -6,45 +6,7 @@ import { releaseFromGroup } from './groups/containers'
 
 export { CANVAS_SERIALIZE_PROPS } from './canvas/serializeProps'
 
-// `#rgb` / `#rrggbb` / `rgb(..)` から輝度を推定しダーク背景か判定。
-// autoInvertText で「現在の背景は暗いか？」を決めるためだけの簡易実装。
-export const isBackgroundDark = (color: string): boolean => {
-  if (!color) return true
-  const c = color.trim().toLowerCase()
-  let r = 0
-  let g = 0
-  let b = 0
-  if (c.startsWith('#')) {
-    const hex = c.slice(1)
-    if (hex.length === 3) {
-      r = parseInt(hex[0] + hex[0], 16)
-      g = parseInt(hex[1] + hex[1], 16)
-      b = parseInt(hex[2] + hex[2], 16)
-    } else if (hex.length === 6) {
-      r = parseInt(hex.slice(0, 2), 16)
-      g = parseInt(hex.slice(2, 4), 16)
-      b = parseInt(hex.slice(4, 6), 16)
-    } else {
-      return true
-    }
-  } else if (c.startsWith('rgb')) {
-    const nums = c.match(/\d+(\.\d+)?/g)
-    if (!nums || nums.length < 3) return true
-    r = Number(nums[0])
-    g = Number(nums[1])
-    b = Number(nums[2])
-  } else {
-    return true
-  }
-  // ITU-R BT.601 相当の輝度。0.5 を閾値にダーク判定
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-  return luminance < 0.5
-}
-
-// store.ts(モノリス) が抱えていた、ストア状態に依存しない純粋／パラメータ化済みヘルパー群。
-// layers/pages/history/canvas の各アクション（および将来のスライス）が共有するため、
-// 中立モジュールへ集約。store.ts への import は型のみ（実行時 erase）で値依存は持たないため
-// 循環依存は発生しない（依存方向は store → storeHelpers の一方向）。
+// 複数の slice が共有する、ストアの状態に依存しない処理。循環しないよう、store.ts からは型だけを読む
 
 // ページ（store 内部型）。canvasData は base64 画像を含むため数MBに達しうる。
 export interface Page {
@@ -182,17 +144,24 @@ export const sortLayersByCanvas = (fabricCanvas: fabric.Canvas, layers: Layer[])
     const key = l.parentId && ids.has(l.parentId) ? l.parentId : null
     byParent.set(key, [...(byParent.get(key) ?? []), l])
   })
-  // フォルダは中身のうち最前面のものを位置とみなす。空のフォルダは先頭に置く
-  const rankOf = (layer: Layer): number => {
+  // フォルダは、中身のうち最前面のものを位置とみなす。ボードに何も無いもの（空のフォルダ）は null
+  const rankOf = (layer: Layer): number | null => {
     const own = ranks.get(layer.objectId)
     if (own !== undefined) return own
-    const children = byParent.get(layer.id) ?? []
-    return children.length > 0 ? Math.max(...children.map(rankOf)) : Infinity
+    const inside = (byParent.get(layer.id) ?? []).flatMap((child) => rankOf(child) ?? [])
+    return inside.length > 0 ? Math.max(...inside) : null
   }
   const result: Layer[] = []
   const emit = (parentId: string | null) => {
-    const siblings = (byParent.get(parentId) ?? []).map((layer) => ({ layer, rank: rankOf(layer) }))
-    siblings.sort((a, b) => (a.rank === b.rank ? 0 : b.rank - a.rank))
+    const siblings = (byParent.get(parentId) ?? []).map((layer) => ({
+      layer,
+      rank: rankOf(layer) ?? -1,
+    }))
+    // 空のフォルダは、いますぐ下にあるものに付けて動かす
+    for (let i = siblings.length - 2; i >= 0; i -= 1) {
+      if (siblings[i].rank < 0) siblings[i].rank = siblings[i + 1].rank
+    }
+    siblings.sort((a, b) => b.rank - a.rank)
     siblings.forEach(({ layer }) => {
       result.push(layer)
       emit(layer.id)

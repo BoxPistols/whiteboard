@@ -2,7 +2,7 @@ import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
 import { isAutoNamed } from '../editor/layerNames'
 import { serializeObject, type SerializedObject } from '../editor/objectGraph'
-import { sortAlong } from '../frames/frameLayout'
+import { sortItems } from '../frames/frameLayout'
 import { isFrame, pickFrameMembers } from '../frames/frames'
 import { getSceneBox } from '../geometry/absolute'
 import type { ComponentDefinition } from './componentTypes'
@@ -38,16 +38,16 @@ export const captureNodes = (
       ...(node.objects && !data.componentId && { objects: node.objects.map(withName) }),
     }
   }
-  // 並べる順は、いまの位置で決まる。置いた先で大きさが変わっても入れ替わらないよう、ここで控える
+  // 部品の中のフレームは、並べる順も、中身の並び（members）で持つ
   const asFrameRole = (frame: fabric.Object, node: SerializedObject): SerializedObject => {
-    const { type: _type, layout, ...data } = node.data ?? {}
-    const members = pickFrameMembers(objects, layers, frame)
-    const ordered = layout ? sortAlong(layout, members, getSceneBox) : members
-    const role = {
-      ...(layout && { layout }),
-      members: ordered.flatMap((o) => o.data?.id ?? []),
-    }
-    return { ...node, data: { ...data, frame: role } }
+    const { type: _type, layout, layoutOrder, ...data } = node.data ?? {}
+    const items = pickFrameMembers(objects, layers, frame).map((o) => ({
+      id: o.data?.id ?? '',
+      box: getSceneBox(o),
+      isHidden: o.visible === false,
+    }))
+    const members = (layout ? sortItems(layout, items, layoutOrder) : items).map(({ id }) => id)
+    return { ...node, data: { ...data, frame: { ...(layout && { layout }), members } } }
   }
   return objects.map((obj) => {
     const node = withName(serializeObject(obj))

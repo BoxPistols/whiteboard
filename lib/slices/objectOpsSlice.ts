@@ -16,8 +16,10 @@ import {
 import { getBoardTone } from '../editor/boardTone'
 import { rememberChosen } from '../editor/chosenColor'
 import { refitSelection } from '../editor/objectGraph'
+import { findLayoutFrame, stepInFrame } from '../frames/boardLayout'
 import { getFollowers } from '../frames/frames'
 import { getSceneBox, moveInScene } from '../geometry/absolute'
+import type { Point2D } from '../geometry/linear'
 import { walkObjects } from '../geometry/resize'
 import { refitAncestors } from '../groups/containers'
 import { isSticky, markDirty, resolveLabelFill, setLabel } from '../label/shapeLabel'
@@ -74,6 +76,23 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
     })
     if (instances.length === 0) return
     await relayoutInstances(get, canvas, instances)
+    commit(canvas, active)
+  }
+
+  // 自動で並べるフレームの中では、並べる向きの矢印で、となりと順を入れ替える
+  const stepInLayout = (
+    canvas: fabric.Canvas,
+    active: fabric.Object,
+    frame: fabric.Object,
+    { x, y }: Point2D
+  ) => {
+    const step = frame.data?.layout?.direction === 'row' ? x : y
+    if (step === 0) return
+    // 続けて押しても、1回ずつ取り消せるようにする
+    get().flushHistory()
+    const objects = selectedObjectsOf(active)
+    if (!stepInFrame(canvas, get().layers, frame, objects, step > 0 ? 1 : -1)) return
+    get().settleFrames()
     commit(canvas, active)
   }
 
@@ -179,6 +198,11 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       // ロック中の要素は、矢印キーでも動かさない
       if (!canvas || !active || active.selectable === false) return
       const [x, y] = DIRECTIONS[direction]
+      const frame = findLayoutFrame(canvas, layers, selectedObjectsOf(active))
+      if (frame) {
+        stepInLayout(canvas, active, frame, { x, y })
+        return
+      }
       const step = useNudge ? nudgeAmount : 1
       disconnect(active)
       const followers = getFollowers(canvas, layers, selectedObjectsOf(active))

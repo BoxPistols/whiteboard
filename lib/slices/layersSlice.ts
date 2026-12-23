@@ -3,6 +3,7 @@ import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
 import type { CanvasStore } from '../store'
 import { relinkConnectors } from '../connectors/connectors'
+import { tidyStack } from '../editor/boardStack'
 import {
   canContain,
   childrenOf,
@@ -11,7 +12,7 @@ import {
   parentOf,
   pickOutermost,
 } from '../editor/layerTree'
-import { isFrame } from '../frames/frames'
+import { applyLock } from '../editor/lock'
 import { syncContainers } from '../groups/containers'
 import { getGroupMembers } from '../groups/groupEditing'
 import { markDirty } from '../label/shapeLabel'
@@ -34,7 +35,6 @@ export interface LayersSlice {
   // レイヤーパネルの複数選択（Cmd/Shift+クリック）。単一選択時も常に同期する
   selectedLayerIds: string[]
   setSelectedLayerIds: (ids: string[]) => void
-  addLayer: (layer: Layer) => void
   // 複数レイヤーを一括削除（子孫含む）
   removeLayers: (ids: string[]) => void
   // 選択中レイヤーを新規フォルダにまとめる
@@ -53,8 +53,8 @@ export interface LayersSlice {
   toggleLayerExpanded: (id: string) => void
   setLayersExpanded: (ids: string[], expanded: boolean) => void
   createFolder: (name?: string) => void
-  // canvas の重なり順に合わせてレイヤーの並びを揃える
-  syncLayerOrder: () => void
+  // ボードの重なりと一覧の並びをそろえる。entered には、いま足した・入れ物に入れた要素を渡す
+  syncLayerOrder: (entered?: fabric.Object[]) => void
   setLayers: (layers: Layer[]) => void
 }
 
@@ -112,6 +112,8 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     const canvas = get().fabricCanvas
     let next = flattenLayerTree(layers)
     if (canvas) {
+      // 複数選択の枠の中では位置が枠からの相対になるため、外してから出し入れする
+      canvas.discardActiveObject()
       next = syncContainers(canvas, next)
       syncFabricZOrder(canvas, next)
       canvas.renderAll()
@@ -136,8 +138,15 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     isDeselected: boolean,
     action: string
   ) => {
+    const idsIn = (layers: Layer[]) =>
+      new Set(rootIds.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
+    // 開いているグループは、ボードには中身しか無い。グループ自体にも当たるよう、先に閉じる
+    const { openGroupIds } = get()
+    const targets = idsIn(get().layers)
+    const isOpenTarget = (l: Layer) => targets.has(l.id) && openGroupIds.includes(l.objectId)
+    if (get().layers.some(isOpenTarget)) get().exitAllGroups()
     const { fabricCanvas: canvas, layers } = get()
-    const ids = new Set(rootIds.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
+    const ids = idsIn(layers)
     if (canvas) {
       const objects = layers
         .filter((l) => ids.has(l.id))
@@ -161,8 +170,6 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     layers: [],
     selectedLayerIds: [],
     setSelectedLayerIds: (ids) => set({ selectedLayerIds: ids }),
-    // 新規オブジェクトは最前面に置かれるため、パネルでも先頭に追加する
-    addLayer: (layer) => commit([layer, ...get().layers], 'layer addition'),
     removeLayers: (ids) => {
       const { fabricCanvas: canvas, layers, selectedObjectId } = get()
       if (ids.length === 0) return
@@ -215,20 +222,14 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
         !visible,
         'visibility'
       ),
-    setLayersLocked: (ids, locked) => {
-      const lock = (obj: fabric.Object) =>
-        obj.set({
-          lockMovementX: locked,
-          lockMovementY: locked,
-          lockRotation: locked || isFrame(obj),
-          lockScalingX: locked,
-          lockScalingY: locked,
-          hasControls: !locked,
-          selectable: !locked,
-          evented: !locked,
-        })
-      updateBranches(ids, (l) => withLocked(l, locked), lock, locked, 'lock')
-    },
+    setLayersLocked: (ids, locked) =>
+      updateBranches(
+        ids,
+        (l) => withLocked(l, locked),
+        (obj) => applyLock(obj, locked),
+        locked,
+        'lock'
+      ),
     updateLayerName: (id, name) => {
       const { layers } = get()
       const layer = layers.find((l) => l.id === id)
@@ -242,8 +243,6 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     },
     moveLayers: (ids, targetParentId, targetIndex) => {
       get().exitAllGroups()
-      // 複数選択の枠の中では位置が枠からの相対になるため、外してから出し入れする
-      get().fabricCanvas?.discardActiveObject()
       const { layers } = get()
       const tree = getLayerTree(layers)
       const moved = pickOutermost(tree, ids)
@@ -318,9 +317,11 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
       )
       set({ selectedLayerIds: members.map((l) => l.id) })
     },
-    syncLayerOrder: () => {
+    syncLayerOrder: (entered) => {
       const { fabricCanvas, layers } = get()
-      if (fabricCanvas) set({ layers: sortLayersByCanvas(fabricCanvas, layers) })
+      if (!fabricCanvas) return
+      tidyStack(fabricCanvas, layers, entered)
+      set({ layers: sortLayersByCanvas(fabricCanvas, layers) })
     },
     setLayers: (layers) => {
       // 重複排除：同じidを持つレイヤーを削除

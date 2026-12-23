@@ -20,7 +20,8 @@ export const restoreNodes = (
   const created = items.reduce<Layer[]>((made, item) => {
     const { frame, ...data } = item.data ?? {}
     if (frame) {
-      item.data = { ...data, type: 'frame', ...(frame.layout && { layout: frame.layout }) }
+      const { layout, members } = frame
+      item.data = { ...data, type: 'frame', ...(layout && { layout, layoutOrder: members }) }
     }
     const [layer, ...inside] = createLayersFor(item, {
       ...(frame && { name: data.name }),

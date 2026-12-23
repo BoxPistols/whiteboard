@@ -13,6 +13,7 @@ import type { StackMode } from '../editor/stackOrder'
 import { pasteFromMenu, writeSystemClipboard } from '../editor/systemClipboard'
 import { DEFAULT_LAYOUT, isFrame } from '../frames/frames'
 import { useCanvasStore } from '../store'
+import { isUngroupable } from '../slices/ungroup'
 import { getActiveTarget } from '../text/editingOwner'
 import type { AlignMode } from '../slices/editSlice'
 import { toggleBoldCommand } from './bold'
@@ -180,8 +181,7 @@ const structureCommands: CommandTable = {
     run: ({ state }) => state.groupSelection(),
   },
   ungroup: {
-    isEnabled: ({ canvas }) =>
-      getSelectedRoots(canvas).some((o) => o.type === 'group' && !isInstance(o)),
+    isEnabled: ({ canvas }) => getSelectedRoots(canvas).some(isUngroupable),
     run: ({ state }) => state.ungroupSelection(),
   },
   frameSelection: {

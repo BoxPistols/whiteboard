@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { fabric } from 'fabric'
 import type { Layer } from '@/types'
-import { autoLayerName, nextTypeName, refreshAutoName, typeNameOf } from '../editor/layerNames'
+import { autoLayerName, nextTypeName, refreshLayer, typeNameOf } from '../editor/layerNames'
+import { createLinear, type DrawStyle } from '../editor/shapeFactory'
 import { createPolygonPoints, type PolygonShape } from '../geometry/polygon'
 
 const layerOf = (name: string, patch: Partial<Layer> = {}): Layer => ({
@@ -13,6 +14,11 @@ const layerOf = (name: string, patch: Partial<Layer> = {}): Layer => ({
   type: 'RECTANGLE',
   ...patch,
 })
+
+const STYLE: DrawStyle = {
+  defaults: { fill: '', stroke: '#111111', strokeWidth: 2, textFill: '', stickyColor: '' },
+  theme: 'light',
+}
 
 // 中に文字を書いた四角
 const rectWith = (text: string): fabric.Rect =>
@@ -55,43 +61,52 @@ describe('レイヤーの自動の名前', () => {
   })
 })
 
-describe('refreshAutoName（文字を書き換えた後の名前）', () => {
+describe('refreshLayer（要素が変わった後の名前と種類）', () => {
+  it('矢じりを消すと、一覧の絵と名前が線になる。利用者が付けた名前は残す', () => {
+    const arrow = createLinear('arrow', { x: 0, y: 0 }, { x: 100, y: 0 }, STYLE)
+    arrow.data = { ...arrow.data, id: 'shape', heads: 'none' }
+    const autoNamed = [layerOf('矢印 1', { type: 'ARROW', isAutoNamed: true })]
+    expect(refreshLayer(arrow, autoNamed)[0]).toMatchObject({ type: 'LINE', name: '線 1' })
+    const named = [layerOf('流れ', { type: 'ARROW', isAutoNamed: false })]
+    expect(refreshLayer(arrow, named)[0]).toMatchObject({ type: 'LINE', name: '流れ' })
+  })
+
   it('自動で付けた名前は、書き換えた文字に合わせて変わる', () => {
     const layers = [layerOf('四角 1', { isAutoNamed: true })]
-    expect(refreshAutoName(rectWith('会議'), layers)[0].name).toBe('会議')
+    expect(refreshLayer(rectWith('会議'), layers)[0].name).toBe('会議')
   })
 
   it('利用者が付けた名前は、文字を書き換えても変わらない', () => {
     const layers = [layerOf('ロゴ', { isAutoNamed: false })]
-    expect(refreshAutoName(rectWith('会議'), layers)).toBe(layers)
+    expect(refreshLayer(rectWith('会議'), layers)).toBe(layers)
   })
 
   it('文字を消すと、種類と番号の名前に戻る', () => {
     const layers = [layerOf('会議', { isAutoNamed: true }), layerOf('四角 3', { objectId: 'b' })]
-    expect(refreshAutoName(rectWith(''), layers)[0].name).toBe('四角 4')
+    expect(refreshLayer(rectWith(''), layers)[0].name).toBe('四角 4')
   })
 
   it('文字の無いままなら、付いている番号は変えない', () => {
     const layers = [layerOf('四角 3', { isAutoNamed: true })]
-    expect(refreshAutoName(rectWith(''), layers)).toBe(layers)
+    expect(refreshLayer(rectWith(''), layers)).toBe(layers)
   })
 
   it('以前の版が自動で付けた英語の名前も、書き換えた文字に合わせて変わる', () => {
     const layers = [layerOf('rectangle 1')]
-    expect(refreshAutoName(rectWith('会議'), layers)[0].name).toBe('会議')
+    expect(refreshLayer(rectWith('会議'), layers)[0].name).toBe('会議')
   })
 
   it.each(['長方形 3', '円 2', '三角形 1'])(
     '以前の呼び名「%s」は、書き換えず、自動の名前として扱い続ける',
     (name) => {
       const layers = [layerOf(name, { isAutoNamed: true })]
-      expect(refreshAutoName(rectWith(''), layers)).toBe(layers)
-      expect(refreshAutoName(rectWith('会議'), layers)[0].name).toBe('会議')
+      expect(refreshLayer(rectWith(''), layers)).toBe(layers)
+      expect(refreshLayer(rectWith('会議'), layers)[0].name).toBe('会議')
     }
   )
 
   it('以前の版のデータでも、利用者が付けた名前は変わらない', () => {
     const layers = [layerOf('rectangle main')]
-    expect(refreshAutoName(rectWith('会議'), layers)).toBe(layers)
+    expect(refreshLayer(rectWith('会議'), layers)).toBe(layers)
   })
 })

@@ -3,6 +3,7 @@ import { getSceneBox, type SceneBox } from '../geometry/absolute'
 import { isSticky } from '../label/shapeLabel'
 import { useCanvasStore } from '../store'
 import { startTextEditing } from '../text/inlineEditor'
+import { frameLayerAt, getLayerTree } from './layerTree'
 import { revealBox } from './reveal'
 import { createSticky, STICKY_SIZE } from './sticky'
 
@@ -41,8 +42,8 @@ const addStickyAt = (
   const sticky = createSticky(center, current.data?.stickyColor ?? String(current.fill))
   // 自動で並べるフレームの中では、同じフレームに足す
   const parentId = layers.find((l) => l.objectId === current.data?.id)?.parentId
-  const parent = layers.find((l) => l.id === parentId)
-  const frame = canvas.getObjects().find((o) => o.data?.id === parent?.objectId)
+  const frameId = frameLayerAt(getLayerTree(layers), parentId)?.objectId
+  const frame = canvas.getObjects().find((o) => !!frameId && o.data?.id === frameId)
   insertObjects([sticky], frame?.data?.layout ? { parentId } : {})
   return sticky
 }

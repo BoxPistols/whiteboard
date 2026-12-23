@@ -1,7 +1,7 @@
 import type { fabric } from 'fabric'
 import { isConnector } from '../connectors/connectors'
 import { arrange, isShifted } from '../frames/frameLayout'
-import { setFrameSize } from '../frames/frames'
+import { setFrameSize } from '../frames/boardLayout'
 import type { SceneBox } from '../geometry/absolute'
 import { getParentPlaneBox, refitGroupInPlace } from '../geometry/resize'
 import { alignTableRows, isTableCell } from '../geometry/tableRows'

@@ -42,9 +42,12 @@ export const finishTool = (): void => {
 export const placeDrawn = (canvas: fabric.Canvas, obj: fabric.Object): void => {
   const { addFrame, insertObjects } = useCanvasStore.getState()
   const isText = isTextObject(obj)
+  // ほかの要素を囲んで描いた図形は、その奥に置いてある
+  const drawnAt = canvas.getObjects().indexOf(obj)
+  const isBehind = drawnAt >= 0 && drawnAt < canvas.getObjects().length - 1
   finishTool()
   if (isFrame(obj)) addFrame(obj)
   // 文字は、書き終えたときに記録する（何も書かなければ、何も残らない）
-  else insertObjects([obj], { record: !isText })
+  else insertObjects([obj], { record: !isText, ...(isBehind && { index: drawnAt }) })
   if (isText || isSticky(obj)) startTextEditing(canvas, obj)
 }

@@ -31,6 +31,7 @@ export const EDITOR_LABELS = {
   addToSelection: '選択に加える',
   removeFromSelection: '選択から外す',
   stopAutoLayout: '自動で並べるのをやめる',
+  dissolveFrame: 'フレームを外す',
   boardMenu: 'ボードの操作',
   toolbar: 'ツール',
   shapes: '図形',

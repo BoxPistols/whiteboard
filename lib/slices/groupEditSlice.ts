@@ -46,6 +46,7 @@ export const createGroupEditSlice: StateCreator<CanvasStore, [], [], GroupEditSl
     const { id, group } = closed
     if (!group) set((s) => ({ layers: s.layers.filter((l) => l.objectId !== id) }))
     set({ openGroupIds: getOpenGroupIds(canvas) })
+    get().syncLayerOrder()
     // 傾いたグループは、閉じると外側の大きさが変わる
     get().settleFrames()
     if (group && select) selectObjects(canvas, [group])

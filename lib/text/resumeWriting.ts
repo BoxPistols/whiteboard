@@ -46,7 +46,7 @@ const putBlank = (
   // グループの中に置いていたら、先にグループを開き、その中に加える
   revealObject(layer.objectId)
   canvas.add(text)
-  syncLayerOrder()
+  syncLayerOrder([text])
 }
 
 // ボードを読み直した後も、同じ所から書き続けられるようにする。

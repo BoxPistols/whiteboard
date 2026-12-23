@@ -33,3 +33,11 @@ export interface CanvasInternals {
 
 export const internalsOf = (canvas: fabric.StaticCanvas): CanvasInternals =>
   canvas as unknown as CanvasInternals
+
+export interface GroupInternals {
+  _objects: fabric.Object[]
+  _restoreObjectsState: () => void
+}
+
+export const groupInternalsOf = (group: fabric.Object): GroupInternals =>
+  group as unknown as GroupInternals
