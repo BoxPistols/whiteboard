@@ -17,6 +17,7 @@ import {
 import { createLayersFor } from '../editor/layerFactory'
 import { autoLayerName, nextTypeName, typeNameOf } from '../editor/layerNames'
 import { EDITOR_LABELS } from '../editor/labels'
+import { restack, type StackMode } from '../editor/stackOrder'
 import { getParentPlaneBox } from '../geometry/resize'
 import { boxContainsPoint } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
@@ -39,7 +40,6 @@ export type AlignMode =
   | 'bottom'
   | 'distributeH'
   | 'distributeV'
-export type StackMode = 'front' | 'back' | 'forward' | 'backward'
 
 export interface PasteOptions {
   inPlace?: boolean
@@ -436,25 +436,9 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     },
     restackSelection: (mode) => {
       const canvas = get().fabricCanvas
-      if (!canvas) return
-      const roots = withFrameMembers(canvas, get().layers, getSelectedRoots(canvas))
-      if (roots.length === 0) return
-      const selected = new Set(roots)
-      const all = canvas.getObjects()
-      const rest = all.filter((o) => !selected.has(o))
-      const before = rest.filter((o) => all.indexOf(o) < all.indexOf(roots[0])).length
-      const above = rest[before]
-      // 手前のフレームを越えるときは、その中身ごと越える
-      const step = isFrame(above) ? getFrameMembers(canvas, get().layers, above).length + 1 : 1
-      const position = {
-        front: rest.length,
-        back: 0,
-        forward: before + step,
-        backward: before - 1,
-      }[mode]
-      const at = Math.max(0, Math.min(rest.length, position))
-      const ordered = [...rest.slice(0, at), ...roots, ...rest.slice(at)]
-      ordered.forEach((obj, i) => canvas.moveTo(obj, i))
+      const roots = canvas ? getSelectedRoots(canvas) : []
+      if (!canvas || roots.length === 0) return
+      restack(canvas, get().layers, roots, mode).forEach((obj, i) => canvas.moveTo(obj, i))
       get().syncLayerOrder()
       canvas.requestRenderAll()
       canvas.fire('object:modified', { target: canvas.getActiveObject() ?? undefined })
