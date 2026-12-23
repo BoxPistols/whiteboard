@@ -50,7 +50,8 @@ interface BarProps {
 interface FloatingBarProps extends BarProps {
   canvas: fabric.Canvas
   kind: SelectionKind
-  isWriting: boolean
+  // Shift を押しながら選び足している間は、バーの下にある要素も押せるようにする
+  isPassing: boolean
   // 中身が「完了」だけのとき。Esc の無い、指で操作する端末でだけ出す
   isTouchOnly?: boolean
 }
@@ -60,7 +61,7 @@ function FloatingBar({
   canvas,
   getTarget,
   kind,
-  isWriting,
+  isPassing,
   isTouchOnly,
   children,
 }: FloatingBarProps) {
@@ -83,8 +84,6 @@ function FloatingBar({
     }
   }
   const isEditing = useCanvasStore((s) => !!s.componentEdit)
-  // Shift を押しながら選び足すときに、バーの下にある要素も押せるようにする
-  const isPassing = useHeldKey('Shift') && !isWriting
   const getClearBounds = (): AnchorRect => {
     const view = getViewBounds()
     const boardTop = canvas.getElement().getBoundingClientRect().top
@@ -148,6 +147,8 @@ export default function SelectionBar({ isFloating }: SelectionBarProps) {
   const isRenaming = useCanvasStore((s) => s.isRenamingFrame)
   const [box, setBox] = useState<SceneBox | null>(null)
   const isWriting = useIsWriting(canvas)
+  // バーが出る前から押していることもあるため、出ていない間も見ておく
+  const isShiftHeld = useHeldKey('Shift')
   useSelectionAnchor(canvas, setBox)
   if (!canvas || !box || !props?.kind) return null
 
@@ -162,7 +163,7 @@ export default function SelectionBar({ isFloating }: SelectionBarProps) {
       canvas={canvas}
       getTarget={getTarget}
       kind={props.kind}
-      isWriting={isWriting}
+      isPassing={isShiftHeld && !isWriting}
       isTouchOnly={isWriting && !hasValue(props, 'fontSize')}
     >
       {actions}

@@ -113,6 +113,16 @@ describe('SelectionBar が、ほかの操作のじゃまをしない', () => {
     expect(bar()).not.toHaveClass('!pointer-events-none')
   })
 
+  it('Shift を押してから選んだときも、下にある要素を押せる', async () => {
+    const user = userEvent.setup()
+    render(<Board />)
+    await user.keyboard('{Shift>}')
+    draw(100)
+    expect(bar()).toHaveClass('!pointer-events-none')
+    await user.keyboard('{/Shift}')
+    expect(bar()).not.toHaveClass('!pointer-events-none')
+  })
+
   it('フレームの名前を変えている間は出さない', () => {
     render(<Board />)
     draw(100)
