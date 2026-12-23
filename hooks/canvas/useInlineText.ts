@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
+import { isModalOpen } from '@/lib/editor/modals'
 import { openTarget } from '@/lib/editor/openTarget'
 import { writeNextSticky } from '@/lib/editor/stickyNeighbor'
 import { isSticky } from '@/lib/label/shapeLabel'
@@ -68,7 +69,7 @@ export const useInlineText = (canvas: fabric.Canvas | null) => {
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Tab')) return
+      if (e.isComposing || isModalOpen() || (e.key !== 'Enter' && e.key !== 'Tab')) return
       const editor = getActiveEditor(canvas)
       const isCommit = e.key === 'Enter' && (e.metaKey || e.ctrlKey)
       if (!editor || (e.key === 'Enter' && !isCommit)) return

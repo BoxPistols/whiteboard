@@ -45,7 +45,7 @@ export interface Layer {
 }
 
 // ショートカット関連の型定義
-export type ShortcutCategory = 'tools' | 'edit' | 'view' | 'arrange' | 'group'
+export type ShortcutCategory = 'tools' | 'edit' | 'select' | 'view' | 'arrange' | 'group'
 
 export interface ShortcutModifiers {
   ctrl?: boolean

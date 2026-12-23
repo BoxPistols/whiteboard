@@ -9,6 +9,7 @@ import { useCanvasStore } from '@/lib/store'
 const CLIPBOARD_ACTIONS = new Set(['copy', 'cut', 'paste'])
 // ボタンなどにフォーカスがあるときは、その部品の操作に使うキー
 const CONTROL_KEYS = new Set(['Enter', ' ', 'Tab'])
+const FUNCTION_KEY = /^F\d+$/
 // 押し続けたときに、繰り返してよい操作
 const REPEATABLE = /^(nudge:|undo$|redo$|zoomIn$|zoomOut$|selectNext$|selectPrevious$)/
 
@@ -24,9 +25,9 @@ export const useKeyboardShortcuts = () => {
         e.preventDefault()
         return
       }
-      // ⌘D（ブックマーク）のようにブラウザにも働きのあるキーは、操作できないときも渡さない
+      // ⌘D（ブックマーク）や F5 のようにブラウザにも働きのあるキーは、操作できないときも渡さない
       const hasRun = runCommand(action)
-      if (hasRun || e.metaKey || e.ctrlKey) e.preventDefault()
+      if (hasRun || e.metaKey || e.ctrlKey || FUNCTION_KEY.test(e.key)) e.preventDefault()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)

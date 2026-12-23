@@ -8,9 +8,21 @@ export const isTopFloating = (element: HTMLElement | null): boolean => {
   return all[all.length - 1] === element
 }
 
-// target が、element の中から開いたもの（あとから開いたもの）の中にあるか
-export const isInNestedFloating = (element: HTMLElement | null, target: EventTarget | null) => {
-  const floating = target instanceof Element ? target.closest(SELECTOR) : null
-  if (!element || !floating || floating === element) return false
-  return !!(element.compareDocumentPosition(floating) & Node.DOCUMENT_POSITION_FOLLOWING)
+// target が、element より後から開いたもののうち、selector に合うものの中にあるか
+const isInLater = (
+  element: HTMLElement | null,
+  target: EventTarget | null,
+  selector: string
+): boolean => {
+  const container = target instanceof Element ? target.closest(selector) : null
+  if (!element || !container || container === element) return false
+  return !!(element.compareDocumentPosition(container) & Node.DOCUMENT_POSITION_FOLLOWING)
 }
+
+// target が、element の中から開いたもの（あとから開いたもの）の中にあるか
+export const isInNestedFloating = (element: HTMLElement | null, target: EventTarget | null) =>
+  isInLater(element, target, SELECTOR)
+
+// target が、element を開いた後に出した、画面を覆う表示の中にあるか
+export const isInLaterModal = (element: HTMLElement | null, target: EventTarget | null) =>
+  isInLater(element, target, '[aria-modal="true"]')

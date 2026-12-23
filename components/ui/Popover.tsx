@@ -44,7 +44,10 @@ export default function Popover({
   useEffect(() => {
     if (!anchor || document.activeElement !== anchor) return
     ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
-    return () => anchor.focus({ preventScroll: true })
+    return () => {
+      // ほかの所へ移ったフォーカスは奪わない
+      if (document.activeElement === document.body) anchor.focus({ preventScroll: true })
+    }
   }, [anchor])
 
   useEffect(() => {

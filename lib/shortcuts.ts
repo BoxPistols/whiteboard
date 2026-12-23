@@ -1,5 +1,6 @@
 import type { ShortcutCategory, ShortcutConfig, ShortcutModifiers } from '@/types'
 import { isMac } from './dom/platform'
+import { HELP_LABELS } from './editor/labels'
 
 type Definition = [
   id: string,
@@ -10,24 +11,36 @@ type Definition = [
   description: string,
 ]
 
-const MODIFIER_NAMES = ['ctrl', 'meta', 'shift', 'alt'] as const
+// 押さえておくキー。meta は、Mac では ⌘、それ以外では Ctrl を指す
+export type Modifier = 'meta' | 'shift' | 'alt'
 
-const toModifiers = (names: string): ShortcutModifiers =>
-  Object.fromEntries(MODIFIER_NAMES.filter((m) => names.includes(m)).map((m) => [m, true]))
+// 画面に並べる順と、その表示（Mac では記号、それ以外では Ctrl などの名前）
+const MAC_MODIFIERS: [Modifier, string][] = [
+  ['alt', '⌥'],
+  ['shift', '⇧'],
+  ['meta', '⌘'],
+]
+const OTHER_MODIFIERS: [Modifier, string][] = [
+  ['meta', 'Ctrl'],
+  ['alt', 'Alt'],
+  ['shift', 'Shift'],
+]
+
+const toModifiers = (isHeld: (modifier: Modifier) => boolean): ShortcutModifiers =>
+  Object.fromEntries(MAC_MODIFIERS.filter(([m]) => isHeld(m)).map(([m]) => [m, true]))
 
 const define = (category: ShortcutCategory, definitions: Definition[]): ShortcutConfig[] =>
   definitions.map(([id, action, defaultKey, modifiers, label, description]) => ({
     id,
     action,
     defaultKey,
-    modifiers: toModifiers(modifiers),
+    modifiers: toModifiers((m) => modifiers.includes(m)),
     category,
     label,
     description,
   }))
 
-// キー操作の一覧。meta は、Mac では ⌘、それ以外では Ctrl を指す。
-// id は、利用者が変えたキーを覚えておくために使うため、変えないこと
+// キー操作の一覧。id は、利用者が変えたキーを覚えておくために使うため、変えないこと
 export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
   ...define('tools', [
     ['tool-select', 'setTool:select', 'v', '', '選択', '要素を選んで動かす'],
@@ -50,17 +63,27 @@ export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
     ['edit-redo', 'redo', 'z', 'meta shift', 'やり直す', '取り消した操作をもう一度行う'],
     ['edit-cut', 'cut', 'x', 'meta', '切り取り', '選んだ要素を切り取る'],
     ['edit-copy', 'copy', 'c', 'meta', 'コピー', '選んだ要素をコピーする'],
+    [
+      'edit-copy-image',
+      'copyAsImage',
+      'c',
+      'meta shift',
+      '画像としてコピー',
+      '選んだ要素を、ほかのアプリに貼れる画像にする',
+    ],
     ['edit-paste', 'paste', 'v', 'meta', '貼り付け', 'ポインターの位置に貼り付ける'],
     [
       'edit-paste-in-place',
       'pasteInPlace',
       'v',
       'meta shift',
-      '同じ位置に貼り付け',
+      '同じ位置に貼る',
       '元の座標に貼り付ける',
     ],
     ['edit-duplicate', 'duplicate', 'd', 'meta', '複製', '続けて押すと、同じ間隔で並ぶ'],
     ['edit-delete', 'delete', 'backspace', '', '削除', '選んだ要素を消す'],
+  ]),
+  ...define('select', [
     ['edit-select-all', 'selectAll', 'a', 'meta', 'すべて選択', 'ボードの要素をすべて選ぶ'],
     [
       'edit-deselect',
@@ -75,7 +98,7 @@ export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
       'openSelection',
       'enter',
       '',
-      '中へ入る・文字を書く',
+      '文字を書く・中へ入る',
       'グループの中や、図形の文字を編集する',
     ],
     [
@@ -182,7 +205,7 @@ export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
       'パネルの表示・非表示',
       '左右のパネルをまとめて切り替える',
     ],
-    ['view-shortcuts', 'showShortcuts', '?', 'shift', 'ショートカット一覧', 'キー操作の一覧を開く'],
+    ['view-shortcuts', 'showShortcuts', '?', 'shift', HELP_LABELS.open, 'この画面を開く'],
   ]),
 ]
 
@@ -192,12 +215,15 @@ const ALIASES: ShortcutConfig[] = define('tools', [
   ['alias-sticky', 'setTool:sticky', 'n', '', '', ''],
   ['alias-redo', 'redo', 'y', 'meta', '', ''],
   ['alias-zoom100', 'resetZoom', '0', 'shift', '', ''],
+  // ⇧⌘/ は、環境によって「/」とも「?」とも届く
   ['alias-shortcuts', 'showShortcuts', '/', 'meta shift', '', ''],
+  ['alias-shortcuts-shifted', 'showShortcuts', '?', 'meta shift', '', ''],
 ])
 
 export const CATEGORY_LABELS: Record<ShortcutCategory, string> = {
   tools: 'ツール',
   edit: '編集',
+  select: '選ぶ・動かす',
   group: 'まとめる',
   arrange: '重なりと状態',
   view: '表示',
@@ -213,7 +239,10 @@ const KEY_DISPLAY_NAMES: Record<string, string> = {
   enter: 'Enter',
   escape: 'Esc',
   tab: 'Tab',
-  '=': '+',
+  home: 'Home',
+  end: 'End',
+  pageup: 'PageUp',
+  pagedown: 'PageDown',
   '-': '−',
   '{': '[',
   '}': ']',
@@ -223,28 +252,29 @@ const SHIFTED_KEYS = new Set(['?'])
 
 const keyOf = ({ customKey, defaultKey }: ShortcutConfig): string => customKey || defaultKey
 
-// キーの組み合わせを、1つずつの表示に分ける（Mac では記号、それ以外では Ctrl などの名前）
+// 拡大のはじめのキー（⌘ と「=」）か。画面には「+」と書く。
+// 日本語配列では「+」が Shift+; にあるため、Shift の有無や位置の違いを問わず受け付ける
+const isPlusShortcut = (shortcut: ShortcutConfig): boolean =>
+  keyOf(shortcut) === '=' && !!shortcut.modifiers.meta && !shortcut.modifiers.shift
+const PLUS_KEYS = new Set(['=', '+', ';'])
+
+// 押さえておくキーの表示
+export const getModifierKeys = (modifiers: ShortcutModifiers): string[] =>
+  (isMac() ? MAC_MODIFIERS : OTHER_MODIFIERS).filter(([m]) => modifiers[m]).map(([, name]) => name)
+
+// キーの組み合わせを、1つずつの表示に分ける
 export const getShortcutKeys = (shortcut: ShortcutConfig): string[] => {
-  const { ctrl, meta, shift, alt } = shortcut.modifiers
   const key = keyOf(shortcut)
-  const names = isMac()
-    ? { ctrl: '⌃', alt: '⌥', shift: '⇧', meta: '⌘' }
-    : { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Ctrl' }
+  const { modifiers } = shortcut
+  const name = isPlusShortcut(shortcut) ? '+' : KEY_DISPLAY_NAMES[key.toLowerCase()]
   return [
-    ...(ctrl && !(meta && !isMac()) ? [names.ctrl] : []),
-    ...(meta && !isMac() ? [names.meta] : []),
-    ...(alt ? [names.alt] : []),
-    ...(shift && !SHIFTED_KEYS.has(key) ? [names.shift] : []),
-    ...(meta && isMac() ? [names.meta] : []),
-    KEY_DISPLAY_NAMES[key.toLowerCase()] ?? key.toUpperCase(),
+    ...getModifierKeys(SHIFTED_KEYS.has(key) ? { ...modifiers, shift: false } : modifiers),
+    name ?? key.toUpperCase(),
   ]
 }
 
 export const formatShortcut = (shortcut: ShortcutConfig): string =>
   getShortcutKeys(shortcut).join(isMac() ? '' : '+')
-
-// 拡大のキー。日本語配列では「+」が Shift+; にあるため、Shift の有無や位置の違いを問わず受け付ける
-const isPlusKey = ({ key }: KeyboardEvent): boolean => ['=', '+', ';'].includes(key)
 
 // 押されたキーが、ショートカットに当てはまるか
 export function matchesShortcut(e: KeyboardEvent, shortcut: ShortcutConfig): boolean {
@@ -253,11 +283,11 @@ export function matchesShortcut(e: KeyboardEvent, shortcut: ShortcutConfig): boo
   const isMetaMatch = modifiers.meta ? e.metaKey || e.ctrlKey : !e.metaKey && !e.ctrlKey
   const isAltMatch = !!modifiers.alt === e.altKey
   if (!isMetaMatch || !isAltMatch) return false
-  if (key === '=' && modifiers.meta && !modifiers.shift) return isPlusKey(e)
+  if (isPlusShortcut(shortcut)) return PLUS_KEYS.has(e.key)
   if (!!modifiers.shift !== e.shiftKey) return false
 
   // Shift や Option を押すと入力される文字が変わるため、数字と英字は物理的なキーの位置でも調べる
-  if (/^[0-9]$/.test(key)) return e.code === `Digit${key}`
+  if (/^[0-9]$/.test(key)) return e.code === `Digit${key}` || e.key === key
   if (/^[a-z]$/i.test(key)) {
     return e.code === `Key${key.toUpperCase()}` || e.key.toLowerCase() === key.toLowerCase()
   }
@@ -268,10 +298,77 @@ export function matchesShortcut(e: KeyboardEvent, shortcut: ShortcutConfig): boo
   return e.key.toLowerCase() === key.toLowerCase()
 }
 
-// 押されたキーに割り当てられた操作を探す
-export const findShortcutAction = (e: KeyboardEvent, shortcuts: ShortcutConfig[]): string | null =>
-  (shortcuts.find((s) => matchesShortcut(e, s)) ?? ALIASES.find((s) => matchesShortcut(e, s)))
-    ?.action ?? null
+// 文字を入力しないキーのうち、割り当ててよいもの。
+// 修飾キーや「英数」「かな」などは、ほかのキーを押す前に触れるため含めない
+const NAMED_KEY = /^(Enter|Arrow(Up|Down|Left|Right)|Home|End|Page(Up|Down)|F\d{1,2})$/
+
+const keyFromEvent = ({ key, code }: KeyboardEvent): string | null => {
+  if (/^[a-z]$/i.test(key)) return key.toLowerCase()
+  // Shift や Option を押すと入力される文字が変わるため、英字と数字はキーの位置から求める
+  const [, character] = /^(?:Key|Digit)(\w)$/.exec(code) ?? []
+  if (character) return character.toLowerCase()
+  if (key === 'Backspace' || key === 'Delete') return 'backspace'
+  return key.length === 1 || NAMED_KEY.test(key) ? key.toLowerCase() : null
+}
+
+// 押されたキーから、保存する形を作る。割り当てられないキー（修飾キーだけなど）と、
+// 日本語の変換中は null
+export const shortcutFromEvent = (
+  e: KeyboardEvent
+): { key: string; modifiers: ShortcutModifiers } | null => {
+  if (e.isComposing || e.key === 'Process') return null
+  const key = keyFromEvent(e)
+  if (!key) return null
+  // ⌘ と Ctrl は、押されたときに区別しないため、どちらも meta として保存する
+  const held = { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey, alt: e.altKey }
+  return { key, modifiers: toModifiers((m) => held[m]) }
+}
+
+// 変えられないキー。コピー・切り取り・貼り付けはブラウザが決めたキーで動くため、
+// Esc と Tab はキーの変更をやめる操作に使うため、変えると元に戻せない
+const FIXED_ACTIONS = /^(copy|cut|paste|deselect|selectNext|selectPrevious|nudge:.+)$/
+
+export const canChangeKey = ({ action }: ShortcutConfig): boolean => !FIXED_ACTIONS.test(action)
+
+// 押されたキーを使っている、ほかの操作の名前を返す
+export const findKeyOwner = (
+  e: KeyboardEvent,
+  shortcuts: ShortcutConfig[],
+  id: string
+): string | undefined => {
+  // Space は、押している間に画面を動かせるキーとして決まっている
+  if (e.code === 'Space') return HELP_LABELS.pan
+  return shortcuts.find((s) => s.id !== id && matchesShortcut(e, s))?.label
+}
+
+// 利用者が変えたキー
+export interface CustomKey {
+  id: string
+  customKey: string
+  modifiers: ShortcutModifiers
+}
+
+// 利用者が変えたキーを、はじめの一覧に当てはめる
+export const applyCustomKeys = (customKeys: CustomKey[]): ShortcutConfig[] =>
+  DEFAULT_SHORTCUTS.map((shortcut) => {
+    const custom = customKeys.find(({ id }) => id === shortcut.id)
+    if (!custom || !canChangeKey(shortcut)) return shortcut
+    // 以前は Ctrl を meta と分けて保存していて、変えたキーが効かなかった
+    const { ctrl, ...held } = custom.modifiers
+    const modifiers = toModifiers((m) => !!held[m] || (m === 'meta' && !!ctrl))
+    const changed = { ...shortcut, customKey: custom.customKey, modifiers }
+    // はじめと同じキーに戻したら、変えていないものとして扱う
+    return formatShortcut(changed) === formatShortcut(shortcut) ? shortcut : changed
+  })
+
+// 押されたキーに割り当てられた操作を探す。利用者が変えたキーを、はじめのキーと別名より優先する
+export const findShortcutAction = (
+  e: KeyboardEvent,
+  shortcuts: ShortcutConfig[]
+): string | null => {
+  const matches = [...shortcuts, ...ALIASES].filter((s) => matchesShortcut(e, s))
+  return (matches.find((s) => s.customKey) ?? matches[0])?.action ?? null
+}
 
 // 操作に割り当てられたキーを、画面に出す形で返す
 export const getShortcutLabel = (action: string, shortcuts: ShortcutConfig[]): string => {

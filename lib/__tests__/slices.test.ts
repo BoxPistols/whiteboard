@@ -144,7 +144,8 @@ describe('ShortcutsSlice', () => {
 
     const merged = useCanvasStore.getState().shortcuts.find((s) => s.id === id)
     expect(merged?.customKey).toBe('z')
-    expect(merged?.modifiers).toEqual({ ctrl: true })
+    // Ctrl は、押されたかを調べるときの形（meta）にそろえる
+    expect(merged?.modifiers).toEqual({ meta: true })
   })
 })
 

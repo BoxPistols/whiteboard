@@ -5,7 +5,6 @@ export const EDITOR_LABELS = {
   text: 'text',
   unlock: 'ロックを解除',
   stopAutoLayout: '自動で並べるのをやめる',
-  copyAsImage: '画像としてコピー',
   boardMenu: 'ボードの操作',
   toolbar: 'ツール',
   shapes: '図形',
@@ -128,8 +127,20 @@ export const ZOOM_LABELS = {
   back: '描いたところへ戻る',
 } as const
 
+// 使い方とキー操作の画面
 export const HELP_LABELS = {
   open: '使い方とキー操作',
+  mouse: 'マウスでの操作',
+  touch: '指での操作',
+  keys: 'キー',
+  keysHint: 'キーの表示をクリックすると、別のキーに変えられます',
+  changeKey: 'のキーを変える',
+  waiting: 'キーを押す…',
+  inUse: 'で使用中',
+  resetKeys: 'はじめのキーに戻す',
+  pan: '画面を動かす',
+  nudge: '動かす',
+  nudgeBig: '大きく動かす',
 } as const
 
 // 何も置いていないボードに出す案内

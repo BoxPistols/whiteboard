@@ -19,7 +19,6 @@ export const UNLOCK_ID = 'unlock'
 const LABELS: Record<string, string> = {
   editComponent: COMPONENT_LABELS.editLong,
   detachInstance: COMPONENT_LABELS.detachLong,
-  copyAsImage: EDITOR_LABELS.copyAsImage,
 }
 
 const SELECTION_GROUPS = [

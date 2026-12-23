@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { ShortcutConfig, ShortcutModifiers } from '@/types'
-import { DEFAULT_SHORTCUTS } from '../shortcuts'
+import { applyCustomKeys, DEFAULT_SHORTCUTS, type CustomKey } from '../shortcuts'
 import type { CanvasStore } from '../store'
 
 const STORAGE_KEY = 'twb-shortcuts'
@@ -15,6 +15,12 @@ export interface ShortcutsSlice {
   loadSavedShortcuts: () => void
 }
 
+// 変えてあるキーだけを取り出す（保存する形）
+const customKeysOf = (shortcuts: ShortcutConfig[]): CustomKey[] =>
+  shortcuts.flatMap(({ id, customKey, modifiers }) =>
+    customKey ? [{ id, customKey, modifiers }] : []
+  )
+
 export const createShortcutsSlice: StateCreator<CanvasStore, [], [], ShortcutsSlice> = (
   set,
   get
@@ -23,17 +29,13 @@ export const createShortcutsSlice: StateCreator<CanvasStore, [], [], ShortcutsSl
   showShortcutsModal: false,
   setShowShortcutsModal: (show) => set({ showShortcutsModal: show }),
   updateShortcut: (id, newKey, modifiers) => {
-    const shortcuts = get().shortcuts.map((shortcut) =>
-      shortcut.id === id ? { ...shortcut, customKey: newKey, modifiers } : shortcut
-    )
+    const others = customKeysOf(get().shortcuts).filter((custom) => custom.id !== id)
+    const shortcuts = applyCustomKeys([...others, { id, customKey: newKey, modifiers }])
 
     // localStorageに保存
     if (typeof window !== 'undefined') {
       try {
-        const customShortcuts = shortcuts
-          .filter((s) => s.customKey)
-          .map((s) => ({ id: s.id, customKey: s.customKey, modifiers: s.modifiers }))
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(customShortcuts))
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(customKeysOf(shortcuts)))
       } catch (e) {
         console.error('Failed to save shortcuts:', e)
       }
@@ -59,20 +61,7 @@ export const createShortcutsSlice: StateCreator<CanvasStore, [], [], ShortcutsSl
 
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        const customShortcuts = JSON.parse(saved) as {
-          id: string
-          customKey: string
-          modifiers: ShortcutModifiers
-        }[]
-        const shortcuts = DEFAULT_SHORTCUTS.map((shortcut) => {
-          const custom = customShortcuts.find((c) => c.id === shortcut.id)
-          return custom
-            ? { ...shortcut, customKey: custom.customKey, modifiers: custom.modifiers }
-            : shortcut
-        })
-        set({ shortcuts })
-      }
+      if (saved) set({ shortcuts: applyCustomKeys(JSON.parse(saved) as CustomKey[]) })
     } catch (e) {
       console.error('Failed to load shortcuts:', e)
     }

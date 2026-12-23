@@ -88,6 +88,32 @@ export const ImageIcon = createPath(
 )
 export const ScaleIcon = createPath('ScaleIcon', 'M4 14v6h6M20 10V4h-6M4 20L20 4')
 
+// --- ボードでの操作 ---
+
+export const ZoomIcon = createIcon(
+  'ZoomIcon',
+  <>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-4-4M11 8v6M8 11h6" />
+  </>
+)
+export const MarqueeIcon = createIcon(
+  'MarqueeIcon',
+  <>
+    <rect x="3" y="3" width="14" height="14" rx="1" strokeDasharray="2.5 3.5" />
+    <path d="M12 12l9 3.5-4 1.5-1.5 4z" />
+  </>
+)
+export const SelectAddIcon = createPath('SelectAddIcon', 'M3 3h11v11H3zM18 14v8M14 18h8')
+export const MenuCardIcon = createPath(
+  'MenuCardIcon',
+  'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 8h8M8 12h8M8 16h8'
+)
+export const SnapOffIcon = createPath(
+  'SnapOffIcon',
+  'M7.5 4H9v2M9 11.5v.5a3 3 0 0 0 3.3 3M5 8v4a7 7 0 0 0 10 6.3M15 12V4h4v8a7 7 0 0 1-.7 3M15 8h4M3 3l18 18'
+)
+
 // --- 要素の種類 ---
 
 export const ComponentIcon = createPath(
