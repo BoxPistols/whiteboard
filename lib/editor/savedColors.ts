@@ -1,3 +1,4 @@
+import { readJson, writeJson } from '../dom/safeStorage'
 import { BASIC_SWATCHES, SWATCH_COLUMNS } from './swatches'
 
 const RECENT_KEY = 'twb-recent-colors'
@@ -7,12 +8,8 @@ const FAVORITE_KEY = 'favorite-colors'
 const MAX_COLORS = SWATCH_COLUMNS * 2
 
 const readList = (key: string): unknown[] => {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
+  const saved = readJson(key)
+  return Array.isArray(saved) ? saved : []
 }
 
 const valueOf = (entry: unknown): string | null => {
@@ -41,12 +38,5 @@ export const rememberColor = (color: string): void => {
   const recent = readList(RECENT_KEY)
     .map(valueOf)
     .filter((c): c is string => !!c)
-  try {
-    localStorage.setItem(
-      RECENT_KEY,
-      JSON.stringify(unique([color, ...recent]).slice(0, SWATCH_COLUMNS))
-    )
-  } catch (e) {
-    console.error('Failed to save recent colors:', e)
-  }
+  writeJson(RECENT_KEY, unique([color, ...recent]).slice(0, SWATCH_COLUMNS))
 }

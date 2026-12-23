@@ -17,6 +17,7 @@ import {
 import { dependsOn, nextVersion, refreshNestedDefinitions } from '../components/library'
 import { assignIds, isInstance, releaseInstance } from '../components/nodePaths'
 import { getViewCenter } from '../canvas/viewport'
+import { readJson, removeItem, writeJson } from '../dom/safeStorage'
 import { createLayersFor } from '../editor/layerFactory'
 import { serializeObject } from '../editor/objectGraph'
 import { getSceneCenter } from '../geometry/absolute'
@@ -76,15 +77,7 @@ const applyContent = (
   }
 }
 
-const readSavedSession = (): ComponentEditSession | null => {
-  try {
-    const saved = localStorage.getItem(COMPONENT_EDIT_STORAGE_KEY)
-    return saved ? (JSON.parse(saved) as ComponentEditSession) : null
-  } catch (e) {
-    console.warn('Failed to read component edit session:', e)
-    return null
-  }
-}
+const readSavedSession = () => readJson(COMPONENT_EDIT_STORAGE_KEY) as ComponentEditSession | null
 
 export const createComponentEditSlice: StateCreator<CanvasStore, [], [], ComponentEditSlice> = (
   set,
@@ -93,15 +86,8 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
   // 編集中に再読み込みしても続きから再開できるよう、編集状態を控えておく
   const setEditSession = (componentEdit: ComponentEditSession | null) => {
     set({ componentEdit })
-    try {
-      if (componentEdit) {
-        localStorage.setItem(COMPONENT_EDIT_STORAGE_KEY, JSON.stringify(componentEdit))
-      } else {
-        localStorage.removeItem(COMPONENT_EDIT_STORAGE_KEY)
-      }
-    } catch (e) {
-      console.warn('Failed to save component edit session:', e)
-    }
+    if (componentEdit) writeJson(COMPONENT_EDIT_STORAGE_KEY, componentEdit)
+    else removeItem(COMPONENT_EDIT_STORAGE_KEY)
   }
 
   // 編集開始時に無かった要素（展開した中身と、編集中に描き足したもの）を集める

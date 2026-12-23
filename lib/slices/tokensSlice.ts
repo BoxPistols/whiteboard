@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import { readJson, writeJson } from '../dom/safeStorage'
 import type { CanvasStore } from '../store'
 import type { TokensData, DesignToken, TokenType, TokenValue, ModeId } from '../tokens/tokenTypes'
 import {
@@ -63,16 +64,6 @@ export interface TokensSlice {
   loadSavedTokens: () => void
 }
 
-// localStorage へ保存（SSR ガード + try/catch、他スライスと同パターン）
-const persistTokens = (data: TokensData) => {
-  if (typeof window === 'undefined') return
-  try {
-    localStorage.setItem(TOKENS_STORAGE_KEY, JSON.stringify(data))
-  } catch (e) {
-    console.error('Failed to save tokens:', e)
-  }
-}
-
 // すべてのモードに同じ値を入れる
 const valuesForAll = (data: TokensData, value: TokenValue): Record<ModeId, TokenValue> =>
   Object.fromEntries(data.modes.map((m) => [m.id, value]))
@@ -105,7 +96,7 @@ const roundValue = (value: TokenValue): TokenValue =>
 export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> = (set, get) => {
   // 共通: 新しい TokensData を確定し、永続化 + version bump
   const apply = (next: TokensData) => {
-    persistTokens(next)
+    writeJson(TOKENS_STORAGE_KEY, next)
     set({ tokensData: next, tokensVersion: get().tokensVersion + 1 })
     // ここまでで、使っている要素の見た目が変わる（useCanvasTheme）。
     // 選んでいる要素の値を、パネルが読み直せるようにする
@@ -280,16 +271,9 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
     },
     restoreTokens: apply,
     loadSavedTokens: () => {
-      if (typeof window === 'undefined') return
-      try {
-        const saved = localStorage.getItem(TOKENS_STORAGE_KEY)
-        if (!saved) return
-        const data = readTokensData(JSON.parse(saved))
-        // version bump はしない（ロードは「変更」ではない）
-        if (data) set({ tokensData: normalizeTokensData(data) })
-      } catch (e) {
-        console.error('Failed to load tokens:', e)
-      }
+      const data = readTokensData(readJson(TOKENS_STORAGE_KEY))
+      // version bump はしない（ロードは「変更」ではない）
+      if (data) set({ tokensData: normalizeTokensData(data) })
     },
   }
 }

@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import { readItem, writeItem } from '../dom/safeStorage'
 import type { CanvasStore } from '../store'
 
 // Canvas 背景のテーマ別デフォルト色。theme 切替に連動させる判定にも使う。
@@ -43,19 +44,13 @@ export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (
       if (newTheme === 'dark') {
         document.documentElement.classList.add('dark')
       }
-      localStorage.setItem(THEME_KEY, newTheme)
+      writeItem(THEME_KEY, newTheme)
     }
 
     // カスタム色が未設定（＝どちらかのデフォルト値のまま）の場合のみ、新テーマのデフォルトへ連動
     const nextBg = getDefaultBackground(newTheme)
     if (isDefaultBackground(currentBg) && currentBg !== nextBg) {
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem(CANVAS_BG_KEY, nextBg)
-        } catch (e) {
-          console.error('Failed to save canvas background:', e)
-        }
-      }
+      writeItem(CANVAS_BG_KEY, nextBg)
       set({ theme: newTheme, canvasBackground: nextBg })
       return
     }
@@ -69,7 +64,7 @@ export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (
     document.documentElement.classList.remove('dark')
 
     // まだ選んでいなければ、端末の設定に合わせる
-    const savedTheme = localStorage.getItem(THEME_KEY)
+    const savedTheme = readItem(THEME_KEY)
     const theme = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : getPreferredTheme()
 
     if (theme === 'dark') {
@@ -79,18 +74,11 @@ export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (
     set({ theme })
   },
   setCanvasBackground: (color) => {
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(CANVAS_BG_KEY, color)
-      } catch (e) {
-        console.error('Failed to save canvas background:', e)
-      }
-    }
+    writeItem(CANVAS_BG_KEY, color)
     set({ canvasBackground: color })
   },
   loadSavedCanvasBackground: () => {
-    if (typeof window === 'undefined') return
-    const saved = localStorage.getItem(CANVAS_BG_KEY)
+    const saved = readItem(CANVAS_BG_KEY)
     // 選んだ色があればそれを使う。無ければ、いまのテーマの初期色に揃える
     const isCustom = !!saved && !isDefaultBackground(saved)
     set({ canvasBackground: isCustom ? saved : getDefaultBackground(get().theme) })

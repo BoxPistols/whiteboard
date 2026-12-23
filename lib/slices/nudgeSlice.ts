@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import { readItem, writeItem } from '../dom/safeStorage'
 import type { CanvasStore } from '../store'
 
 const STORAGE_KEY = 'twb-nudge-amount'
@@ -15,28 +16,11 @@ export interface NudgeSlice {
 export const createNudgeSlice: StateCreator<CanvasStore, [], [], NudgeSlice> = (set) => ({
   nudgeAmount: 10,
   setNudgeAmount: (amount) => {
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_KEY, String(amount))
-      } catch (e) {
-        console.error('Failed to save nudge amount:', e)
-      }
-    }
+    writeItem(STORAGE_KEY, String(amount))
     set({ nudgeAmount: amount })
   },
   loadSavedNudgeAmount: () => {
-    if (typeof window === 'undefined') return
-
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        const amount = parseInt(saved, 10)
-        if (!isNaN(amount) && amount > 0) {
-          set({ nudgeAmount: amount })
-        }
-      }
-    } catch (e) {
-      console.error('Failed to load nudge amount:', e)
-    }
+    const amount = parseInt(readItem(STORAGE_KEY) ?? '', 10)
+    if (amount > 0) set({ nudgeAmount: amount })
   },
 })

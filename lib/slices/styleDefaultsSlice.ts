@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import { readJson, writeJson } from '../dom/safeStorage'
 import type { CanvasStore } from '../store'
 
 const STORAGE_KEY = 'twb-style-defaults'
@@ -79,23 +80,11 @@ export const createStyleDefaultsSlice: StateCreator<CanvasStore, [], [], StyleDe
   styleDefaults: INITIAL,
   setStyleDefaults: (defaults) => {
     const merged = { ...get().styleDefaults, ...defaults }
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
-      } catch (e) {
-        console.error('Failed to save style defaults:', e)
-      }
-    }
+    writeJson(STORAGE_KEY, merged)
     set({ styleDefaults: merged })
   },
   loadSavedStyleDefaults: () => {
-    if (typeof window === 'undefined') return
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (!saved) return
-      set({ styleDefaults: { ...get().styleDefaults, ...sanitize(JSON.parse(saved)) } })
-    } catch (e) {
-      console.error('Failed to load style defaults:', e)
-    }
+    const saved = readJson(STORAGE_KEY)
+    if (saved) set({ styleDefaults: { ...get().styleDefaults, ...sanitize(saved) } })
   },
 })

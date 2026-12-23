@@ -1,5 +1,6 @@
 import type { fabric } from 'fabric'
 import { centerOn, getViewCenter } from '../canvas/viewport'
+import { readJson, writeJson } from '../dom/safeStorage'
 
 export const VIEWS_STORAGE_KEY = 'twb-views'
 
@@ -22,13 +23,9 @@ const isView = (raw: unknown): raw is View => {
 }
 
 const readMemory = (): ViewMemory => {
-  try {
-    const raw = JSON.parse(localStorage.getItem(VIEWS_STORAGE_KEY) ?? '{}') as Partial<ViewMemory>
-    const views = Object.entries(raw.views ?? {}).filter(([, view]) => isView(view))
-    return { pageId: raw.pageId, views: Object.fromEntries(views) }
-  } catch {
-    return { views: {} }
-  }
+  const raw = (readJson(VIEWS_STORAGE_KEY) ?? {}) as Partial<ViewMemory>
+  const views = Object.entries(raw.views ?? {}).filter(([, view]) => isView(view))
+  return { pageId: raw.pageId, views: Object.fromEntries(views) }
 }
 
 export const getLastPageId = (): string | undefined => readMemory().pageId
@@ -40,14 +37,8 @@ export const rememberView = (canvas: fabric.Canvas, pageId: string, pageIds: str
   const kept = Object.entries({ ...views, [pageId]: current }).filter(([id]) =>
     pageIds.includes(id)
   )
-  try {
-    localStorage.setItem(
-      VIEWS_STORAGE_KEY,
-      JSON.stringify({ pageId, views: Object.fromEntries(kept) })
-    )
-  } catch {
-    // 控えられなくても、次に開いたときに全体が表示されるだけなので無視する
-  }
+  // 控えられなくても、次に開いたときに全体が表示されるだけなので、知らせない
+  writeJson(VIEWS_STORAGE_KEY, { pageId, views: Object.fromEntries(kept) })
 }
 
 // 前に見ていた場所を表示する。控えが無いページでは false

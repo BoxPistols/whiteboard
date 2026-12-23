@@ -3,6 +3,7 @@ import type { fabric } from 'fabric'
 import type { CanvasStore, ObjectProperties } from '../store'
 import { isInstance } from '../components/nodePaths'
 import { disconnect } from '../connectors/connectors'
+import { readItem, writeItem } from '../dom/safeStorage'
 import { applyProperty, styleToRemember, type PropertyValue } from '../editor/applyProperty'
 import { adjustDefaultTextColors } from '../editor/autoTextColor'
 import {
@@ -189,20 +190,13 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       commit(canvas, active)
     },
     setAutoInvertText: (on) => {
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem(AUTO_INVERT_KEY, on ? '1' : '0')
-        } catch (e) {
-          console.error('Failed to save auto-invert-text:', e)
-        }
-      }
+      writeItem(AUTO_INVERT_KEY, on ? '1' : '0')
       set({ autoInvertText: on })
       // トグル直後に既存テキストへ反映（ON 化時に反転、OFF 化時は何もしない）
       if (on) get().applyAutoInvertText()
     },
     loadSavedAutoInvertText: () => {
-      if (typeof window === 'undefined') return
-      const saved = localStorage.getItem(AUTO_INVERT_KEY)
+      const saved = readItem(AUTO_INVERT_KEY)
       if (saved === null) return
       set({ autoInvertText: saved === '1' })
     },

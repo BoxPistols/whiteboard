@@ -149,6 +149,16 @@ describe('ページの保存', () => {
     expect(localStorage.length).toBe(0)
   })
 
+  it('何も残せないブラウザでは、開いたときに、保存できないことを知らせる', async () => {
+    db.failing.set('open', LOST)
+    vi.mocked(localStorage.setItem).mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    const tab = await openTab()
+    expect(await tab.loadPagesFromDB()).toBeNull()
+    expect(tab.statuses).toEqual(['blocked'])
+  })
+
   it('開いた後の読み直しに失敗したら、空だったことにしない', async () => {
     const tab = await openTab()
     await tab.savePagesToDB([page('a', '1', 'A')])

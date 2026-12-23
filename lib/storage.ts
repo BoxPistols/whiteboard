@@ -1,5 +1,6 @@
 // ページと部品の保存。localStorage には5MBの上限があるため、画像も含む内容は IndexedDB に入れる
 
+import { isFullError, readJson, removeItem, writeItem, writeJson } from './dom/safeStorage'
 import { appendPages } from './editor/pageList'
 import type { Page } from './storeHelpers'
 
@@ -20,6 +21,7 @@ interface Place {
 }
 
 const PAGES: Place = { name: 'all', latest: 'twb-pages-latest', extra: 'twb-pages' }
+const PROBE_KEY = 'twb-probe'
 const LIBRARY_PREFIX = 'twb-library-'
 const LATEST_SUFFIX = '-latest'
 
@@ -44,9 +46,6 @@ export function onSaveStatusChange(listener: SaveStatusListener): () => void {
 
 const notifyStatus = (status: SaveStatus, error?: SaveError): void =>
   listeners.forEach((listener) => listener(status, error))
-
-const isFull = (error: unknown): boolean =>
-  error instanceof DOMException && error.name === 'QuotaExceededError'
 
 // --- ほかのタブとの連絡 ---
 
@@ -127,7 +126,7 @@ const access = async <T>(
   } catch (error) {
     connection = null
     const delay = RETRY_DELAYS_MS[attempt]
-    if (delay === undefined || isFull(error)) throw error
+    if (delay === undefined || isFullError(error)) throw error
     await new Promise((resolve) => setTimeout(resolve, delay))
     if (isOutdated()) throw error
     return access(mode, action, isOutdated, attempt + 1)
@@ -147,12 +146,8 @@ const unsaved = new Map<string, { key: string; items: unknown[] }>()
 const hasDB = (): boolean => typeof indexedDB !== 'undefined'
 
 const readCopy = <T>(key: string): T[] | null => {
-  try {
-    const items = JSON.parse(localStorage.getItem(key) ?? 'null') as unknown
-    return Array.isArray(items) && items.length > 0 ? (items as T[]) : null
-  } catch {
-    return null
-  }
+  const items = readJson(key)
+  return Array.isArray(items) && items.length > 0 ? (items as T[]) : null
 }
 
 // 書き終えたら true。後から始めた保存があれば、結果はそちらに任せて false
@@ -167,7 +162,7 @@ const write = async (place: Place, items: unknown[]): Promise<boolean> => {
     try {
       await access('readwrite', (store) => store.put(items, place.name), isOutdated)
       if (isOutdated()) return false
-      localStorage.removeItem(place.latest)
+      removeItem(place.latest)
       unsaved.delete(place.name)
       return true
     } catch (error) {
@@ -175,7 +170,8 @@ const write = async (place: Place, items: unknown[]): Promise<boolean> => {
       console.warn('IndexedDB save failed, falling back to localStorage:', error)
     }
   }
-  localStorage.setItem(key, JSON.stringify(items))
+  const error = writeJson(key, items)
+  if (error) throw error
   unsaved.delete(place.name)
   return true
 }
@@ -205,7 +201,7 @@ const load = async <T>(place: Place, merge: (saved: T[], extra: T[]) => T[]): Pr
   const merged = merge(saved, extra)
   if (isReadable.get(place.name)) {
     await write(place, merged)
-    localStorage.removeItem(place.extra)
+    removeItem(place.extra)
   }
   return merged
 }
@@ -215,23 +211,14 @@ const load = async <T>(place: Place, merge: (saved: T[], extra: T[]) => T[]): Pr
 // 閉じる直前に呼ぶ。IndexedDB への書き込みは閉じると途中で打ち切られることがあるため、
 // 書き終えていない内容を localStorage に控える。控えきれないものがあれば false
 export const keepUnsaved = (): boolean =>
-  [...unsaved.values()]
-    .map(({ key, items }) => {
-      try {
-        localStorage.setItem(key, JSON.stringify(items))
-        return true
-      } catch {
-        return false
-      }
-    })
-    .every(Boolean)
+  [...unsaved.values()].map(({ key, items }) => !writeJson(key, items)).every(Boolean)
 
 export async function savePagesToDB(pages: Page[]): Promise<void> {
   notifyStatus('saving')
   try {
     if (!(await write(PAGES, pages))) return
   } catch (error) {
-    notifyStatus('error', isFull(error) ? 'full' : 'blocked')
+    notifyStatus('error', isFullError(error) ? 'full' : 'blocked')
     throw error
   }
   if (isUnreadable()) notifyStatus('error', 'unreadable')
@@ -241,9 +228,17 @@ export async function savePagesToDB(pages: Page[]): Promise<void> {
 
 const isUnreadable = (): boolean => hasDB() && isReadable.get(PAGES.name) === false
 
+// 前の内容を読めなくても、これから描く分を localStorage に控えられるか
+const canKeep = (): boolean => {
+  const error = writeItem(PROBE_KEY, '1')
+  removeItem(PROBE_KEY)
+  return !error
+}
+
 export async function loadPagesFromDB(): Promise<Page[] | null> {
   const pages = await load(PAGES, appendPages)
-  if (isUnreadable()) notifyStatus('error', 'unreadable')
+  // ブラウザの設定で保存を禁じられているときは、開き直しても直らない
+  if (isUnreadable()) notifyStatus('error', canKeep() ? 'unreadable' : 'blocked')
   return pages.length > 0 ? pages : null
 }
 
@@ -252,7 +247,7 @@ export async function saveLibraryRecord(name: string, items: unknown[]): Promise
   try {
     if (!(await write(libraryPlace(name), items))) return
   } catch (error) {
-    notifyStatus('error', isFull(error) ? 'full' : 'blocked')
+    notifyStatus('error', isFullError(error) ? 'full' : 'blocked')
     throw error
   }
   announce('library')

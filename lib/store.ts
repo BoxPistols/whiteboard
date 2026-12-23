@@ -5,6 +5,7 @@ import type { LineHeads } from './canvasUtils'
 import type { FrameLayout } from './frames/frameTypes'
 import type { LabelAlign } from './label/labelTypes'
 import { savePagesToDB } from './storage'
+import { listKeys, readItem, writeItem } from './dom/safeStorage'
 import { dropGroupSessions } from './groups/groupEditing'
 import { createGridSlice, type GridSlice } from './slices/gridSlice'
 import { createShortcutsSlice, type ShortcutsSlice } from './slices/shortcutsSlice'
@@ -141,27 +142,19 @@ export interface CanvasStore
   resetAll: () => void
 }
 
+const OLD_PREFIX = 'figma-clone-'
+const NEW_PREFIX = 'twb-'
+const MIGRATED_KEY = 'twb-migrated'
+
 // 旧プレフィックスから新プレフィックスへのlocalStorageキー移行（モジュールレベルで一度だけ実行）
 const migrateLocalStorageKeys = () => {
-  if (typeof window === 'undefined') return
-  try {
-    const OLD_PREFIX = 'figma-clone-'
-    const NEW_PREFIX = 'twb-'
-    // 移行済みフラグ
-    if (localStorage.getItem('twb-migrated')) return
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i)
-      if (key && key.startsWith(OLD_PREFIX)) {
-        const newKey = NEW_PREFIX + key.slice(OLD_PREFIX.length)
-        if (!localStorage.getItem(newKey)) {
-          localStorage.setItem(newKey, localStorage.getItem(key)!)
-        }
-      }
-    }
-    localStorage.setItem('twb-migrated', '1')
-  } catch {
-    // テスト環境等でlocalStorageが未初期化の場合は無視
-  }
+  if (typeof window === 'undefined' || readItem(MIGRATED_KEY)) return
+  listKeys().forEach((key) => {
+    if (!key.startsWith(OLD_PREFIX)) return
+    const newKey = NEW_PREFIX + key.slice(OLD_PREFIX.length)
+    if (!readItem(newKey)) writeItem(newKey, readItem(key) ?? '')
+  })
+  writeItem(MIGRATED_KEY, '1')
 }
 migrateLocalStorageKeys()
 
