@@ -8,7 +8,7 @@ import { useFloating } from '@/hooks/useFloating'
 import { useMenuFocus } from '@/hooks/useMenuFocus'
 import { FLOATING_ATTRIBUTE } from '@/lib/dom/floating'
 import { moveFocusByKey } from '@/lib/dom/focus'
-import type { Placement } from '@/lib/dom/placement'
+import type { AnchorRect, Placement } from '@/lib/dom/placement'
 import { FLOATING_CLASS } from './styles'
 
 export interface MenuItem {
@@ -27,8 +27,8 @@ interface MenuProps extends Partial<Placement> {
   label: string
   // 区切り線で分けるまとまりごとの項目
   groups: MenuItem[][]
-  // 開く場所。押した位置か、元になったボタン
-  at: { x: number; y: number } | HTMLElement
+  // 開く場所。押した位置か、元になったボタンか、隠さずにそばへ開きたい範囲
+  at: { x: number; y: number } | HTMLElement | AnchorRect
   onSelect: (id: string) => void
   onClose: () => void
 }
@@ -36,10 +36,10 @@ interface MenuProps extends Partial<Placement> {
 // 使えない項目は飛ばす
 const ITEM = '[role^="menuitem"]:not(:disabled)'
 
-const rectOf = (at: MenuProps['at']) =>
-  at instanceof HTMLElement
-    ? at.getBoundingClientRect()
-    : { left: at.x, right: at.x, top: at.y, bottom: at.y }
+const rectOf = (at: MenuProps['at']): AnchorRect => {
+  if (at instanceof HTMLElement) return at.getBoundingClientRect()
+  return 'left' in at ? at : { left: at.x, right: at.x, top: at.y, bottom: at.y }
+}
 
 // 押した場所や、ボタンのそばに開くメニュー。
 // 矢印キーで項目を移り、Enter で選び、Esc で閉じる
@@ -54,7 +54,13 @@ export default function Menu({
 }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   const opener = at instanceof HTMLElement ? at : null
-  const style = useFloating(ref, () => rectOf(at), { side, align, gap: opener ? 6 : 0 })
+  const target = !opener && 'left' in at ? at : null
+  const style = useFloating(ref, () => rectOf(at), {
+    side,
+    align,
+    gap: opener || target ? 6 : 0,
+    getAvoid: () => target,
+  })
   useDismiss(ref, onClose, opener)
   useMenuFocus(ref, onClose)
   const hasChecks = groups.flat().some((item) => item.isChecked !== undefined)

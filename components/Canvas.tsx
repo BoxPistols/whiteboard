@@ -29,7 +29,7 @@ export default function Canvas() {
         <Menu
           key={`${menu.x},${menu.y}`}
           label={EDITOR_LABELS.boardMenu}
-          at={menu}
+          at={menu.rect ?? menu}
           groups={menu.groups}
           onSelect={select}
           onClose={close}

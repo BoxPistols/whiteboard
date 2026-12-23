@@ -12,6 +12,7 @@ import { handleToolbarKeys } from '@/lib/dom/toolbarKeys'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
 import { revealSelection } from '@/lib/editor/reveal'
 import { SELECTION_BAR_ID } from '@/lib/editor/selectionBar'
+import { toClientRect } from '@/lib/editor/selectionRect'
 import { hasValue } from '@/lib/editor/selectionValues'
 import type { SceneBox } from '@/lib/geometry/absolute'
 import { useCanvasStore, type SelectionKind } from '@/lib/store'
@@ -108,11 +109,7 @@ export default function SelectionBar({ isFloating }: SelectionBarProps) {
   useSelectionAnchor(canvas, setBox)
   if (!canvas || !box || !props?.kind) return null
 
-  const getTarget = (): AnchorRect => {
-    const board = canvas.getElement().getBoundingClientRect()
-    const [left, top] = [board.left + box.left, board.top + box.top]
-    return { left, top, right: left + box.width, bottom: top + box.height }
-  }
+  const getTarget = () => toClientRect(canvas, box)
   const actions = <SelectionActions props={props} isWriting={isWriting} isDocked={!isFloating} />
   if (!isFloating) return <DockedBar getTarget={getTarget}>{actions}</DockedBar>
   return (
