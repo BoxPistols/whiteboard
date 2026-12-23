@@ -98,4 +98,14 @@ describe('右クリックのキーで開くメニュー', () => {
     fireEvent.contextMenu(document.body, { button: 2 })
     expect(result.current.menu).toBeNull()
   })
+
+  it('Shift を押し続けた右クリックを、キーで開いたものと間違えない', () => {
+    addShape()
+    const result = setup()
+    fireEvent.keyDown(document.body, { key: 'Shift' })
+    fireEvent.pointerDown(document.body)
+    fireEvent.keyDown(document.body, { key: 'Shift', repeat: true })
+    fireEvent.contextMenu(document.body, { button: 2 })
+    expect(result.current.menu).toBeNull()
+  })
 })

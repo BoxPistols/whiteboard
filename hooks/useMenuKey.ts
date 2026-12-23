@@ -12,8 +12,9 @@ export const useMenuKey = (onPress: () => void): void => {
   useEffect(() => {
     // キーで開いたことを示す値はブラウザごとに違うため、直前の操作で見分ける
     let isKey = false
-    const handleKeyDown = () => {
-      isKey = true
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Shift などを押し続けると、右クリックの途中にも届く
+      if (!e.repeat) isKey = true
     }
     const handlePress = () => {
       isKey = false
