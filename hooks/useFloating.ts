@@ -17,21 +17,16 @@ interface FloatingOptions extends Placement {
   getBounds?: () => AnchorRect
   // できるだけ隠したくない範囲
   getAvoid?: () => AnchorRect | null
+  // 位置が決まったときと、その後で、隠したくない範囲に重なるかどうかが変わったときに呼ぶ
+  onPlace?: () => void
 }
 
-interface FloatingState {
-  // そのまま style に渡す（position は fixed にする）
-  style: React.CSSProperties
-  // 空いた所が無く、隠したくない範囲に重なっているか。位置が決まるまでは undefined
-  isCovering?: boolean
-}
-
-// 小窓を、元の要素のそばに置き続ける
+// 小窓を、元の要素のそばに置き続ける。返す値は、そのまま style に渡す（position は fixed にする）
 export const useFloating = (
   ref: RefObject<HTMLElement | null>,
   getAnchor: () => AnchorRect | null,
-  { getBounds = getViewBounds, getAvoid, ...placement }: FloatingOptions
-): FloatingState => {
+  { getBounds = getViewBounds, getAvoid, onPlace, ...placement }: FloatingOptions
+): React.CSSProperties => {
   const [placed, setPlaced] = useState<PlacedPosition | null>(null)
 
   const update = () => {
@@ -75,8 +70,11 @@ export const useFloating = (
     }
   }, [ref])
 
+  const isCovering = placed?.isCovering
+  useEffect(() => {
+    if (isCovering !== undefined) onPlace?.()
+  }, [onPlace, isCovering])
+
   // 位置が決まるまでは見せない（visibility で隠すと、開いた直後にフォーカスを移せない）
-  if (!placed) return { style: { left: 0, top: 0, opacity: 0 } }
-  const { isCovering, ...style } = placed
-  return { style, isCovering }
+  return placed ? { left: placed.left, top: placed.top } : { left: 0, top: 0, opacity: 0 }
 }

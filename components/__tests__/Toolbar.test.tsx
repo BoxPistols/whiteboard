@@ -111,6 +111,20 @@ describe('Toolbar', () => {
     expect(button('選択')).toHaveFocus()
   })
 
+  it('←→ で隣のツールへ移り、Esc でボードへ戻る', async () => {
+    const user = userEvent.setup()
+    render(<Toolbar />)
+    button('選択').focus()
+    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}')
+    expect(button('付箋')).toHaveFocus()
+    await user.keyboard('{ArrowLeft}')
+    expect(button('拡大縮小')).toHaveFocus()
+    await user.keyboard('{End}{ArrowRight}')
+    expect(button('選択')).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(document.body).toHaveFocus()
+  })
+
   it('拡大縮小の間は、選択ツールではなく拡大縮小を選んでいる表示にする', () => {
     useCanvasStore.setState({ scaleMode: true })
     render(<Toolbar />)

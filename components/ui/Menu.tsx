@@ -1,11 +1,13 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckIcon } from '@/components/icons'
 import { useDismiss } from '@/hooks/useDismiss'
 import { useFloating } from '@/hooks/useFloating'
+import { useMenuFocus } from '@/hooks/useMenuFocus'
 import { FLOATING_ATTRIBUTE } from '@/lib/dom/floating'
+import { moveFocusByKey } from '@/lib/dom/focus'
 import type { Placement } from '@/lib/dom/placement'
 import { FLOATING_CLASS } from './styles'
 
@@ -31,6 +33,9 @@ interface MenuProps extends Partial<Placement> {
   onClose: () => void
 }
 
+// 使えない項目は飛ばす
+const ITEM = '[role^="menuitem"]:not(:disabled)'
+
 const rectOf = (at: MenuProps['at']) =>
   at instanceof HTMLElement
     ? at.getBoundingClientRect()
@@ -49,47 +54,21 @@ export default function Menu({
 }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   const opener = at instanceof HTMLElement ? at : null
-  const { style } = useFloating(ref, () => rectOf(at), { side, align, gap: opener ? 6 : 0 })
+  const style = useFloating(ref, () => rectOf(at), { side, align, gap: opener ? 6 : 0 })
   useDismiss(ref, onClose, opener)
+  useMenuFocus(ref, onClose)
   const hasChecks = groups.flat().some((item) => item.isChecked !== undefined)
 
-  useEffect(() => {
-    const previous = document.activeElement
-    ref.current?.focus({ preventScroll: true })
-    return () => {
-      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
-    }
-  }, [])
-
-  useEffect(() => {
-    window.addEventListener('blur', onClose)
-    return () => window.removeEventListener('blur', onClose)
-  }, [onClose])
-
-  const moveFocus = (e: React.KeyboardEvent) => {
-    const items = [
-      ...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? []),
-    ]
-    const index = items.indexOf(document.activeElement as HTMLElement)
-    const last = items.length - 1
-    const targets: Record<string, number> = {
-      ArrowDown: index >= last ? 0 : index + 1,
-      ArrowUp: index <= 0 ? last : index - 1,
-      Home: 0,
-      End: last,
-    }
-    if (!(e.key in targets)) return
-    e.preventDefault()
-    items[targets[e.key]]?.focus()
-  }
-
   // 開いている間のキー操作は、背後のボードに届けない
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     e.stopPropagation()
     if (e.key === 'Escape' || e.key === 'Tab') {
       e.preventDefault()
       onClose()
-    } else moveFocus(e)
+      return
+    }
+    const items = e.currentTarget.querySelectorAll<HTMLElement>(ITEM)
+    moveFocusByKey(e, [...items], ['ArrowUp', 'ArrowDown'])
   }
 
   return createPortal(

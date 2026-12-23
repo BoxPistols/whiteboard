@@ -67,6 +67,13 @@ afterEach(() => {
   cleanup()
 })
 
+// jsdom は配置を計算せず、どの要素も見えていないことになる。
+// フォーカスを移せる部品を探す処理のために、見えているものとして扱う
+Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+  configurable: true,
+  get: () => document.body,
+})
+
 // Mock ResizeObserver
 global.ResizeObserver = class ResizeObserver {
   observe() {}

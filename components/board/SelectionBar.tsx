@@ -8,14 +8,24 @@ import { useIsWriting } from '@/hooks/canvas/useIsWriting'
 import { useSelectionAnchor } from '@/hooks/canvas/useSelectionAnchor'
 import { useFloating } from '@/hooks/useFloating'
 import { getViewBounds, type AnchorRect } from '@/lib/dom/placement'
+import { handleToolbarKeys } from '@/lib/dom/toolbarKeys'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
 import { revealSelection } from '@/lib/editor/reveal'
+import { SELECTION_BAR_ID } from '@/lib/editor/selectionBar'
 import { hasValue } from '@/lib/editor/selectionValues'
 import type { SceneBox } from '@/lib/geometry/absolute'
 import { useCanvasStore, type SelectionKind } from '@/lib/store'
 import SelectionActions from './selection/SelectionActions'
 
 const BAR_CLASS = `pointer-events-auto flex h-10 items-center gap-0.5 rounded-lg p-1 touch:h-[52px] ${FLOATING_CLASS}`
+
+// どちらのバーにも付ける。id は、キーでバーへ移るときの目印
+const BAR_PROPS = {
+  id: SELECTION_BAR_ID,
+  role: 'toolbar',
+  'aria-label': EDITOR_LABELS.selectionBar,
+  onKeyDown: handleToolbarKeys,
+}
 
 const GAP = 12
 // フレームの上には見出しがある
@@ -46,7 +56,7 @@ function FloatingBar({ canvas, getTarget, kind, isTouchOnly, children }: Floatin
     const { left, right, top, bottom } = canvas.getElement().getBoundingClientRect()
     return { left, right, top: top + TOP_INSET, bottom: bottom - BOTTOM_INSET }
   }
-  const { style } = useFloating(ref, getTarget, {
+  const style = useFloating(ref, getTarget, {
     side: 'top',
     align: 'center',
     gap: kind === 'frame' ? FRAME_GAP : GAP,
@@ -57,8 +67,7 @@ function FloatingBar({ canvas, getTarget, kind, isTouchOnly, children }: Floatin
   return (
     <div
       ref={ref}
-      role="toolbar"
-      aria-label={EDITOR_LABELS.selectionBar}
+      {...BAR_PROPS}
       style={style}
       className={`fixed z-20 ${BAR_CLASS} ${isTouchOnly ? 'hidden touch:flex' : ''}`}
     >
@@ -77,12 +86,7 @@ function DockedBar({ getTarget, children }: BarProps) {
     return { ...view, bottom: ref.current?.getBoundingClientRect().bottom ?? view.bottom }
   }
   return (
-    <div
-      ref={ref}
-      role="toolbar"
-      aria-label={EDITOR_LABELS.selectionBar}
-      className={`${BAR_CLASS} max-w-full`}
-    >
+    <div ref={ref} {...BAR_PROPS} className={`${BAR_CLASS} max-w-full`}>
       <PopoverScope.Provider value={{ getAvoid: getTarget, getBounds, reveal: revealSelection }}>
         {children}
       </PopoverScope.Provider>

@@ -4,6 +4,7 @@ import { copySelectionAsImage } from '../editor/exportBoard'
 import { getSelectedRoots } from '../editor/objectGraph'
 import { toggleAllPanels } from '../editor/panels'
 import { getLastPointer } from '../editor/pointerPosition'
+import { canFocusSelectionBar, focusSelectionBar } from '../editor/selectionBar'
 import type { StackMode } from '../editor/stackOrder'
 import { pasteFromMenu, writeSystemClipboard } from '../editor/systemClipboard'
 import { DEFAULT_LAYOUT, isFrame } from '../frames/frames'
@@ -134,6 +135,11 @@ const editCommands: CommandTable = {
   selectPrevious: { isEnabled: hasSelection, run: (context) => selectSibling(context, -1) },
   openSelection: { isEnabled: canOpenSelection, run: openSelection },
   closeSelection: { isEnabled: canCloseSelection, run: closeSelection },
+  focusSelectionBar: {
+    isEnabled: canFocusSelectionBar,
+    isContinuous: true,
+    run: focusSelectionBar,
+  },
   lock: lockCommand,
   hide: hideCommand,
   toggleScaleMode: {

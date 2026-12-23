@@ -39,6 +39,35 @@ export const isTypingTarget = (target: EventTarget | null): boolean => {
 export const isActivatableTarget = (target: EventTarget | null): boolean =>
   !!elementOf(target)?.closest(ACTIVATABLE)
 
+const FOCUSABLE = 'a[href], button, textarea, input, select, [tabindex]'
+
+// root の中で、いまフォーカスを受け取れる部品。画面に並ぶ順に返す
+export const getFocusables = (root: HTMLElement): HTMLElement[] =>
+  [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.offsetParent !== null
+  )
+
+// 並んだ部品の間を、2つの矢印キー（前・次）と Home・End で移る。
+// 端では反対の端へ回る。移るキーだったら true を返す
+export const moveFocusByKey = (
+  e: Pick<KeyboardEvent, 'key' | 'preventDefault'>,
+  items: HTMLElement[],
+  [previousKey, nextKey]: [string, string]
+): boolean => {
+  const index = items.indexOf(document.activeElement as HTMLElement)
+  const last = items.length - 1
+  const targets: Record<string, number> = {
+    [nextKey]: index >= last ? 0 : index + 1,
+    [previousKey]: index <= 0 ? last : index - 1,
+    Home: 0,
+    End: last,
+  }
+  if (!(e.key in targets)) return false
+  e.preventDefault()
+  items[targets[e.key]]?.focus()
+  return true
+}
+
 // ボードの文字を書いている間だけ、fabric が body の直下に置く入力欄
 const BOARD_INPUT = '[data-fabric-hiddentextarea]'
 const MODAL = '[aria-modal="true"]'

@@ -1,13 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { isInNestedFloating } from '@/lib/dom/floating'
-import { isTypingTarget } from '@/lib/dom/focus'
-
-const FOCUSABLE = 'a[href], button, textarea, input, select, [tabindex]'
-
-const getFocusables = (panel: HTMLElement): HTMLElement[] =>
-  [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.offsetParent !== null
-  )
+import { getFocusables, isTypingTarget } from '@/lib/dom/focus'
 
 // 画面を覆う表示のキー操作。開いたら中へ移り、Tab では中だけを回り、Esc で閉じて元の場所へ戻る。
 // panelRef には、role="dialog" と tabIndex={-1} を付けた要素を渡す

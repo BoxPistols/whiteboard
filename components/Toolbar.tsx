@@ -27,6 +27,7 @@ import { FLOATING_CLASS } from '@/components/ui/styles'
 import { useShortcutText } from '@/hooks/useShortcutText'
 import { runCommand } from '@/lib/commands/commands'
 import { focusBoard } from '@/lib/dom/focus'
+import { handleToolbarKeys } from '@/lib/dom/toolbarKeys'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
 import { isStarterTool } from '@/lib/editor/starters'
 import { useCanvasStore } from '@/lib/store'
@@ -203,6 +204,7 @@ export default function Toolbar({ isWide = true }: ToolbarProps) {
     <div
       role="toolbar"
       aria-label={EDITOR_LABELS.toolbar}
+      onKeyDown={handleToolbarKeys}
       className={`pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl p-1 touch:gap-0 ${
         isWide ? 'flex-shrink-0' : 'min-w-0'
       } ${FLOATING_CLASS}`}
