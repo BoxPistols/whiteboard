@@ -6,6 +6,7 @@ import { ACTION_CANCEL_EVENT, isPointerActionActive } from '@/lib/canvas/pointer
 import { boxToScreen } from '@/lib/canvas/viewport'
 import type { SceneBox } from '@/lib/geometry/absolute'
 import { getPaintedBox } from '@/lib/label/lineLabel'
+import { useCanvasStore } from '@/lib/store'
 import { getActiveTarget } from '@/lib/text/editingOwner'
 
 const isSameBox = (a: SceneBox | null, b: SceneBox | null): boolean =>
@@ -32,7 +33,8 @@ export const useSelectionAnchor = (
       onChange(box)
     }
     const update = (event: CanvasEvent) => {
-      if (!isScreenRender(canvas, event)) return
+      // 取り消しの途中で選択が空になっても、操作バーは出したままにする
+      if (!isScreenRender(canvas, event) || useCanvasStore.getState().isUndoRedoAction) return
       const target = getActiveTarget(canvas)
       const isBusy = isPointerActionActive(canvas) || !!internalsOf(canvas)._currentTransform
       emit(target && !isBusy ? boxToScreen(canvas, getPaintedBox(target)) : null)

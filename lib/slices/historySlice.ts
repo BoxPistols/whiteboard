@@ -143,13 +143,7 @@ const applyHistorySnapshot = async (
     // loadFromJSON が保存時点の背景を復元するため、現在のユーザー設定を再適用
     const { canvasBackground, theme, components, tokensData } = get()
     canvas.backgroundColor = canvasBackground || getDefaultBackground(theme)
-    set({
-      layers: [...snapshot.layers],
-      openGroupIds: [],
-      selectedObjectId: null,
-      selectedLayerIds: [],
-      selectedObjectProps: null,
-    })
+    set({ layers: [...snapshot.layers], openGroupIds: [], selectedLayerIds: [] })
     // 読み込みを待つ間に、別のタブの変更が記録に入っていることがある（rebaseHistory）
     const library = get().history[get().historyIndex] ?? snapshot
     if (components !== library.components) get().restoreComponents(library.components)

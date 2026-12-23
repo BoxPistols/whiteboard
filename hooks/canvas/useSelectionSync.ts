@@ -45,11 +45,14 @@ export const useSelectionSync = (canvas: fabric.Canvas | null) => {
 
     const syncSelection = () => {
       const active = getActiveTarget(canvas)
-      const { layers, setSelectedObjectId, setSelectedLayerIds } = useCanvasStore.getState()
+      const { layers, isUndoRedoAction, setSelectedObjectId, setSelectedLayerIds } =
+        useCanvasStore.getState()
       const ids = new Set(active ? selectedObjectsOf(active).flatMap((o) => o.data?.id ?? []) : [])
+      setSelectedLayerIds(layers.filter((l) => ids.has(l.objectId)).map((l) => l.id))
+      // 取り消しの途中で選択が空になっても、パネルは変えない。作り直すと、欄のフォーカスが外れる
+      if (isUndoRedoAction) return
       if (active?.type === 'activeSelection') setSelectedObjectId(MULTI_SELECTION_ID)
       else setSelectedObjectId(active?.data?.id ?? null)
-      setSelectedLayerIds(layers.filter((l) => ids.has(l.objectId)).map((l) => l.id))
       syncProps()
     }
 
@@ -69,6 +72,7 @@ export const useSelectionSync = (canvas: fabric.Canvas | null) => {
       ...Object.fromEntries(CHANGE_EVENTS.map((name) => [name, scheduleProps])),
     })
     const unsubscribe = useCanvasStore.subscribe((state, previous) => {
+      if (previous.isUndoRedoAction && !state.isUndoRedoAction) syncSelection()
       if (!canvas.getActiveObject()) return
       if (state.layers !== previous.layers) syncLayerIds(canvas)
       // 明暗やトークンの変更では、イベントを出さずに要素の色だけが変わる

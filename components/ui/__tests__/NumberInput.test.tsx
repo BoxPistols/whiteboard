@@ -187,6 +187,16 @@ describe('NumberInput（数値の入力欄）', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('欄に居る間に、取り消しなどで値が変わっても、続けて打てば置き換わる', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const { rerender } = render(<NumberInput label="幅" value={100} onChange={onChange} />)
+    input().focus()
+    rerender(<NumberInput label="幅" value={60} onChange={onChange} />)
+    await user.keyboard('25{Enter}')
+    expect(onChange.mock.calls).toEqual([[25]])
+  })
+
   it('使えない状態では、打てない', async () => {
     const user = userEvent.setup()
     const onChange = show({ isDisabled: true })

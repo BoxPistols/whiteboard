@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useCommitOnOutsidePress } from '@/hooks/useCommitOnOutsidePress'
+import { undoFromField } from '@/lib/commands/fieldUndo'
 import { evaluate } from '@/lib/dom/evaluate'
 import { PANEL_LABELS } from '@/lib/editor/labels'
 
@@ -41,9 +42,14 @@ export default function NumberInput({
 }: NumberInputProps) {
   const ref = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState<string | null>(null)
+  const original = value === undefined ? '' : String(round(value))
 
   // 選択の切り替えなどで外から値が変わったら、打ちかけの値は捨てる
-  useEffect(() => setDraft(null), [value])
+  useEffect(() => {
+    setDraft(null)
+    // 取り消しで値が戻ったときも、続けて打てば置き換わるようにする
+    if (document.activeElement === ref.current) ref.current?.select()
+  }, [value])
 
   const apply = (next: number) => {
     const clamped = Math.min(max, Math.max(min, round(next)))
@@ -59,7 +65,8 @@ export default function NumberInput({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return
     const input = e.currentTarget
-    if (e.key === 'Enter') input.blur()
+    if (undoFromField(e.nativeEvent, draft, original)) setDraft(null)
+    else if (e.key === 'Enter') input.blur()
     else if (e.key === 'Escape') {
       setDraft(null)
       // 打ちかけの値を捨ててから離れる
@@ -91,7 +98,7 @@ export default function NumberInput({
         inputMode="decimal"
         aria-label={label}
         disabled={isDisabled}
-        value={draft ?? (value === undefined ? '' : String(round(value)))}
+        value={draft ?? original}
         placeholder={value === undefined ? PANEL_LABELS.mixed : undefined}
         onChange={(e) => setDraft(e.target.value)}
         onFocus={(e) => e.currentTarget.select()}

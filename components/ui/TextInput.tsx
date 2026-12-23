@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useCommitOnOutsidePress } from '@/hooks/useCommitOnOutsidePress'
+import { undoFromField } from '@/lib/commands/fieldUndo'
 import { isCommandPressed } from '@/lib/dom/platform'
 import { INPUT_CLASS } from './styles'
 
@@ -61,6 +62,7 @@ export default function TextInput({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     // 日本語の変換を確定する Enter では、入力を終えない
     if (e.nativeEvent.isComposing) return
+    if (undoFromField(e.nativeEvent, draft, value)) setDraft(null)
     if (e.key === 'Enter' && (!isMultiline || isCommandPressed(e.nativeEvent))) {
       e.preventDefault()
       e.currentTarget.blur()
