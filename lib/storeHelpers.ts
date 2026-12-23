@@ -191,14 +191,14 @@ export const sortLayersByCanvas = (fabricCanvas: fabric.Canvas, layers: Layer[])
   }
   const result: Layer[] = []
   const emit = (parentId: string | null) => {
+    const siblings = (byParent.get(parentId) ?? []).map((layer) => ({
+      layer,
+      rank: rankOf(layer) ?? -1,
+    }))
     // 空のフォルダは、いますぐ下にあるものに付けて動かす
-    let below = -1
-    const siblings = (byParent.get(parentId) ?? [])
-      .map((layer) => ({ layer, own: rankOf(layer) }))
-      .reduceRight<{ layer: Layer; rank: number }[]>((all, { layer, own }) => {
-        below = own ?? below
-        return [{ layer, rank: below }, ...all]
-      }, [])
+    for (let i = siblings.length - 2; i >= 0; i -= 1) {
+      if (siblings[i].rank < 0) siblings[i].rank = siblings[i + 1].rank
+    }
     siblings.sort((a, b) => b.rank - a.rank)
     siblings.forEach(({ layer }) => {
       result.push(layer)
