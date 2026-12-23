@@ -1,10 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { TokenIcon } from '@/components/icons'
 import type { MenuItem } from '@/components/ui/Menu'
 import MenuButton from '@/components/ui/MenuButton'
 import NameInput from '@/components/tokens/NameInput'
+import { useRenaming } from '@/hooks/useRenaming'
+import { focusMenuButton } from '@/lib/dom/focusReturn'
 import { getBoardTone } from '@/lib/editor/boardTone'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
 import { useCanvasStore } from '@/lib/store'
@@ -37,22 +39,27 @@ export default function TokenButton({ prop }: TokenButtonProps) {
     withoutRemoved(s.tokensData).tokens.find((t) => t.id === tokenId)
   )
   const isMissing = !!tokenId && !token
-  // 作った直後のトークン。後で見分けられるよう、その場で名前を付けられるようにする
-  const [namingId, setNamingId] = useState<string | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  // 作った直後のトークンは、後で見分けられるよう、その場で名前を付けられるようにする
+  const { renamingId, startRenaming, endRenaming } = useRenaming(() => focusMenuButton(ref.current))
+  const isNaming = !!token && token.id === renamingId
+  // 残しておくと、作成を取り消してやり直したときに、名前の欄がまた開く
+  useEffect(() => {
+    if (!isNaming) endRenaming()
+  }, [isNaming, endRenaming])
 
-  if (token && token.id === namingId) {
-    const endNaming = () => setNamingId(null)
+  if (isNaming) {
     return (
-      <div className="w-[8.75rem] flex-shrink">
+      <div ref={ref} className="w-[8.75rem] flex-shrink">
         <NameInput
           label={TOKEN_LABELS.name}
           value={token.name}
           isNaming
           onRename={(name) => {
             useCanvasStore.getState().updateToken(token.id, { name })
-            endNaming()
+            endRenaming()
           }}
-          onCancel={endNaming}
+          onCancel={endRenaming}
           className="!h-7 !px-1.5 !text-xs"
         />
       </div>
@@ -81,30 +88,34 @@ export default function TokenButton({ prop }: TokenButtonProps) {
   const select = (id: string) => {
     const { bindObjectProperty, unbindObjectProperty, createTokenFromSelection } =
       useCanvasStore.getState()
-    if (id === SAVE_ID) setNamingId(createTokenFromSelection(prop) ?? null)
-    else if (id === UNBIND_ID) unbindObjectProperty(prop)
+    if (id === SAVE_ID) {
+      const created = createTokenFromSelection(prop)
+      if (created) startRenaming(created)
+    } else if (id === UNBIND_ID) unbindObjectProperty(prop)
     else bindObjectProperty(prop, id)
   }
 
   return (
-    <MenuButton
-      label={isMissing ? TOKEN_LABELS.missingToken : TOKEN_LABELS.bindToToken}
-      value={[BINDABLE_PROP_LABELS[prop], ...(token ? [token.name] : [])].join(
-        EDITOR_LABELS.separator
-      )}
-      getGroups={getGroups}
-      note={isMissing ? TOKEN_LABELS.missingToken : undefined}
-      onSelect={select}
-      align="end"
-      size="sm"
-      tipAlign="end"
-      color={token ? 'accent' : isMissing ? 'danger' : 'sub'}
-      className={`max-w-[8.75rem] !flex-shrink gap-1 ${
-        token ? 'bg-accent/15 px-1.5' : isMissing ? '' : QUIET_CLASS
-      }`}
-    >
-      <TokenIcon size={16} className="flex-shrink-0" />
-      {token && <span className="truncate text-xs">{token.name}</span>}
-    </MenuButton>
+    <div ref={ref} className="contents">
+      <MenuButton
+        label={isMissing ? TOKEN_LABELS.missingToken : TOKEN_LABELS.bindToToken}
+        value={[BINDABLE_PROP_LABELS[prop], ...(token ? [token.name] : [])].join(
+          EDITOR_LABELS.separator
+        )}
+        getGroups={getGroups}
+        note={isMissing ? TOKEN_LABELS.missingToken : undefined}
+        onSelect={select}
+        align="end"
+        size="sm"
+        tipAlign="end"
+        color={token ? 'accent' : isMissing ? 'danger' : 'sub'}
+        className={`max-w-[8.75rem] !flex-shrink gap-1 ${
+          token ? 'bg-accent/15 px-1.5' : isMissing ? '' : QUIET_CLASS
+        }`}
+      >
+        <TokenIcon size={16} className="flex-shrink-0" />
+        {token && <span className="truncate text-xs">{token.name}</span>}
+      </MenuButton>
+    </div>
   )
 }
