@@ -154,6 +154,8 @@ const isReadable = new Map<string, boolean>()
 const turns = new Map<string, number>()
 // 書き終えていない内容と、localStorage に控えるときの名前
 const unsaved = new Map<string, { key: string; items: unknown[] }>()
+// 控え（extra）を合わせた内容を、まだ書き終えていないもの。書けたら、もとの控えを消す
+const merged = new Set<string>()
 
 const hasDB = (): boolean => typeof indexedDB !== 'undefined'
 
@@ -170,13 +172,17 @@ const write = async (place: Place, items: unknown[]): Promise<boolean> => {
   const canUseDB = isReadable.get(place.name) === true
   const key = canUseDB ? place.latest : place.extra
   unsaved.set(place.name, { key, items })
+  const finish = (): true => {
+    unsaved.delete(place.name)
+    if (merged.delete(place.name)) removeItem(place.extra)
+    return true
+  }
   if (canUseDB) {
     try {
       await access('readwrite', (store) => store.put(items, place.name), isOutdated)
       if (isOutdated()) return false
       removeItem(place.latest)
-      unsaved.delete(place.name)
-      return true
+      return finish()
     } catch (error) {
       if (isOutdated()) return false
       console.warn('IndexedDB save failed, falling back to localStorage:', error)
@@ -184,8 +190,7 @@ const write = async (place: Place, items: unknown[]): Promise<boolean> => {
   }
   const error = writeJson(key, items)
   if (error) throw error
-  unsaved.delete(place.name)
-  return true
+  return finish()
 }
 
 const readSaved = async <T>(place: Place): Promise<T[]> => {
@@ -206,16 +211,21 @@ const readSaved = async <T>(place: Place): Promise<T[]> => {
   return latest ?? saved ?? []
 }
 
-const load = async <T>(place: Place, merge: (saved: T[], extra: T[]) => T[]): Promise<T[]> => {
+const load = async <T>(
+  record: SavedRecord,
+  place: Place,
+  merge: (saved: T[], extra: T[]) => T[]
+): Promise<T[]> => {
   const saved = await readSaved<T>(place)
   const extra = readCopy<T>(place.extra)
   if (!extra) return saved
-  const merged = merge(saved, extra)
+  const items = merge(saved, extra)
   if (isReadable.get(place.name)) {
-    await write(place, merged)
-    removeItem(place.extra)
+    merged.add(place.name)
+    // 容量が足りずに書けなくても、読めた内容は返す（空のボードで上書きさせないため）
+    await write(place, items).catch((error) => notifyStatus(record, toWriteError(error)))
   }
-  return merged
+  return items
 }
 
 // --- 公開API ---
@@ -248,7 +258,7 @@ const canKeep = (): boolean => {
 }
 
 export async function loadPagesFromDB(): Promise<Page[] | null> {
-  const pages = await load(PAGES, appendPages)
+  const pages = await load('pages', PAGES, appendPages)
   // ブラウザの設定で保存を禁じられているときは、開き直しても直らない
   if (isUnreadable(PAGES)) notifyStatus('pages', canKeep() ? 'unreadable' : 'blocked')
   return pages.length > 0 ? pages : null
@@ -258,4 +268,4 @@ export const saveLibraryRecord = (name: string, items: unknown[]): Promise<void>
   save('library', libraryPlace(name), items)
 
 export const loadLibraryRecord = (name: string): Promise<unknown[]> =>
-  load<unknown>(libraryPlace(name), (saved, extra) => [...saved, ...extra])
+  load<unknown>('library', libraryPlace(name), (saved, extra) => [...saved, ...extra])

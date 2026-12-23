@@ -193,6 +193,29 @@ describe('ページの保存', () => {
     expect(localStorage.getItem('twb-pages')).toBeNull()
   })
 
+  it('控えと合わせた内容を書けなくても、読めた内容は開く。書けたら控えを消す', async () => {
+    const first = await openTab()
+    await first.loadPagesFromDB()
+    await first.savePagesToDB([page('a', '1', '前から')])
+    localStorage.setItem('twb-pages', JSON.stringify([page('b', '2', '控え')]))
+    const both = [page('a', '1', '前から'), page('b', '2', '控え')]
+
+    db.failing.set('put', FULL)
+    vi.mocked(localStorage.setItem).mockImplementation(() => {
+      throw FULL
+    })
+    const tab = await openTab()
+    expect(await tab.loadPagesFromDB()).toEqual(both)
+    expect(tab.statuses).toEqual(['full'])
+    expect(localStorage.getItem('twb-pages')).not.toBeNull()
+
+    db.failing.clear()
+    await tab.savePagesToDB(both)
+    expect(tab.statuses.at(-1)).toBe('saved')
+    expect(localStorage.getItem('twb-pages')).toBeNull()
+    expect(await (await openTab()).loadPagesFromDB()).toEqual(both)
+  })
+
   it('古い保存のやり直しが、後から保存した内容を上書きしない', async () => {
     const tab = await openTab()
     await tab.loadPagesFromDB()
