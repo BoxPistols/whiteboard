@@ -808,6 +808,31 @@ describe('別のタブで保存されたとき', () => {
   })
 })
 
+describe('部品の編集の途中で開き直したとき', () => {
+  it('編集している部品の抜けた所を、周りの並んだ要素が詰めない', async () => {
+    vi.spyOn(fabric.Object.prototype, 'toDataURL').mockReturnValue('data:,')
+    const view = await open()
+    store().insertObjects([createShape('b', 150), createShape('c', 300)], { select: false })
+    const frame = createBoxShape('frame', { left: -20, top: -20, width: 500, height: 200 }, STYLE)
+    frame.data = { ...frame.data, id: 'frame' }
+    store().addFrame(frame)
+    selectObjects(canvas, [frame])
+    store().setFrameLayout({ direction: 'row', gap: 50, padding: 20, align: 'center' })
+    selectObjects(canvas, [objectOf('a')])
+    await store().createComponentFromSelection()
+    await store().startComponentEdit()
+    const { left } = objectOf('c')
+    await wait(SAVE_DELAY_MS * 2)
+
+    view.unmount()
+    canvas = new fabric.Canvas(document.createElement('canvas'), { width: 800, height: 600 })
+    useCanvasStore.setState({ fabricCanvas: canvas, componentEdit: null, loadedPageId: null })
+    await open()
+    expect(store().componentEdit).not.toBeNull()
+    expect(objectOf('c').left).toBeCloseTo(left!)
+  })
+})
+
 describe('開いたときに見える場所', () => {
   it('閉じるときの処理ができずに終わっても、次は、最後に開いたページが開く', async () => {
     await open()

@@ -99,6 +99,8 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       // 読み込みで消えたり巻き戻ったりした背景を、いまの設定に戻す
       const { canvasBackground, theme } = getState()
       canvas.backgroundColor = canvasBackground || getDefaultBackground(theme)
+      // 部品の編集の途中なら、先に再開する。編集している部品の抜けた所が、並べ直しで詰まってしまうため
+      if (!getState().componentEdit) getState().restoreComponentEdit()
       await getState().syncCanvasInstances()
       if (isDisposed) return
       getState().setLayers(reconcileLayers(canvas, getState().layers))
