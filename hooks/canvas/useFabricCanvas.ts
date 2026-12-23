@@ -4,11 +4,7 @@ import { listen } from '@/lib/canvas/events'
 import { installInteractionPolicy } from '@/lib/canvas/interaction'
 import { installRenderHooks } from '@/lib/canvas/renderHooks'
 import { panBy } from '@/lib/canvas/viewport'
-import {
-  applyObjectBehavior,
-  applySelectionStyle,
-  LINE_HIT_TOLERANCE,
-} from '@/lib/editor/objectBehavior'
+import { applyObjectBehavior, applySelectionStyle } from '@/lib/editor/objectBehavior'
 import { MARQUEE_FILL, SELECTION_COLOR } from '@/lib/editor/uiColors'
 import { installLabelRendering } from '@/lib/label/labelRender'
 import { installSmartWrap } from '@/lib/label/smartWrap'
@@ -25,7 +21,6 @@ const CANVAS_OPTIONS: fabric.ICanvasOptions = {
   enableRetinaScaling: true,
   preserveObjectStacking: true,
   uniformScaling: false,
-  targetFindTolerance: LINE_HIT_TOLERANCE,
   selectionColor: MARQUEE_FILL,
   selectionBorderColor: SELECTION_COLOR,
   selectionLineWidth: 1,

@@ -82,7 +82,8 @@ const toScene = (o: Outline, local: Point2D): Point2D => {
   return { x: o.center.x + r.x, y: o.center.y + r.y }
 }
 
-const toLocal = (o: Outline, p: Point2D): Point2D =>
+// 中心からの、傾きに沿った位置
+export const toOutlineSpace = (o: Outline, p: Point2D): Point2D =>
   rotate({ x: p.x - o.center.x, y: p.y - o.center.y }, -o.angle)
 
 // 四辺の接続点。gap だけ外側へ離す
@@ -114,7 +115,7 @@ const distanceToEdge = (o: Outline, dir: Point2D): number => {
 
 // 中心から target へ向かう線が輪郭を出る点。gap だけ外側へ離す
 export const clipToOutline = (o: Outline, target: Point2D, gap = 0): Point2D => {
-  const local = toLocal(o, target)
+  const local = toOutlineSpace(o, target)
   const length = Math.hypot(local.x, local.y)
   if (length < 1e-6) return { ...o.center }
   const dir = { x: local.x / length, y: local.y / length }
@@ -123,7 +124,7 @@ export const clipToOutline = (o: Outline, target: Point2D, gap = 0): Point2D => 
 }
 
 export const isInsideOutline = (o: Outline, p: Point2D, margin = 0): boolean => {
-  const local = toLocal(o, p)
+  const local = toOutlineSpace(o, p)
   const length = Math.hypot(local.x, local.y)
   if (length < 1e-6) return true
   return length <= distanceToEdge(o, { x: local.x / length, y: local.y / length }) + margin

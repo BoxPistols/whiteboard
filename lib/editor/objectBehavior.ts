@@ -17,8 +17,6 @@ const TOUCH_HANDLE_SIZE = 28
 const LINE_ANGLE_STEP = 45
 // 画面上でこれより小さい要素は、つまみを減らして本体をつかめるようにする
 const SMALL_SIDE_PX = 36
-// 細い線を、線の近くをクリックして選べるようにする許容幅
-export const LINE_HIT_TOLERANCE = 6
 
 // 回転のつまみは、上に出る操作バーと重ならないよう、要素の下に置く
 const ROTATE_OFFSET = 24
@@ -128,8 +126,6 @@ export const applyObjectBehavior = (obj: fabric.Object): void => {
     obj.set({ lockRotation: true })
     obj.setControlsVisibility({ mtr: false })
   }
-  // ペンの線は、描いた線の上だけを当たりにする（選択中は枠の中のどこでもつかめる）
-  if (obj.type === 'path') obj.perPixelTargetFind = !obj.fill || obj.fill === 'transparent'
   if (obj.data?.type === 'instance') {
     obj.set({ borderColor: COMPONENT_COLOR, cornerStrokeColor: COMPONENT_COLOR })
   }

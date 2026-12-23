@@ -1,11 +1,10 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { listen } from '@/lib/canvas/events'
-import { isLineHit } from '@/lib/canvas/hitTest'
+import { isReachable, pickObject } from '@/lib/canvas/hitTest'
 import { setInteractionPolicy } from '@/lib/canvas/interaction'
 import { toScene } from '@/lib/canvas/viewport'
-import { isFrameHit, pickMarqueeTargets } from '@/lib/frames/frameHitTest'
-import { isFrame } from '@/lib/frames/frames'
+import { pickMarqueeTargets } from '@/lib/frames/frameHitTest'
 import { isInOpenGroup } from '@/lib/groups/groupEditing'
 import type { Point2D } from '@/lib/geometry/linear'
 import { getTextSession, isInsideTextSession } from '@/lib/text/inlineEditor'
@@ -14,14 +13,15 @@ import { getTextSession, isInsideTextSession } from '@/lib/text/inlineEditor'
 export const useInteractionRules = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
-    const hitTest = (obj: fabric.Object, pointer: Point2D): boolean | undefined => {
-      if (!obj.visible || !obj.evented) return undefined
-      if (!isInOpenGroup(canvas, obj)) return false
+    const pick = (objects: fabric.Object[], pointer: Point2D): fabric.Object | undefined => {
+      const point = toScene(canvas, pointer)
       const session = getTextSession(canvas)
-      if (session?.editor === obj) {
-        return isInsideTextSession(session, toScene(canvas, pointer)) || undefined
+      if (session && objects.includes(session.editor) && isInsideTextSession(session, point)) {
+        return session.editor
       }
-      return isFrame(obj) ? isFrameHit(canvas, obj, pointer) : isLineHit(canvas, obj, pointer)
+      const candidates = objects.filter((obj) => isReachable(canvas, obj))
+      const selected = canvas.getActiveObjects().filter((obj) => candidates.includes(obj))
+      return pickObject(canvas, candidates, point, selected)
     }
     // Shift を押しながら囲むと、いまの選択に足す。
     // 何もない場所を押した時点で選択は外れるため、その前に控えておく
@@ -33,7 +33,7 @@ export const useInteractionRules = (canvas: fabric.Canvas | null) => {
       const all = new Set([...kept, ...picked])
       return [...canvas.getObjects()].reverse().filter((o) => all.has(o))
     }
-    setInteractionPolicy(canvas, { hitTest, refineMarquee })
+    setInteractionPolicy(canvas, { pick, refineMarquee })
     const unlisten = listen(canvas, {
       'mouse:down:before': ({ e }) => {
         kept = (e as MouseEvent).shiftKey ? canvas.getActiveObjects() : []

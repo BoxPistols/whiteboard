@@ -24,7 +24,7 @@ export interface LineLabelArea {
   isOnLine: boolean
 }
 
-const getParentScale = ({ group }: fabric.Object): number => {
+export const getParentScale = ({ group }: fabric.Object): number => {
   if (!group) return 1
   const [a, b, c, d] = group.calcTransformMatrix() as number[]
   return Math.sqrt(Math.abs(a * d - b * c))
