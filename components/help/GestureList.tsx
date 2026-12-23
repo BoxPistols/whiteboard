@@ -3,6 +3,7 @@
 import { Fragment, type ComponentType } from 'react'
 import {
   CopyIcon,
+  FolderPlusIcon,
   GroupIcon,
   HandIcon,
   HeadBothIcon,
@@ -45,6 +46,7 @@ const ICONS: Record<Gesture['id'], ComponentType<IconProps>> = {
   free: SnapOffIcon,
   unlinked: UnlinkIcon,
   image: ImageIcon,
+  folder: FolderPlusIcon,
 }
 
 const Way = ({ steps }: { steps: GestureStep[] }) => (

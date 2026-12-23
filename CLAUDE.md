@@ -211,6 +211,7 @@
 - 内容を変える操作は、先に `commitEdits()` を呼ぶ（書いている文字を確定し、記録待ちの履歴を区切る）。`runCommand` は自動で呼ぶため、要るのは `runCommand` を通らないストアの関数だけ。呼んだ後は `get()` を読み直す
 - キャンバスを片付ける前に `CANVAS_CLOSE_EVENT` が届く。閉じる直前の保存はここで行う（フックの片付けの順では、先に空になる）
 - 操作の結果の短い知らせは `showNotice`、隠れた要素を見える所へ動かすのは `lib/editor/reveal.ts`。ボードの上に浮かせる道具には `data-overlay` を付ける（隠れる分を避けるため）
+- 一覧の中のものをつかんで動かすのは `hooks/usePointerDrag.ts`（中身は `lib/dom/dragGesture.ts`）。HTML5 のドラッグ（`draggable`）は指で動かないため使わない。つまみには `DRAG_GRIP_ATTRIBUTE`、運んでいる写しは `components/ui/DragGhost.tsx`
 - 画面の色は `app/globals.css` の変数と Tailwind の名前（`bg-panel`, `text-sub` など）で当てる。**Tailwind は `lib/` と `hooks/` を見ない**ため、クラス名は `components/` に書く
 - `touch:` は指の端末、`stacked:` は下の道具が1列に収まらない幅で効く variant
 - Canvas は `dynamic(..., { ssr: false })` でクライアントのみ

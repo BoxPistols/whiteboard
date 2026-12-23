@@ -21,6 +21,7 @@ export interface Gesture {
     | 'free'
     | 'unlinked'
     | 'image'
+    | 'folder'
   label: string
   // 同じことをするやり方（どれでもよい）。それぞれ、行う順に並べる
   ways: GestureStep[][]
@@ -40,6 +41,12 @@ const ZOOM = '画面を拡大・縮小'
 const MENU = 'メニューを開く'
 const MARQUEE = '範囲で選ぶ'
 const ADD = '選択に足す・外す'
+const MARQUEE_WAYS: GestureStep[][] = [[{ move: '空いた所をドラッグ' }]]
+const FOLDER: Gesture = {
+  id: 'folder',
+  label: 'レイヤーをフォルダにまとめる',
+  ways: [[{ move: 'ほかの行に重ねる' }]],
+}
 // 図形と線は、開いた小窓の「続けて使う」で同じことができるため、ここでは付箋と文字について書く
 const KEEP: Gesture = {
   id: 'keep',
@@ -54,7 +61,7 @@ export const MOUSE_GESTURES: Gesture[] = [
   { id: 'write', label: WRITE, ways: [[{ move: 'ダブルクリック' }]] },
   { id: 'menu', label: MENU, ways: [[{ move: '右クリック' }]] },
   KEEP,
-  { id: 'marquee', label: MARQUEE, ways: [[{ move: '空いた所をドラッグ' }]] },
+  { id: 'marquee', label: MARQUEE, ways: MARQUEE_WAYS },
   { id: 'add', label: ADD, ways: [[SHIFT, CLICK]] },
   { id: 'deep', label: 'グループの中を選ぶ', ways: [[COMMAND, CLICK]] },
   { id: 'duplicate', label: '複製', ways: [[ALT, DRAG]] },
@@ -64,17 +71,18 @@ export const MOUSE_GESTURES: Gesture[] = [
   { id: 'free', label: '吸着させない', ways: [[{ move: 'ドラッグ中に' }, COMMAND]] },
   { id: 'unlinked', label: '線を図形につながない', ways: [[COMMAND, { move: '線を引く' }]] },
   { id: 'image', label: '画像を置く', ways: [[{ move: 'ファイルをドロップ' }]] },
+  FOLDER,
 ]
 
 export const TOUCH_GESTURES: Gesture[] = [
-  // やり方を分けて書くと長くなり、幅の狭い端末で操作の名前が切れる
-  { id: 'pan', label: HELP_LABELS.pan, ways: [[{ move: '空いた所か2本指でドラッグ' }]] },
+  { id: 'pan', label: HELP_LABELS.pan, ways: [[{ move: '2本指でドラッグ' }]] },
   { id: 'zoom', label: ZOOM, ways: [[PINCH]] },
   { id: 'write', label: WRITE, ways: [[{ move: 'ダブルタップ' }]] },
   { id: 'menu', label: MENU, ways: [[{ move: '長押し' }]] },
-  { id: 'marquee', label: MARQUEE, ways: [[{ move: '空いた所を長押ししてドラッグ' }]] },
+  { id: 'marquee', label: MARQUEE, ways: MARQUEE_WAYS },
   { id: 'add', label: ADD, ways: [[{ move: '要素を長押し' }]] },
   KEEP,
+  FOLDER,
 ]
 
 // 札に書くキーの名前
