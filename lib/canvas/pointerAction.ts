@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import type { Point2D } from '../geometry/linear'
 import { internalsOf } from './internals'
 
 // ドラッグ・描画・範囲選択を途中でやめたことを知らせるイベント。
@@ -19,6 +20,12 @@ export const isActionCancelled = (canvas: fabric.Canvas): boolean => cancelled.h
 
 export const startPointerAction = (canvas: fabric.Canvas): void => {
   cancelled.delete(canvas)
+}
+
+// 範囲選択を、指定した位置（ボードの座標）から始める。続きのドラッグは fabric が受け取る
+export const startMarquee = (canvas: fabric.Canvas, { x, y }: Point2D): void => {
+  startPointerAction(canvas)
+  internalsOf(canvas)._groupSelector = { ex: x, ey: y, left: 0, top: 0 }
 }
 
 // ドラッグ・描画・範囲選択の途中か
