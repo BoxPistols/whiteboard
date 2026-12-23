@@ -15,6 +15,7 @@ const SCREEN_MARGIN = 20
 interface TextStyle {
   fill: string
   fontSize: number
+  bold?: boolean
   theme: 'light' | 'dark'
 }
 
@@ -76,6 +77,7 @@ export const createTextObject = (
     width: width ?? MIN_AUTO_WIDTH,
     minWidth: MIN_AUTO_WIDTH,
     fontSize: style.fontSize,
+    fontWeight: style.bold ? 'bold' : 'normal',
     fontFamily: LABEL_FONT_FAMILY,
     lineHeight: LABEL_LINE_HEIGHT,
     fill: style.fill,

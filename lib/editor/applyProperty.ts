@@ -122,6 +122,7 @@ export const styleToRemember = (
   if (kind === 'sticky') return key === 'fill' ? { stickyColor: color } : {}
   if (kind === 'text') {
     if (key === 'textFill') return { textFill: color }
+    if (key === 'bold') return { bold: value === true }
     return key === 'fontSize' ? { fontSize: size } : {}
   }
   if (kind === 'linear') {
