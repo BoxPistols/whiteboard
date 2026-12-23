@@ -125,6 +125,26 @@ describe('描くときのそろえ', () => {
     expect(start.y).toBeCloseTo(140)
     expect(end.y).toBeCloseTo(180)
   })
+
+  it('ほとんど横や縦に引いた線は、ほかの要素にそろえるより先に、まっすぐになる', () => {
+    addBox(100, 100, 120, 80)
+    const level = draw('line', { x: 400, y: 171 }, { x: 600, y: 175 })
+    const [from, to] = getSceneEndpoints(level)
+    expect(to.y).toBeCloseTo(from.y)
+    const free = draw('line', { x: 400, y: 401 }, { x: 600, y: 405 }, { metaKey: true })
+    const [a, b] = getSceneEndpoints(free)
+    expect(b.y - a.y).toBeCloseTo(4)
+  })
+
+  it('カードの中に引いた線は、まわりの要素にそろえず、引いたとおりに残る', () => {
+    addBox(100, 100, 120, 80)
+    addBox(400, 50, 400, 300)
+    const line = draw('line', { x: 450, y: 143 }, { x: 700, y: 143 })
+    const [start, end] = getSceneEndpoints(line)
+    expect([start.y, end.y]).toEqual([expect.closeTo(143), expect.closeTo(143)])
+    const slant = getSceneEndpoints(draw('line', { x: 450, y: 143 }, { x: 700, y: 183 }))
+    expect(slant[1].y).toBeCloseTo(183)
+  })
 })
 
 describe('大きさを変えるときのそろえ', () => {
@@ -210,6 +230,14 @@ describe('囲むように描いた図形', () => {
     const below = draw('rectangle', { x: 400, y: 300 }, { x: 500, y: 380 })
     const above = draw('rectangle', { x: 400, y: 300 }, { x: 500, y: 380 })
     expect(orderOf()).toEqual([below.data?.id, above.data?.id])
+  })
+
+  it('写真やカードに隠れて見えない要素は、囲んだことにしない', () => {
+    addBox(420, 320, 20, 20, 'hidden')
+    addBox(300, 200, 500, 400, 'card')
+    addBox(550, 320, 20, 20, 'shown')
+    const drawn = draw('rectangle', { x: 400, y: 300 }, { x: 600, y: 380 })
+    expect(orderOf()).toEqual(['hidden', 'card', drawn.data?.id, 'shown'])
   })
 
   it('描いている途中で囲まなくなったら、手前へ戻る', () => {

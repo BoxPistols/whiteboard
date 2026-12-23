@@ -66,6 +66,19 @@ describe('新しく置く場所', () => {
     expect(shiftOf(rect(300, 200))).toEqual({ x: 0, y: 0 })
   })
 
+  it('文字どうしは、大きさが違っても重ねない。図形の上には、そのまま置く', () => {
+    const text = (content: string) => new fabric.Textbox(content, { left: 300, top: 200 })
+    const long = text('長い文')
+    long.set({ width: 400, height: 20 }).setCoords()
+    const short = text('短い文')
+    short.set({ width: 80, height: 60 }).setCoords()
+    board.canvas.add(long)
+    expect(shiftOf(short)).toEqual({ x: 20, y: 20 })
+    board.canvas.remove(long)
+    board.canvas.add(rect(300, 200, 400, 300))
+    expect(shiftOf(short)).toEqual({ x: 0, y: 0 })
+  })
+
   it('フレームは、中に置いてあるものを数えず、フレームどうしだけを比べる', () => {
     board.canvas.add(rect(300, 200, 200, 200))
     expect(shiftOf(frame(300, 200, 200, 200))).toEqual({ x: 0, y: 0 })

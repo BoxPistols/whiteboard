@@ -130,3 +130,31 @@ describe('ダブルクリックの1回目が、ボードの外だったとき', 
     expect(doubleClick(board)).toHaveBeenCalledOnce()
   })
 })
+
+describe('ボードを続けて2回押したときのダブルクリック', () => {
+  const handleDouble = vi.fn()
+  const send = (type: string, x: number, buttons = 1) =>
+    board.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, clientX: x, clientY: 100, buttons, detail: 2 })
+    )
+
+  beforeEach(() => {
+    handleDouble.mockClear()
+    board.addEventListener('dblclick', handleDouble)
+    press(board, { time: 0 })
+  })
+
+  it('2回目に押したまま引いたら、文字を書き始めない', () => {
+    press(board, { time: 150 })
+    send('pointermove', 160)
+    send('dblclick', 160, 0)
+    expect(handleDouble).not.toHaveBeenCalled()
+  })
+
+  it('少し揺れただけなら、ふつうのダブルクリックにする', () => {
+    press(board, { time: 150 })
+    send('pointermove', 102)
+    send('dblclick', 102, 0)
+    expect(handleDouble).toHaveBeenCalledOnce()
+  })
+})

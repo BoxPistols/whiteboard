@@ -6,6 +6,8 @@ import { FLOATING_ATTRIBUTE } from '@/lib/dom/floating'
 // 続けて押したとみなす間隔（ミリ秒）と、その間に手や指が揺れる幅（px）
 const REPEAT_MS = 500
 const REPEAT_SLOP = 24
+// 押したまま、これより動いたら引いたとみなす幅（px）
+const DRAG_SLOP = 4
 const MOUSE_EVENTS = ['mousedown', 'click', 'dblclick'] as const
 
 interface Press {
@@ -28,7 +30,8 @@ const hasLeft = ({ element, x, y }: Press): boolean => {
 }
 
 // ボタンやメニューを続けて2回押すと、1回目で消えたときに、2回目がその下にあるものへ届き、
-// 文字の入力が始まったり、別の部品が置かれたりする。この2回目は、どこにも渡さない
+// 文字の入力が始まったり、別の部品が置かれたりする。この2回目は、どこにも渡さない。
+// ボードを押してすぐに引いたときの、ダブルクリックのイベントも渡さない
 export const useStrayPress = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
@@ -37,10 +40,13 @@ export const useStrayPress = (canvas: fabric.Canvas | null) => {
     let isStray = false
     // ダブルクリックの1回目が、ボードの外の道具だったか
     let isSplit = false
+    // 押したまま動かした（引いた・囲んだ・画面を動かした）か
+    let isDragged = false
 
     const handlePress = ({ target, clientX: x, clientY: y, timeStamp: time }: PointerEvent) => {
       const pressed = target instanceof Element ? target : null
       const isOnBoard = wrapperEl.contains(pressed)
+      isDragged = false
       const isRepeat =
         !!last && time - last.time < REPEAT_MS && Math.hypot(x - last.x, y - last.y) < REPEAT_SLOP
       const isGone = isOnBoard
@@ -52,6 +58,10 @@ export const useStrayPress = (canvas: fabric.Canvas | null) => {
       const floating = pressed?.closest(`[${FLOATING_ATTRIBUTE}]`) ?? null
       last = last && isStray ? { ...last, time } : { x, y, time, isOnBoard, element, floating }
     }
+    const handleMove = ({ buttons, clientX: x, clientY: y }: PointerEvent) => {
+      if (buttons === 0 || !last) return
+      isDragged ||= Math.hypot(x - last.x, y - last.y) >= DRAG_SLOP
+    }
     const block = (e: Event) => {
       if (!isStray) return
       e.preventDefault()
@@ -62,20 +72,24 @@ export const useStrayPress = (canvas: fabric.Canvas | null) => {
       if (e.detail > 0) block(e)
     }
 
-    // 道具のそばで続けて押しても、文字を書き始めない
-    const blockSplit = (e: MouseEvent) => {
-      if (isSplit && wrapperEl.contains(e.target as Node)) e.stopImmediatePropagation()
+    // 道具のそばで続けて押しても、文字を書き始めない。
+    // 選んですぐに引いたときも、ブラウザはダブルクリックと数えるため、同じように止める
+    const blockDouble = (e: MouseEvent) => {
+      if ((isSplit || isDragged) && wrapperEl.contains(e.target as Node))
+        e.stopImmediatePropagation()
     }
 
     const options = { capture: true, passive: false }
     window.addEventListener('pointerdown', handlePress, true)
     MOUSE_EVENTS.forEach((type) => window.addEventListener(type, blockMouse, true))
-    window.addEventListener('dblclick', blockSplit, true)
+    window.addEventListener('pointermove', handleMove, true)
+    window.addEventListener('dblclick', blockDouble, true)
     wrapperEl.addEventListener('touchstart', block, options)
     return () => {
       window.removeEventListener('pointerdown', handlePress, true)
       MOUSE_EVENTS.forEach((type) => window.removeEventListener(type, blockMouse, true))
-      window.removeEventListener('dblclick', blockSplit, true)
+      window.removeEventListener('pointermove', handleMove, true)
+      window.removeEventListener('dblclick', blockDouble, true)
       wrapperEl.removeEventListener('touchstart', block, options)
     }
   }, [canvas])

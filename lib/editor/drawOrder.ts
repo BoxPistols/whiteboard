@@ -1,6 +1,14 @@
 import type { fabric } from 'fabric'
+import { isOpaque } from '../canvas/visibleLines'
+import { getOutline, isInsideOutline } from '../connectors/connectorGeometry'
 import { frameAt } from '../frames/frames'
-import { boxCenter, boxContainsBox, getSceneBox, type SceneBox } from '../geometry/absolute'
+import {
+  boxCenter,
+  boxContainsBox,
+  cornersOfBox,
+  getSceneBox,
+  type SceneBox,
+} from '../geometry/absolute'
 import { isInOpenGroup } from '../groups/groupEditing'
 
 // 囲んだ要素より、これだけは大きいこと（ボード上の px）。同じ大きさで重ねて描いた図形まで
@@ -11,8 +19,15 @@ const isAround = (outer: SceneBox, inner: SceneBox): boolean =>
   boxContainsBox(outer, inner) &&
   Math.max(outer.width - inner.width, outer.height - inner.height) >= MIN_ROOM
 
+// 写真やカードなど、手前にある cover に隠れて、まったく見えていないか
+const isHiddenBy = (cover: fabric.Object, obj: fabric.Object): boolean => {
+  if (cover.visible === false || cover.excludeFromExport || !isOpaque(cover)) return false
+  const outline = getOutline(cover)
+  return cornersOfBox(getSceneBox(obj)).every((corner) => isInsideOutline(outline, corner))
+}
+
 // 囲んでいる要素のうち、いちばん奥のもの。box の中心が載っているフレームより奥の要素は、
-// フレームに隠れて見えていないため数えない
+// フレームに隠れて見えていないため数えない。写真やカードの下に隠れているものも同じ
 const findBackmostEnclosed = (
   canvas: fabric.Canvas,
   drawn: fabric.Object,
@@ -21,16 +36,16 @@ const findBackmostEnclosed = (
   const objects = canvas.getObjects()
   const isEnclosed = (obj: fabric.Object) => isAround(box, getSceneBox(obj))
   const base = frameAt(canvas, boxCenter(box), (frame) => frame !== drawn && !isEnclosed(frame))
-  return objects
-    .slice(base ? objects.indexOf(base) + 1 : 0)
-    .find(
-      (obj) =>
-        obj !== drawn &&
-        obj.visible !== false &&
-        !obj.excludeFromExport &&
-        isInOpenGroup(canvas, obj) &&
-        isEnclosed(obj)
-    )
+  const shown = objects.slice(base ? objects.indexOf(base) + 1 : 0)
+  return shown.find(
+    (obj, i) =>
+      obj !== drawn &&
+      obj.visible !== false &&
+      !obj.excludeFromExport &&
+      isInOpenGroup(canvas, obj) &&
+      isEnclosed(obj) &&
+      !shown.slice(i + 1).some((o) => o !== drawn && !isEnclosed(o) && isHiddenBy(o, obj))
+  )
 }
 
 // 囲むように描いている図形は、囲んだ要素を隠さないよう、そのすぐ後ろに置く。囲んでいなければ、いちばん手前

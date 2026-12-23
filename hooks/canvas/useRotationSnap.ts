@@ -1,16 +1,17 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
+import { isMetaOrCtrlHeld } from '@/lib/dom/platform'
 
 const STEP = 15
 
-// Shift か ⌘ を押しながら回すと、15度刻みにそろえる
+// Shift か ⌘/Ctrl を押しながら回すと、15度刻みにそろえる
 export const useRotationSnap = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
     const handleRotating = ({ e, target, transform }: CanvasEvent) => {
-      const { shiftKey, metaKey } = e as MouseEvent
-      if (!target || !transform || !(shiftKey || metaKey)) return
+      const isSnapping = (e as MouseEvent).shiftKey || isMetaOrCtrlHeld(e)
+      if (!target || !transform || !isSnapping) return
       // 角度だけを変えると左上を軸に回るため、回転の中心を元の位置へ置き直す
       const { originX, originY } = transform
       const pivot = target.translateToOriginPoint(target.getCenterPoint(), originX, originY)

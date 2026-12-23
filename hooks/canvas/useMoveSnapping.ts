@@ -3,6 +3,7 @@ import type { fabric } from 'fabric'
 import { isEdgePanning } from '@/lib/canvas/edgePan'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT } from '@/lib/canvas/pointerAction'
+import { isMetaOrCtrlHeld } from '@/lib/dom/platform'
 import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { showSnapGuides } from '@/lib/editor/snapGuides'
 import { createSnapTargets } from '@/lib/editor/snapTargets'
@@ -59,7 +60,7 @@ export const useMoveSnapping = (canvas: fabric.Canvas | null) => {
 
     const handleMoving = ({ e, target, transform }: CanvasEvent) => {
       if (!target || !transform) return
-      const { shiftKey, metaKey, ctrlKey } = e as MouseEvent
+      const { shiftKey } = e as MouseEvent
       const { left = 0, top = 0 } = transform.original as { left?: number; top?: number }
       const dx = Math.abs((target.left ?? 0) - left)
       const dy = Math.abs((target.top ?? 0) - top)
@@ -75,7 +76,7 @@ export const useMoveSnapping = (canvas: fabric.Canvas | null) => {
           left: isLockedX ? left : toGrid(target.left ?? 0),
           top: isLockedY ? top : toGrid(target.top ?? 0),
         })
-      } else if (!metaKey && !ctrlKey && getBoxes && !isEdgePanning(canvas)) {
+      } else if (!isMetaOrCtrlHeld(e) && getBoxes && !isEdgePanning(canvas)) {
         snapToObjects(target, getBoxes(), isLockedX, isLockedY)
       }
       target.setCoords()

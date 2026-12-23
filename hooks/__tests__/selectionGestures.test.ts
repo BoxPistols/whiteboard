@@ -139,3 +139,15 @@ describe('まとめて選んだものの、選択の枠の外に出ている所'
     expect(canvas.getActiveObjects()).toEqual([lines[1]])
   })
 })
+
+describe('Shift を押しながら、選び足す途中で外したとき', () => {
+  it('何もない所を押しただけなら、選んでいたものが残る', () => {
+    const [a, b] = [put(100), put(300)]
+    pointer.click(at(100))
+    pointer.click(at(300), SHIFT)
+    pointer.click({ x: 600, y: 450 }, SHIFT)
+    expect(new Set(canvas.getActiveObjects())).toEqual(new Set([a, b]))
+    pointer.click({ x: 600, y: 450 })
+    expect(canvas.getActiveObjects()).toEqual([])
+  })
+})

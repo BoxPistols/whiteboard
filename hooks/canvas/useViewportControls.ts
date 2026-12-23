@@ -71,6 +71,10 @@ export const useViewportControls = (canvas: fabric.Canvas | null) => {
       window.addEventListener('mouseup', handlePanEnd, true)
       updateCursor()
     }
+    // 手のひらの間は、続けて押しても文字を書き始めない
+    const handleDoubleClick = (e: MouseEvent) => {
+      if (isHandActive()) e.stopPropagation()
+    }
     // 手のひらの間は、下にある要素のホバー表示（カーソルの変化）を出さない
     const handleHover = (e: MouseEvent) => {
       if (isHandActive() && e.buttons === 0) e.stopPropagation()
@@ -132,6 +136,7 @@ export const useViewportControls = (canvas: fabric.Canvas | null) => {
     })
     wrapperEl.addEventListener('mousedown', handleMouseDown, true)
     wrapperEl.addEventListener('mousemove', handleHover, true)
+    wrapperEl.addEventListener('dblclick', handleDoubleClick, true)
     window.addEventListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp)
     window.addEventListener('blur', handleBlur)
@@ -142,6 +147,7 @@ export const useViewportControls = (canvas: fabric.Canvas | null) => {
       unsubscribe()
       wrapperEl.removeEventListener('mousedown', handleMouseDown, true)
       wrapperEl.removeEventListener('mousemove', handleHover, true)
+      wrapperEl.removeEventListener('dblclick', handleDoubleClick, true)
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
       window.removeEventListener('blur', handleBlur)

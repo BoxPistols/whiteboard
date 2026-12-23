@@ -68,3 +68,41 @@ describe('指の操作を端末が打ち切ったとき', () => {
     expect(a.top).toBe(140)
   })
 })
+
+describe('文字を書いている間に、外へ触れたとき', () => {
+  const write = () => {
+    const text = new fabric.Textbox('文', { left: 100, top: 100, width: 100 })
+    canvas.add(text)
+    canvas.setActiveObject(text)
+    text.enterEditing()
+    return text
+  }
+
+  it('触れただけでは書き終えず、離したときに書き終えて選択を外す', () => {
+    const text = write()
+    finger.start({ x: 300, y: 500 })
+    expect(text.isEditing).toBe(true)
+    finger.end()
+    expect(text.isEditing).toBe(false)
+    expect(canvas.getActiveObject()).toBeNull()
+  })
+
+  it('そのまま2本の指で拡大しても、書き続けられる', () => {
+    const text = write()
+    finger.start({ x: 300, y: 500 })
+    finger.pinch({ x: 300, y: 500 }, { x: 200, y: 400 })
+    finger.pinch({ x: 340, y: 540 }, { x: 160, y: 360 })
+    finger.end()
+    expect(text.isEditing).toBe(true)
+  })
+
+  it('1本の指で引くと、書き終えて画面が動く', () => {
+    const text = write()
+    finger.start({ x: 300, y: 500 })
+    finger.move({ x: 300, y: 540 })
+    finger.move({ x: 300, y: 560 })
+    finger.end()
+    expect(text.isEditing).toBe(false)
+    expect(canvas.viewportTransform?.[5]).toBe(60)
+  })
+})

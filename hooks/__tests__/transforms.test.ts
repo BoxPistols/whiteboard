@@ -52,21 +52,25 @@ afterEach(() => {
 
 describe('角度をそろえながら回す', () => {
   // 回転のつまみを、中心のまわりに degree だけ回す
-  const rotate = (obj: fabric.Object, degree: number) => {
+  const rotate = (
+    obj: fabric.Object,
+    degree: number,
+    init: MouseEventInit = { shiftKey: true }
+  ) => {
     canvas.setActiveObject(obj)
     const center = obj.getCenterPoint()
     const from = handleOf(obj, 'mtr')
     const radius = Math.hypot(from.x - center.x, from.y - center.y)
     const start = Math.atan2(from.y - center.y, from.x - center.x)
-    pointer.down(from, { shiftKey: true })
+    pointer.down(from, init)
     for (let i = 1; i <= 10; i++) {
       const angle = start + (((degree * Math.PI) / 180) * i) / 10
       pointer.move(
         { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) },
-        { shiftKey: true }
+        init
       )
     }
-    pointer.up({ shiftKey: true })
+    pointer.up(init)
     return center
   }
   const expectTurned = (obj: fabric.Object, center: fabric.Point, angle: number) => {
@@ -79,6 +83,12 @@ describe('角度をそろえながら回す', () => {
     renderHook(() => useRotationSnap(canvas))
     const rect = makeShape(300, 200, 200, 60)
     expectTurned(rect, rotate(rect, 92), 90)
+  })
+
+  it.each([{ metaKey: true }, { ctrlKey: true }])('%o を押していても、同じにそろう', (init) => {
+    renderHook(() => useRotationSnap(canvas))
+    const rect = makeShape(300, 200, 200, 60)
+    expectTurned(rect, rotate(rect, 32, init), 30)
   })
 
   it('複数選択とグループでも、中心は動かない', () => {

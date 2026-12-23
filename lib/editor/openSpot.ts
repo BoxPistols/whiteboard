@@ -11,6 +11,7 @@ import {
   type SceneBox,
 } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
+import { isTextObject } from '../text/textTypes'
 
 // 同じ場所に重ねて置くときにずらす幅。これより近ければ、同じ場所とみなす
 export const SPOT_STEP = 20
@@ -25,10 +26,29 @@ const isSimilar = (a: number, b: number): boolean =>
   Math.max(a, b) <= Math.min(a, b) * SIMILAR_RATIO
 
 // 付箋や文字は、書くと右や下へ伸びて中心がずれるため、左上の位置でも比べる
-const isSameSpot = (a: SceneBox, b: SceneBox): boolean =>
-  (isNear(boxCenter(a), boxCenter(b)) ||
-    isNear({ x: a.left, y: a.top }, { x: b.left, y: b.top })) &&
-  (isSimilar(a.width, b.width) || isSimilar(a.height, b.height))
+const isSamePlace = (a: SceneBox, b: SceneBox): boolean =>
+  isNear(boxCenter(a), boxCenter(b)) || isNear({ x: a.left, y: a.top }, { x: b.left, y: b.top })
+
+interface Item {
+  box: SceneBox
+  isFrame: boolean
+  isText: boolean
+}
+
+const readItem = (obj: fabric.Object): Item => ({
+  box: getSceneBox(obj),
+  isFrame: isFrame(obj),
+  isText: isTextObject(obj),
+})
+
+// 重ねて置くと、下のものを見落とすか、読めなくなる所か。
+// 文字には塗りが無く、大きさが違っても混ざって読めなくなる
+const isSameSpot = (a: Item, b: Item): boolean =>
+  a.isFrame === b.isFrame &&
+  isSamePlace(a.box, b.box) &&
+  ((a.isText && b.isText) ||
+    isSimilar(a.box.width, b.box.width) ||
+    isSimilar(a.box.height, b.box.height))
 
 const shiftBox = (box: SceneBox, dx: number, dy: number): SceneBox => ({
   ...box,
@@ -77,12 +97,12 @@ export const findOpenShift = (
   const others = canvas
     .getObjects()
     .filter((o) => o.visible !== false && !o.excludeFromExport)
-    .map((o) => ({ isFrame: isFrame(o), box: getSceneBox(o) }))
-  const items = roots.map((o) => ({ isFrame: isFrame(o), box: getSceneBox(o) }))
+    .map(readItem)
+  const items = roots.map(readItem)
   const isTaken = ({ x, y }: Point2D): boolean =>
     items.some((item) => {
-      const moved = shiftBox(item.box, x, y)
-      return others.some((o) => o.isFrame === item.isFrame && isSameSpot(o.box, moved))
+      const moved = { ...item, box: shiftBox(item.box, x, y) }
+      return others.some((o) => isSameSpot(o, moved))
     })
   const isInView = ({ x, y }: Point2D): boolean => {
     const { left, top, width, height } = shiftBox(box, x * zoom, y * zoom)

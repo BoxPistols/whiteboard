@@ -68,7 +68,18 @@ export const createFinger = (canvas: fabric.Canvas) => {
     Object.assign(event, { touches: isEnd ? [] : [touch], changedTouches: [touch] })
     canvas.getSelectionElement().dispatchEvent(event)
   }
+  // 2本の指で触れる（続けて呼ぶと、その位置まで動かす）
+  let isPinching = false
+  const pinch = (...points: [Point, Point]) => {
+    const touches = points.map((at, i) => ({ identifier: i + 1, clientX: at.x, clientY: at.y }))
+    const type = isPinching ? 'touchmove' : 'touchstart'
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.assign(event, { touches, changedTouches: touches })
+    isPinching = true
+    canvas.getSelectionElement().dispatchEvent(event)
+  }
   return {
+    pinch,
     start: (at: Point) => send('touchstart', at),
     move: (at: Point) => send('touchmove', at),
     end: () => send('touchend', last),

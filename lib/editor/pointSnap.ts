@@ -1,5 +1,6 @@
 import type { fabric } from 'fabric'
 import { isEdgePanning } from '../canvas/edgePan'
+import { isMetaOrCtrlHeld } from '../dom/platform'
 import type { SceneBox } from '../geometry/absolute'
 import { snapToAngle, type Point2D } from '../geometry/linear'
 import { SNAP_THRESHOLD_PX, snapEdges, type SnapGuide } from '../snapping'
@@ -31,10 +32,8 @@ export const isGridSnapOn = (): boolean => {
 }
 
 // ⌘/Ctrl を押している間と、画面を送っている間は、ほかの要素に吸い付かない
-export const canSnapToObjects = (canvas: fabric.Canvas, e: Event): boolean => {
-  const { metaKey, ctrlKey } = e as MouseEvent
-  return !metaKey && !ctrlKey && !isEdgePanning(canvas)
-}
+export const canSnapToObjects = (canvas: fabric.Canvas, e: Event): boolean =>
+  !isMetaOrCtrlHeld(e) && !isEdgePanning(canvas)
 
 const NO_SNAP = { hasX: false, hasY: false, guidesFor: () => [] }
 
@@ -75,18 +74,30 @@ export const getLineEnd = (e: MouseEvent, fixed: Point2D, pointer: Point2D): Poi
   return e.shiftKey ? snapToAngle(fixed, point, LINE_ANGLE_STEP) : point
 }
 
-// 線の、どこにもつながっていない端をそろえる。角度を固定しているときは、向きを変えずに長さだけを合わせる
+interface LineEndOptions {
+  e: MouseEvent
+  // 反対の端
+  fixed: Point2D
+  end: Point2D
+  // 1つの要素の中に引いている線か。中の下線や区切り線は、まわりの要素にはそろえない
+  isWithin: boolean
+}
+
+// 線の、どこにもつながっていない端をそろえる。ほとんど横か縦の線は、ほかの要素より先に、まっすぐにする。
+// 角度を固定しているときは、向きを変えずに長さだけを合わせる
 export const snapLineEnd = (
   canvas: fabric.Canvas,
   snap: PointSnapper,
-  e: MouseEvent,
-  fixed: Point2D,
-  end: Point2D
+  { e, fixed, end, isWithin }: LineEndOptions
 ): PointSnap => {
   const away = awayFrom(canvas, fixed, end)
   const isNear = !away.x && !away.y
-  if (isGridSnapOn() || isNear) return { ...NO_SNAP, point: end }
-  if (!e.shiftKey) return snap(e, end)
+  if (isGridSnapOn() || isNear || !canSnapToObjects(canvas, e)) return { ...NO_SNAP, point: end }
+  if (!e.shiftKey) {
+    const straight = { x: away.x ? end.x : fixed.x, y: away.y ? end.y : fixed.y }
+    return isWithin ? { ...NO_SNAP, point: straight } : snap(e, straight, away)
+  }
+  if (isWithin) return { ...NO_SNAP, point: end }
   const isLevel = Math.abs(end.y - fixed.y) < SAME_LINE
   const isUpright = Math.abs(end.x - fixed.x) < SAME_LINE
   return snap(e, end, { x: isLevel, y: isUpright })

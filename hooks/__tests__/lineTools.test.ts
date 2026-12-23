@@ -115,6 +115,18 @@ describe('線の端を動かし直す', () => {
     ])
   })
 
+  it('中に引いた線の端を中で動かしても、つながらない。外の図形へ動かすとつながる', () => {
+    addBox('card', 300, 150, 400, 400)
+    addBox('other', 900, 150, 100, 100)
+    const { line } = draw({ x: 320, y: 220 }, { x: 500, y: 220 })
+    const ends = moveEnd(line, 'end', { x: 550, y: 220 }, { x: 650, y: 220 })
+    expect(line.data?.connect).toBeUndefined()
+    expect(ends[1]).toEqual({ x: 650, y: 220 })
+    moveEnd(line, 'end', { x: 800, y: 200 }, { x: 950, y: 200 })
+    expect(line.data?.connect?.end?.id).toBe('other')
+    expect(line.data?.connect?.start).toBeUndefined()
+  })
+
   it('図形の中を通り過ぎて外へ出ると、反対の端は元のとおりつながっている', () => {
     addBox('card', 300, 150, 400, 400)
     const { line } = draw({ x: 400, y: 450 }, { x: 100, y: 700 })

@@ -10,6 +10,7 @@ import {
   type Connection,
 } from '@/lib/connectors/connecting'
 import { stretchLine } from '@/lib/connectors/elbowConnector'
+import { isMetaOrCtrlHeld } from '@/lib/dom/platform'
 import { addDraft, releaseDraft } from '@/lib/editor/drafts'
 import {
   finishTool,
@@ -50,9 +51,8 @@ export const useLineTools = (canvas: fabric.Canvas | null) => {
     let draft: Draft | null = null
 
     const isActive = () => isLineTool(useCanvasStore.getState().selectedTool)
-    const canConnect = ({ metaKey, ctrlKey }: MouseEvent) => !metaKey && !ctrlKey
     const connectionAt = (e: Event, point: Point2D) =>
-      canConnect(e as MouseEvent) ? findConnection(canvas, point) : null
+      isMetaOrCtrlHeld(e) ? null : findConnection(canvas, point)
 
     const discard = () => {
       const line = draft?.line
@@ -70,9 +70,12 @@ export const useLineTools = (canvas: fabric.Canvas | null) => {
       const end = getLineEnd(e as MouseEvent, start, pointer)
       const found = findConnection(canvas, end, line)
       const settled = settleConnections({ start: from, end: found })
-      const to = canConnect(e as MouseEvent) ? settled.end : null
+      const to = isMetaOrCtrlHeld(e) ? null : settled.end
       applyConnections(line, { start: settled.start, end: to })
-      const free = to ? null : snapLineEnd(canvas, snap, e as MouseEvent, start, end)
+      const isWithin = !!from && found?.target === from.target
+      const free = to
+        ? null
+        : snapLineEnd(canvas, snap, { e: e as MouseEvent, fixed: start, end, isWithin })
       const point = free?.point ?? end
       stretchLine(line, start, point)
       showSnapGuides(canvas, free && { lines: free.guidesFor(boxOfPoints([start, point])) })
