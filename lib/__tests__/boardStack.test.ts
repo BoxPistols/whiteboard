@@ -5,6 +5,7 @@ import { setupComponentBoard } from '@/tests/componentBoard'
 import { getStackUnits, tidyStack } from '../editor/boardStack'
 import { childrenOf, getLayerTree } from '../editor/layerTree'
 import { createBoxShape } from '../editor/shapeFactory'
+import { getSceneBox } from '../geometry/absolute'
 import { withClosedGroups } from '../groups/groupEditing'
 import { sortLayersByCanvas } from '../storeHelpers'
 import { useCanvasStore } from '../store'
@@ -251,5 +252,27 @@ describe('グループの中の編集', () => {
     await board.redo()
     expect(listOrder()).toBe(list)
     expect(boardOrder()).toBe(list)
+  })
+})
+
+describe('まとめて選んだまま、フォルダにまとめたとき', () => {
+  it('グループの中へ移る要素も、選択を外した後に場所がずれない', () => {
+    board.shape('x', box(700))
+    board.shape('y', box(900, 300))
+    board.shape('a', box(40))
+    board.shape('b', box(120))
+    board.select('a', 'b')
+    store().groupSelection()
+    const group = board.active() as fabric.Group
+    const x = board.find('x')
+    const before = getSceneBox(x)
+    board.select('x', 'y')
+    const ids = ['a', 'x'].map((id) => store().layers.find((l) => l.objectId === id)!.id)
+    store().groupLayersIntoFolder(ids)
+    board.canvas.discardActiveObject()
+    expect(group.getObjects()).toContain(x)
+    const after = getSceneBox(x)
+    expect(after.left).toBeCloseTo(before.left)
+    expect(after.top).toBeCloseTo(before.top)
   })
 })

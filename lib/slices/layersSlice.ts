@@ -113,6 +113,8 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     const canvas = get().fabricCanvas
     let next = flattenLayerTree(layers)
     if (canvas) {
+      // 複数選択の枠の中では位置が枠からの相対になるため、外してから出し入れする
+      canvas.discardActiveObject()
       next = syncContainers(canvas, next)
       syncFabricZOrder(canvas, next)
       canvas.renderAll()
@@ -243,8 +245,6 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     },
     moveLayers: (ids, targetParentId, targetIndex) => {
       get().exitAllGroups()
-      // 複数選択の枠の中では位置が枠からの相対になるため、外してから出し入れする
-      get().fabricCanvas?.discardActiveObject()
       const { layers } = get()
       const tree = getLayerTree(layers)
       const moved = pickOutermost(tree, ids)
