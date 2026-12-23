@@ -6,7 +6,6 @@ import {
   boxContainsPoint,
   boxesOverlap,
   getSceneBox,
-  moveInScene,
   type SceneBox,
 } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
@@ -183,27 +182,3 @@ export const createDropParents = (
     return !isInFolder(obj) && (isLaidOut(shared) || isLaidOut(own)) ? shared : own
   }
 }
-
-// 選択と一緒に動かす要素。選択中のフレームの中身のうち、それ自体は選ばれていないもの
-export const getFollowers = (
-  canvas: fabric.StaticCanvas,
-  layers: Layer[],
-  roots: fabric.Object[]
-): fabric.Object[] => {
-  if (!roots.some(isFrame)) return []
-  const selected = new Set(roots)
-  return withFrameMembers(canvas, layers, roots).filter((o) => !selected.has(o))
-}
-
-// 要素を動かす。フレームなら中身も一緒に動かす（別に動かす要素は skip で除く）
-export const moveWithMembers = (
-  canvas: fabric.StaticCanvas,
-  layers: Layer[],
-  obj: fabric.Object,
-  dx: number,
-  dy: number,
-  skip: Set<fabric.Object> = new Set()
-): void =>
-  [obj, ...getFollowers(canvas, layers, [obj]).filter((o) => !skip.has(o))].forEach((o) =>
-    moveInScene(o, dx, dy)
-  )

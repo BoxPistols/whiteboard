@@ -15,6 +15,7 @@ import { getBoardColor, toneOf } from '../editor/boardTone'
 import { createLayersFor } from '../editor/layerFactory'
 import { refitSelection, selectObjects } from '../editor/objectGraph'
 import { applyThemeColors } from '../editor/themeColors'
+import { sharedCarrierId } from '../frames/marks'
 import type { Point2D } from '../geometry/linear'
 import { walkObjects } from '../geometry/resize'
 import { refitAncestors } from '../groups/containers'
@@ -211,6 +212,8 @@ export const swapForInstance = (
   const canvas = get().fabricCanvas
   if (!canvas) return
   const index = savedIndex ?? findStackIndex(canvas.getObjects(), objects)
+  const markOf = sharedCarrierId(objects)
+  if (markOf) instance.data = { ...instance.data, markOf }
   canvas.discardActiveObject()
   removeObjects(set, canvas, objects)
   canvas.insertAt(instance, index, false)

@@ -5,6 +5,8 @@ import { internalsOf, type ActiveTransform } from '../canvas/internals'
 import { runCommand } from '../commands/commands'
 import { createLinear, type DrawStyle } from '../editor/shapeFactory'
 import { captureNodes } from '../components/captureNodes'
+import { layoutPlaced } from '../components/instanceLayout'
+import { selectObjects } from '../editor/objectGraph'
 import { findDropLine, stepItems } from '../frames/boardLayout'
 import { guessDirection, sortItems } from '../frames/frameLayout'
 import type { FrameLayout } from '../frames/frameTypes'
@@ -399,11 +401,141 @@ describe('並べた要素の上に描いた線', () => {
     expect(getSceneBox(mark).left - left).toBeCloseTo(100)
   })
 
-  it('要素からはみ出す線は、これまでどおり並べる', () => {
+  const leftOf = (obj: fabric.Object) => getSceneBox(obj).left
+  const drawOn = (id: string) => {
+    const { left, top } = getSceneBox(board.find(id))
+    return draw([left + 10, top + 30], [left + 60, top + 30])
+  }
+  // 載っている要素との左端の差
+  const offsetOf = (mark: fabric.Object, id: string) => leftOf(mark) - leftOf(board.find(id))
+
+  it('要素の間に引いた区切りの線は並べ、2つにまたがる書き込みは並べない', () => {
     const frame = setupFrame(['a', 'b'])
-    const { top } = getSceneBox(frame)
-    const line = draw([30, top + 40], [200, top + 40])
-    expect(frame.data?.layoutOrder).toContain(line.data?.id)
+    const { left, top } = getSceneBox(board.find('b'))
+    const divider = draw([left - 8, top], [left - 8, top + 40])
+    expect(frame.data?.layoutOrder).toEqual(['a', divider.data?.id, 'b'])
+    const across = draw([30, top + 30], [getSceneBox(board.find('b')).left + 40, top + 30])
+    expect(frame.data?.layoutOrder).not.toContain(across.data?.id)
+  })
+
+  it('となりの要素が大きくなって重なっても、別の要素の上へ移らない', () => {
+    setupFrame(['a', 'b'])
+    const mark = drawOn('b')
+    const before = offsetOf(mark, 'b')
+    board.find('a').set({ width: 900 })
+    store().settleFrames()
+    expect(offsetOf(mark, 'b')).toBeCloseTo(before)
+  })
+
+  it('並べ替えても、載っている要素に付いて動く', () => {
+    const frame = setupFrame(['a', 'b'])
+    const mark = drawOn('b')
+    const before = offsetOf(mark, 'b')
+    const a = board.find('a')
+    a.set({ left: 130 })
+    a.setCoords()
+    store().settleFrames([a], a)
+    expect(frame.data?.layoutOrder).toEqual(['b', 'a'])
+    expect(offsetOf(mark, 'b')).toBeCloseTo(before)
+  })
+
+  it('載っている要素を隠して、また出しても、離れない', () => {
+    setupFrame(['a', 'b'])
+    const mark = drawOn('b')
+    const before = offsetOf(mark, 'b')
+    board.find('b').visible = false
+    board.find('a').set({ width: 200 })
+    store().settleFrames()
+    board.find('b').visible = true
+    store().settleFrames()
+    expect(offsetOf(mark, 'b')).toBeCloseTo(before)
+  })
+
+  it('要素と一緒に複製すると、それぞれの要素に載る', async () => {
+    const frame = setupFrame(['a', 'b'])
+    const mark = drawOn('a')
+    const before = offsetOf(mark, 'a')
+    selectObjects(board.canvas, [board.find('a'), mark])
+    await store().duplicateSelection()
+    expect(frame.data?.layoutOrder).toHaveLength(3)
+    const copy = board.canvas.getObjects().find((o) => o.data?.type === 'arrow' && o !== mark)!
+    expect(copy.data?.markOf).toBe(frame.data?.layoutOrder?.[1])
+    expect(offsetOf(copy, copy.data!.markOf!)).toBeCloseTo(before)
+    expect(offsetOf(mark, 'a')).toBeCloseTo(before)
+  })
+
+  it('要素と一緒に貼っても、離れない', async () => {
+    const frame = setupFrame(['a', 'b'])
+    const mark = drawOn('a')
+    const before = offsetOf(mark, 'a')
+    selectObjects(board.canvas, [board.find('a'), mark])
+    store().copySelection()
+    await store().pasteClipboard({ inPlace: true })
+    const copy = board.canvas.getObjects().find((o) => o.data?.type === 'arrow' && o !== mark)!
+    expect(frame.data?.layoutOrder).toContain(copy.data?.markOf)
+    expect(offsetOf(copy, copy.data!.markOf!)).toBeCloseTo(before)
+    expect(offsetOf(mark, 'a')).toBeCloseTo(before)
+  })
+
+  it('並べ始める前に描いてあった下線も、載っている要素と一緒に並ぶ', () => {
+    board.shape('a', { left: 0, top: 0, width: 80, height: 60 })
+    board.shape('b', { left: 300, top: 0, width: 80, height: 60 })
+    const mark = drawOn('b')
+    const before = offsetOf(mark, 'b')
+    selectObjects(board.canvas, board.canvas.getObjects())
+    store().frameSelection(ROW)
+    const frame = board.canvas.getObjects().find((o) => o.data?.type === 'frame')!
+    expect(frame.data?.layoutOrder).toEqual(['a', 'b'])
+    expect(offsetOf(mark, 'b')).toBeCloseTo(before)
+  })
+
+  it('載っていた要素だけを消すと、ふつうの線として並ぶ', () => {
+    const frame = setupFrame(['a', 'b'])
+    const mark = drawOn('a')
+    selectObjects(board.canvas, [board.find('a')])
+    store().deleteSelection()
+    store().settleFrames()
+    expect(frame.data?.layoutOrder).toEqual([mark.data?.id, 'b'])
+    expect(mark.data?.markOf).toBeUndefined()
+  })
+
+  it('書き込みだけをグループにしても、要素の間に入らない', () => {
+    const frame = setupFrame(['a', 'b'])
+    const marks = [drawOn('a'), drawOn('a')]
+    selectObjects(board.canvas, marks)
+    store().groupSelection()
+    expect(frame.data?.layoutOrder).toEqual(['a', 'b'])
+    store().ungroupSelection()
+    expect(frame.data?.layoutOrder).toEqual(['a', 'b'])
+    expect(marks.map((o) => o.data?.markOf)).toEqual(['a', 'a'])
+  })
+
+  it('載っている要素を1つグループに入れても、そのグループに付いて動く', () => {
+    const frame = setupFrame(['a', 'b', 'c'])
+    const mark = drawOn('b')
+    selectObjects(board.canvas, [board.find('b'), board.find('c')])
+    store().groupSelection()
+    expect(frame.data?.layoutOrder).toHaveLength(2)
+    const group = board.canvas.getObjects().find((o) => o.type === 'group')!
+    const before = leftOf(mark) - leftOf(group)
+    board.find('a').set({ width: 300 })
+    store().settleFrames()
+    expect(leftOf(mark) - leftOf(group)).toBeCloseTo(before)
+  })
+
+  it('部品にして、置いた先で並べ直しても、載っている要素から離れない', async () => {
+    setupFrame(['a', 'b'])
+    const mark = drawOn('b')
+    const before = offsetOf(mark, 'b')
+    await board.create('frame')
+    const [instance] = board.instances()
+    const find = (isTarget: (o: fabric.Object) => boolean) => childrenOf(instance).find(isTarget)!
+    const line = find((o) => !!o.data?.markOf)
+    const carrier = find((o) => o.data?.nodeId === line.data?.markOf)
+    const other = find((o) => !o.data?.frame && o !== line && o !== carrier)
+    other.set({ width: 900 })
+    layoutPlaced(instance)
+    expect(leftOf(line) - leftOf(carrier)).toBeCloseTo(before)
   })
 })
 

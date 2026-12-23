@@ -26,8 +26,10 @@ import { boxContainsPoint, moveInScene } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { internalsOf } from '../canvas/internals'
 import { getViewCenter, getVisibleBox } from '../canvas/viewport'
-import { keepMarksInPlace, placeCopiesInLayouts } from '../frames/boardLayout'
-import { getFrameMembers, isFrame, moveWithMembers, withFrameMembers } from '../frames/frames'
+import { markDrawn, placeCopiesInLayouts, remarkMoved } from '../frames/boardLayout'
+import { moveWithFollowers } from '../frames/followers'
+import { getFrameMembers, isFrame, withFrameMembers } from '../frames/frames'
+import { createCarrierLookup, sharedCarrierId } from '../frames/marks'
 import { isConnector } from '../connectors/connectors'
 import { isInOpenGroup } from '../groups/groupEditing'
 import { refreshInstances } from '../components/instance'
@@ -126,19 +128,20 @@ const idsOf = (objects: fabric.Object[]): string[] => objects.flatMap((o) => o.d
 const moveAll = (objects: fabric.Object[], { x, y }: Point2D): void =>
   objects.forEach((obj) => moveInScene(obj, x, y))
 
-// 複製した側と元の側で、要素ID・名前・線のつながり・中の並び順を入れ替える。
+// 複製した側と元の側で、要素ID・名前・線のつながり・載っている要素・中の並び順を入れ替える。
 // Alt+ドラッグでは元の要素が動いて離れるため、つながった線は残った側に付ける
 const swapIdentity = (a: fabric.Object, b: fabric.Object): void => {
-  const { id, connect, name, layoutOrder } = a.data ?? {}
+  const { id, connect, name, markOf, layoutOrder } = a.data ?? {}
   const other = b.data ?? {}
   a.data = {
     ...a.data,
     id: other.id,
     connect: other.connect,
     name: other.name,
+    markOf: other.markOf,
     layoutOrder: other.layoutOrder,
   }
-  b.data = { ...b.data, id, connect, name, layoutOrder }
+  b.data = { ...b.data, id, connect, name, markOf, layoutOrder }
   if (a.type !== 'group' || isInstance(a)) return
   const others = (b as fabric.Group).getObjects()
   ;(a as fabric.Group).getObjects().forEach((child, i) => {
@@ -180,6 +183,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
   ): Layer[] => {
     const inside = new Set(copied.map((l) => l.id))
     const byId = new Map(objects.map((o) => [o.data?.id, o]))
+    const carrierOf = createCarrierLookup(objects)
     const known = [...get().layers]
     // 奥の要素から番号を付け、元と同じ順にする（一覧の先頭は最前面）
     const settled = [...copied].reverse().map((layer) => {
@@ -193,7 +197,9 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
         next.name = componentName
       } else if (isRoot) next.name = `${layer.name}${EDITOR_LABELS.copySuffix}`
       if (isRoot && !keepParent) {
-        next.parentId = obj ? (parentIdFor(get(), obj) ?? undefined) : undefined
+        // 一緒に貼った要素の上の書き込みは、その要素と同じ所に入れる
+        const placed = obj && (carrierOf(obj) ?? obj)
+        next.parentId = placed ? (parentIdFor(get(), placed) ?? undefined) : undefined
       }
       if (isFrame(obj)) obj.data = { ...obj.data, name: next.name }
       known.push(next)
@@ -229,6 +235,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     set((s) => ({ layers: [...copied, ...s.layers] }))
     if (options.keepParent) placeCopiesInLayouts(canvas, idMap)
     get().syncLayerOrder(options.keepParent ? [] : copies)
+    remarkMoved(canvas, get().layers, copies)
     if (options.settle !== false) get().settleFrames()
     if (options.isPasted) applyCurrentStyles(get, canvas)
     if (options.select !== false) selectObjects(canvas, roots)
@@ -279,7 +286,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
         ],
       }))
       get().syncLayerOrder(index === undefined ? objects : [])
-      keepMarksInPlace(canvas, get().layers, objects)
+      markDrawn(canvas, get().layers, objects)
       get().settleFrames()
       if (select) selectObjects(canvas, objects)
       canvas.requestRenderAll()
@@ -423,7 +430,8 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       const topIndex = canvas.getObjects().indexOf(roots[roots.length - 1])
       canvas.remove(...roots)
       const id = crypto.randomUUID()
-      const group = new fabric.Group(roots, { data: { id } })
+      const markOf = sharedCarrierId(roots)
+      const group = new fabric.Group(roots, { data: { id, ...(markOf && { markOf }) } })
       canvas.insertAt(group, topIndex - roots.length + 1, false)
 
       const objectIds = new Set(idsOf(roots))
@@ -497,7 +505,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       const top = Math.min(...items.map((i) => i.box.top))
       const bottom = Math.max(...items.map((i) => i.box.bottom))
       const move = (obj: fabric.Object, dx: number, dy: number) =>
-        moveWithMembers(canvas, get().layers, obj, dx, dy, selected)
+        moveWithFollowers(canvas, get().layers, obj, dx, dy, selected)
       if (isDistribute) {
         const [start, end] =
           mode === 'distributeH' ? (['left', 'right'] as const) : (['top', 'bottom'] as const)

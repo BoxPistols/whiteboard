@@ -1,8 +1,9 @@
 import type { fabric } from 'fabric'
 import { childObjectsOf } from '../canvas/objectLists'
 import { isConnector } from '../connectors/connectors'
-import { arrange, isShifted, shiftUnder } from '../frames/frameLayout'
+import { arrange, isShifted } from '../frames/frameLayout'
 import { setFrameSize } from '../frames/boardLayout'
+import { createCarrierLookup } from '../frames/marks'
 import type { SceneBox } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { getParentPlaneBox, refitGroupInPlace } from '../geometry/resize'
@@ -19,9 +20,9 @@ const arrangeFrame = (frame: fabric.Object, siblings: fabric.Object[], scale: nu
   const { layout, members = [] } = frame.data?.frame ?? {}
   if (!layout) return false
   const byNode = new Map(siblings.map((o) => [o.data?.nodeId, o]))
-  const items = members
-    .flatMap((nodeId) => byNode.get(nodeId) ?? [])
-    .filter((o) => o.visible !== false && !isConnector(o) && !o.data?.isLoose)
+  const contents = members.flatMap((nodeId) => byNode.get(nodeId) ?? [])
+  const carrierOf = createCarrierLookup(contents, 'nodeId')
+  const items = contents.filter((o) => o.visible !== false && !isConnector(o) && !carrierOf(o))
   if (items.length === 0) return false
   const scaled = { ...layout, gap: layout.gap * scale, padding: layout.padding * scale }
   const boxes = items.map(boxOf)
@@ -31,10 +32,10 @@ const arrangeFrame = (frame: fabric.Object, siblings: fabric.Object[], scale: nu
     obj.set({ left: (obj.left ?? 0) + shift.x, top: (obj.top ?? 0) + shift.y })
     obj.setCoords()
   }
-  members
-    .flatMap((nodeId) => byNode.get(nodeId) ?? [])
-    .filter((o) => o.data?.isLoose)
-    .forEach((mark) => move(mark, shiftUnder(boxOf(mark), boxes, shifts)))
+  contents.forEach((mark) => {
+    const carrier = carrierOf(mark)
+    if (carrier) move(mark, shifts[items.indexOf(carrier)])
+  })
   items.forEach((item, i) => move(item, shifts[i]))
   return setFrameSize(frame, size) || shifts.some(isShifted)
 }

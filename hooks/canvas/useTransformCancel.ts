@@ -5,7 +5,7 @@ import { internalsOf } from '@/lib/canvas/internals'
 import { captureObjects } from '@/lib/canvas/objectState'
 import { ACTION_CANCEL_EVENT, startPointerAction } from '@/lib/canvas/pointerAction'
 import { selectedObjectsOf } from '@/lib/editor/objectProps'
-import { getFollowers } from '@/lib/frames/frames'
+import { getFollowers } from '@/lib/frames/followers'
 import { useCanvasStore } from '@/lib/store'
 
 // 移動・拡大・回転を Esc などで中止したとき、始める前の状態へ戻す

@@ -17,7 +17,7 @@ import { getBoardTone } from '../editor/boardTone'
 import { rememberChosen } from '../editor/chosenColor'
 import { refitSelection } from '../editor/objectGraph'
 import { findLayoutFrame, stepInFrame } from '../frames/boardLayout'
-import { getFollowers } from '../frames/frames'
+import { getFollowers } from '../frames/followers'
 import { getSceneBox, moveInScene } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { walkObjects } from '../geometry/resize'
@@ -77,9 +77,12 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
     isTarget: (instance: fabric.Object) => boolean
   ) => {
     const instances: fabric.Object[] = []
-    walkObjects(active, (o) => {
-      if (isInstance(o) && isTarget(o)) instances.push(o)
-    })
+    // まとめて選んでいるときは、選んだもの1つずつの中を見る
+    selectedObjectsOf(active).forEach((selected) =>
+      walkObjects(selected, (o) => {
+        if (isInstance(o) && isTarget(o)) instances.push(o)
+      })
+    )
     if (instances.length === 0) return
     await relayoutInstances(get, canvas, instances)
     commit(canvas, active)
@@ -116,7 +119,7 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
         const before = getSceneBox(obj)
         applyProperty(obj, key, value, tone, { isScale })
         if (key === 'left' || key === 'top') {
-          // フレームを動かしたら、中の要素も一緒に動かす
+          // フレームの中の要素や、要素の上の書き込みも、一緒に動かす
           const after = getSceneBox(obj)
           getFollowers(canvas, layers, selectedObjectsOf(obj)).forEach((o) =>
             moveInScene(o, after.left - before.left, after.top - before.top)

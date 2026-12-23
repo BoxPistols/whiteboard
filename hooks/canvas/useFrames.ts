@@ -10,7 +10,9 @@ import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { SELECTION_COLOR } from '@/lib/editor/uiColors'
 import { findDropLine } from '@/lib/frames/boardLayout'
 import { drawFrameTitles } from '@/lib/frames/frameTitle'
-import { getFollowers, isFrame, settledParentIdFor } from '@/lib/frames/frames'
+import { getFollowers } from '@/lib/frames/followers'
+import { isFrame, settledParentIdFor } from '@/lib/frames/frames'
+import { createCarrierLookup } from '@/lib/frames/marks'
 import { getSceneBox } from '@/lib/geometry/absolute'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
@@ -22,17 +24,28 @@ interface Follower {
   start: Point2D
 }
 
-const placeFollowers = (followers: Follower[], dx: number, dy: number): void =>
+// Alt を押して複製すると、元の要素は残した側に移る（ID が入れ替わる）。その上の書き込みも、元の所に残す
+const placeFollowers = (
+  followers: Follower[],
+  moving: fabric.Object[],
+  dx: number,
+  dy: number
+): void => {
+  const carrierOf = createCarrierLookup([...moving, ...followers.map(({ obj }) => obj)])
+  const hasFrame = moving.some(isFrame)
   followers.forEach(({ obj, start }) => {
-    obj.set({ left: start.x + dx, top: start.y + dy })
+    const isLeft = !hasFrame && !carrierOf(obj)
+    obj.set({ left: start.x + (isLeft ? 0 : dx), top: start.y + (isLeft ? 0 : dy) })
     obj.setCoords()
   })
+}
 
 // 動かしているもののうち、つかんだもの（押した所にあるか、いちばん近いもの）。
-// フレームは入れ子にしないため、つなぐ線は並べないため、ほかに無いときだけ数える
+// フレームは入れ子にしないため、つなぐ線と要素の上の書き込みは並べないため、ほかに無いときだけ数える
 const findLead = (objects: fabric.Object[], at: Point2D): fabric.Object | undefined => {
   const contents = objects.filter((o) => !isFrame(o))
-  const arranged = contents.filter((o) => !isConnector(o))
+  const carrierOf = createCarrierLookup(contents)
+  const arranged = contents.filter((o) => !isConnector(o) && !carrierOf(o))
   const distanceTo = (obj: fabric.Object): number => {
     const { left, top, width, height } = getSceneBox(obj)
     const dx = Math.max(left - at.x, 0, at.x - left - width)
@@ -90,8 +103,8 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
     const handleMoving = ({ target, transform }: CanvasEvent) => {
       if (!target || !transform) return
       const { left = 0, top = 0 } = transform.original as { left?: number; top?: number }
-      placeFollowers(followers, (target.left ?? 0) - left, (target.top ?? 0) - top)
       const moving = selectedObjectsOf(target)
+      placeFollowers(followers, moving, (target.left ?? 0) - left, (target.top ?? 0) - top)
       setDropFrame(lead ? findDropFrame(canvas, lead) : null, moving)
     }
 

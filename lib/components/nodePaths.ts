@@ -80,16 +80,18 @@ export const isLegacyTextKey = (obj: fabric.Object, key: string): boolean => {
   return !!legacyNodeId && key.split(PATH_SEPARATOR).pop() === legacyNodeId
 }
 
-// ほかの要素を ID で指している所（線のつながりと、フレームの中身）を、付け直した ID に合わせる
+// ほかの要素を ID で指している所（線のつながり・書き込みが載っている要素・フレームの中身）を、付け直した ID に合わせる
 const remapReferences = (
-  { connect: ends, frame, ...data }: ObjectData,
+  { connect: ends, markOf: carrierId, frame, ...data }: ObjectData,
   ids: Map<string, string>
 ): ObjectData => {
   const connect = ends && remapConnectorEnds(ends, ids)
+  const markOf = carrierId && ids.get(carrierId)
   const members = frame?.members.flatMap((id) => ids.get(id) ?? [])
   return {
     ...data,
     ...(connect && { connect }),
+    ...(markOf && { markOf }),
     ...(frame && members && { frame: { ...frame, members } }),
   }
 }

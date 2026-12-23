@@ -44,7 +44,12 @@ const dissolveGroup = (
     const { parentId } = groupLayer ?? {}
     return [...createLayersFor(item, { parentId, existing, components }), ...made]
   }, [])
-  items.forEach((item, i) => canvas.insertAt(item, index + i, false))
+  // 書き込みをまとめたグループなら、中の書き込みも、グループが載っていた要素に載せる
+  const { markOf } = group.data ?? {}
+  items.forEach((item, i) => {
+    if (markOf) item.data = { ...item.data, markOf }
+    canvas.insertAt(item, index + i, false)
+  })
   relinkToNearest(canvas, group.data?.id ?? '', items)
   set({ layers: [...created, ...releaseLayers(layers, groupLayer)] })
   return items

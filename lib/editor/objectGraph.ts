@@ -91,9 +91,11 @@ export const remapIds = (
   objects.forEach(collect)
 
   const visit = (node: SerializedObject, isInsideInstance: boolean): SerializedObject => {
-    const { connect, layoutOrder, ...data } = node.data ?? {}
+    const { connect, layoutOrder, markOf, ...data } = node.data ?? {}
     // インスタンスの中の線は、要素IDではなく nodeId でつながっているため触らない
     const next = connect && (isInsideInstance ? connect : remapConnectorEnds(connect, idMap))
+    // 一緒に複製しなかった要素の上の書き込みは、元の要素に載せたままにする
+    const carrierId = markOf && (isInsideInstance ? markOf : (idMap.get(markOf) ?? markOf))
     const isInstance = isInsideInstance || data.type === 'instance'
     return {
       ...node,
@@ -102,6 +104,7 @@ export const remapIds = (
           ...data,
           ...(data.id && { id: idMap.get(data.id) }),
           ...(next && { connect: next }),
+          ...(carrierId && { markOf: carrierId }),
           ...(layoutOrder && { layoutOrder: layoutOrder.flatMap((id) => idMap.get(id) ?? []) }),
         },
       }),

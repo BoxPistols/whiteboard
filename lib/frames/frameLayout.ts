@@ -1,4 +1,4 @@
-import { boxCenter, boxContainsPoint, type SceneBox } from '../geometry/absolute'
+import { boxCenter, type SceneBox } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import type { FrameLayout, LayoutDirection } from './frameTypes'
 
@@ -98,24 +98,6 @@ export const guessDirection = (boxes: SceneBox[]): LayoutDirection => {
   if (isRow !== isColumn) return isRow ? 'row' : 'column'
   const centers = boxes.map(boxCenter)
   return rangeOf(centers.map(({ y }) => y)) > rangeOf(centers.map(({ x }) => x)) ? 'column' : 'row'
-}
-
-// 並べた要素の上に描いた線は、載っている要素と一緒にずらす。boxes と shifts は、並べた要素の、前の位置とずれ。
-// 要素を大きくした直後は隣と重なっているため、中心がいちばん近いものを、載っている要素とみなす
-export const shiftUnder = (
-  mark: SceneBox,
-  boxes: SceneBox[],
-  shifts: Point2D[]
-): Point2D | undefined => {
-  const center = boxCenter(mark)
-  const distanceTo = (box: SceneBox): number => {
-    const { x, y } = boxCenter(box)
-    return Math.hypot(x - center.x, y - center.y)
-  }
-  return boxes
-    .map((box, i) => ({ box, shift: shifts[i] }))
-    .filter(({ box }) => boxContainsPoint(box, center))
-    .sort((a, b) => distanceTo(a.box) - distanceTo(b.box))[0]?.shift
 }
 
 // 並べる順に渡した要素を、枠の左上から並べる。中身が1つも無いときの大きさは決められない
