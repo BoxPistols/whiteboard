@@ -3,6 +3,7 @@
 import type { ComponentType } from 'react'
 import { ArrowIcon, RectangleIcon, StickyIcon, TextIcon, type IconProps } from '@/components/icons'
 import { useShortcutText } from '@/hooks/useShortcutText'
+import { keepBoardFocus } from '@/lib/dom/focus'
 import { GUIDE_LABELS } from '@/lib/editor/labels'
 import { insertStarter, type StarterTool } from '@/lib/editor/starters'
 import { useCanvasStore } from '@/lib/store'
@@ -40,7 +41,7 @@ export default function EmptyGuide() {
             <button
               key={tool}
               type="button"
-              onMouseDown={(e) => e.preventDefault()}
+              onMouseDown={keepBoardFocus}
               onClick={() => insertStarter(canvas, tool)}
               className="pointer-events-auto flex h-20 w-20 touch-manipulation flex-col items-center justify-center gap-1 rounded-xl border border-line bg-raised text-ink hover:border-accent hover:text-accent-ink"
             >

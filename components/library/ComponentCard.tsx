@@ -5,19 +5,19 @@ import { MoreIcon } from '@/components/icons'
 import Menu from '@/components/ui/Menu'
 import MenuButton from '@/components/ui/MenuButton'
 import TextInput from '@/components/ui/TextInput'
+import { useRenaming } from '@/hooks/useRenaming'
 import { COMPONENT_DRAG_TYPE, COMPONENT_LABELS } from '@/lib/components/componentConstants'
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
+import { focusBoard } from '@/lib/dom/focus'
+import { focusMenuButton, focusNeighbor, isKeyboardFocus, MENU_BUTTON } from '@/lib/dom/focusReturn'
 import { useCanvasStore } from '@/lib/store'
 import { canPlace, getComponentMenu, runComponentAction } from './componentMenu'
-import { focusMenuButton, isKeyboardFocus } from './keyboardFocus'
-import { useRenamingId } from './useRenamingId'
 import { useThumbnail } from './useThumbnail'
 
 // マウスで押した後もカードにフォーカスが残ると、続けて押した Space でもう1つ置いてしまう。
 // ドラッグを始められなくなるため、押した瞬間ではなく、終わってから外す
 const releaseMouseFocus = () => {
-  const focused = document.activeElement
-  if (focused instanceof HTMLElement && !isKeyboardFocus()) focused.blur()
+  if (!isKeyboardFocus()) focusBoard()
 }
 
 interface ComponentCardProps {
@@ -30,7 +30,9 @@ export default function ComponentCard({ component }: ComponentCardProps) {
   const picture = useThumbnail(component)
   const isPlaceable = useCanvasStore((s) => canPlace(s, id))
   const itemRef = useRef<HTMLLIElement>(null)
-  const { renamingId, startRenaming, endRenaming } = useRenamingId(itemRef)
+  const { renamingId, startRenaming, endRenaming } = useRenaming(() =>
+    focusMenuButton(itemRef.current)
+  )
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null)
   const closeMenu = useCallback(() => setMenuPoint(null), [])
   const isRenaming = renamingId === id
@@ -40,8 +42,7 @@ export default function ComponentCard({ component }: ComponentCardProps) {
     runComponentAction(component, action, {
       onRename: () => startRenaming(id),
       onRemove: () => {
-        const { nextElementSibling, previousElementSibling } = itemRef.current ?? {}
-        if (isByKeyboard) focusMenuButton(nextElementSibling ?? previousElementSibling)
+        if (isByKeyboard) focusNeighbor(itemRef.current, MENU_BUTTON)
       },
     })
   }
@@ -115,7 +116,7 @@ export default function ComponentCard({ component }: ComponentCardProps) {
           >
             {name}
           </span>
-          {/* ボタンの説明に部品の名前まで入れると、左の列では説明の頭がパネルの外へ切れる */}
+          {/* ボタンの説明が長くならないよう、どの部品かは、まとまりの名前で伝える */}
           <span
             role="group"
             aria-label={name}

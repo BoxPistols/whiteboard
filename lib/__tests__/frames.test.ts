@@ -399,15 +399,19 @@ describe('フレームの自動配置', () => {
     expectBox(next, box(24 + 150 + 16, 24, 80, 60))
   })
 
-  it('部品を編集している間は、並べ直さない', () => {
+  it('部品を編集している間は、その部品の外にあるフレームを並べ直さない', () => {
     const frame = addFrame('frame', box(0, 0, 600, 400))
     const a = addShape('a', box(20, 100, 100, 40))
     setLayout(frame, ROW)
     const instance = { id: 'i', left: 0, top: 0, angle: 0, opacity: 1, flipX: false, flipY: false }
-    const session = { componentId: 'c', pageId: 'p', baselineIds: [], instance, layerName: '' }
+    const baselineIds = ['frame', 'a']
+    const session = { componentId: 'c', pageId: 'p', baselineIds, instance, layerName: '' }
     useCanvasStore.setState({ componentEdit: session })
     moveTo(a, 60, 60)
     expectBox(a, box(60, 60, 100, 40))
+    // 編集中に描いた要素も、外のフレームには入らない
+    addShape('b', box(100, 40, 20, 20))
+    expect(frameOf('b')).toBeNull()
     useCanvasStore.setState({ componentEdit: null })
     store().settleFrames()
     expectBox(a, box(24, 24, 100, 40))

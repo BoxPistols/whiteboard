@@ -2,6 +2,7 @@ import { useState, type ComponentProps } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { addBoardInput } from '@/tests/boardInput'
 import NumberInput from '../NumberInput'
 
 type Props = Partial<ComponentProps<typeof NumberInput>>
@@ -204,4 +205,18 @@ describe('NumberInput（数値の入力欄）', () => {
     expect(input()).toBeDisabled()
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it.each(['Enter', 'Escape'])(
+    'ボードの文字を書いている途中なら、%s で欄を離れた後、続きを書ける',
+    async (key) => {
+      const user = userEvent.setup()
+      const board = addBoardInput()
+      show()
+      await user.click(input())
+      await user.keyboard(`40{${key}}`)
+      await waitFor(() => expect(board).toHaveFocus())
+      expect(board).toHaveValue('')
+      board.remove()
+    }
+  )
 })

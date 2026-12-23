@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
+import { recordInstanceResize } from '../components/instanceChanges'
 import { useCanvasStore } from '../store'
 import { createLayersFor } from '../editor/layerFactory'
 import { getSelectedRoots, selectObjects } from '../editor/objectGraph'
 import { getSceneCenter } from '../geometry/absolute'
 import { applyResize, captureGeometry, getObjectSize } from '../geometry/resize'
-import { recordInstanceResize } from '../slices/componentsSlice'
 import { createEmptyTokensData } from '../tokens/tokenConstants'
 
 vi.mock('../storage', () => ({

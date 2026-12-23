@@ -18,6 +18,7 @@ import {
   type IconProps,
 } from '@/components/icons'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { TOUCH_QUERY } from '@/lib/dom/platform'
 import {
   getGestureKey,
   MOUSE_GESTURES,
@@ -27,8 +28,6 @@ import {
 } from '@/lib/editor/gestures'
 import { HELP_LABELS } from '@/lib/editor/labels'
 import Keys from './Keys'
-
-const TOUCH_QUERY = '(pointer: coarse)'
 
 const ICONS: Record<Gesture['id'], ComponentType<IconProps>> = {
   pan: HandIcon,

@@ -17,6 +17,7 @@ import { createLayersFor } from '@/lib/editor/layerFactory'
 import { readSelectionProps } from '@/lib/editor/objectProps'
 import { selectObjects } from '@/lib/editor/objectGraph'
 import { useCanvasStore, type CanvasStore } from '@/lib/store'
+import { mockFocusVisible } from '@/tests/focusVisible'
 
 vi.mock('@/lib/storage', () => ({
   savePagesToDB: vi.fn().mockResolvedValue(undefined),
@@ -61,14 +62,6 @@ const define = (name: string, variants: string[] = []): ComponentDefinition => {
       variants: variants.map((v) => ({ ...content, id: `variant-${v}`, name: v })),
     }),
   }
-}
-
-// jsdom は、Enter で押したときの :focus-visible を見分けられないため、キーで操作していることにする
-const pretendKeyboard = () => {
-  const { matches } = Element.prototype
-  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
-    return selector === ':focus-visible' || matches.call(this, selector)
-  })
 }
 
 let canvas: fabric.Canvas
@@ -121,7 +114,7 @@ describe('AssetsPanel', () => {
     expect(within(cards()[1]).queryByTitle('バリアント')).toBeNull()
   })
 
-  it('選んだ要素を部品にする。何も選んでいない・部品を選んでいる・編集中は押せない', async () => {
+  it('選んだ要素を部品にする。押せないときは、理由を添える', async () => {
     const user = userEvent.setup()
     const rect = new fabric.Rect({ width: 100, height: 50 })
     rect.data = { id: 'rect' }
@@ -134,11 +127,14 @@ describe('AssetsPanel', () => {
       setState({ selectedObjectProps: readSelectionProps(obj) })
     }
     expect(create).toBeDisabled()
+    expect(create).toHaveAttribute('title', '要素を選ぶと使えます')
 
     select(rect)
     expect(create).toBeEnabled()
+    expect(create).not.toHaveAttribute('title')
     setState({ componentEdit: editingOf('other') })
     expect(create).toBeDisabled()
+    expect(create).toHaveAttribute('title', '編集を終えると使えます')
     setState({ componentEdit: null })
     expect(create).toBeEnabled()
 
@@ -146,6 +142,7 @@ describe('AssetsPanel', () => {
     await waitFor(() => expect(cards()).toHaveLength(1))
     select(instances()[0])
     expect(create).toBeDisabled()
+    expect(create).toHaveAttribute('title', 'すでに部品です')
   })
 
   it('カードを押すとボードに置く', async () => {
@@ -304,7 +301,7 @@ describe('AssetsPanel', () => {
   // フォーカスを失うと、次の Tab がボードの操作になり、キーだけではパネルに戻れない
   it('キーだけで名前を変えたり消したりした後も、フォーカスをパネルに残す', async () => {
     const user = userEvent.setup()
-    pretendKeyboard()
+    mockFocusVisible(true)
     setState({ components: [define('一覧'), define('カード'), define('ボタン')] })
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<AssetsPanel />)

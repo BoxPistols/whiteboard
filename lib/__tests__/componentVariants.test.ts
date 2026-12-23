@@ -222,7 +222,7 @@ describe('部品の編集', () => {
     const { node } = await createButton()
     const [bg] = listEditableNodes(node)
     store().setInstanceOverride(bg.key, { fill: BLUE })
-    await store().resetInstanceOverrides()
+    await store().resetInstance()
     expect(fillsOf(canvas.getActiveObject()!)).toEqual([BASE, BASE])
     expect(canvas.getActiveObject()?.data?.overrides).toBeUndefined()
   })
@@ -236,7 +236,7 @@ describe('部品の編集', () => {
     expect(instances().map(fillsOf)).toEqual([[BASE, BASE]])
   })
 
-  it('完了を待つ間にボードが読み直されても、広げた中身を残さない', async () => {
+  it('完了を待つ間にボードが読み直されたら編集を続け、もう一度押すと終わる', async () => {
     await createButton()
     addShape('other', 400)
     select(instances()[0])
@@ -248,6 +248,10 @@ describe('部品の編集', () => {
     canvas.clear()
     canvas.add(...copies)
     await finishing
+    expect(store().componentEdit).not.toBeNull()
+    expect(instances()).toHaveLength(0)
+    await store().finishComponentEdit()
+    expect(store().componentEdit).toBeNull()
     expect(canvas.getObjects().map((o) => o.data?.type ?? o.data?.id)).toEqual([
       'instance',
       'other',

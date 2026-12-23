@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { fabric } from 'fabric'
 import type { CanvasStore } from '../store'
+import { editScopeOf } from '../components/editScope'
 import { closeGroup, getOpenGroupIds, isInOpenGroup, openGroup } from '../groups/groupEditing'
 import { selectObjects } from '../editor/objectGraph'
 import { frameLayerIdFor } from '../frames/frames'
@@ -87,6 +88,6 @@ export const parentIdFor = (state: CanvasStore, obj: fabric.Object): string | nu
   const { fabricCanvas: canvas, layers, openGroupIds, componentEdit } = state
   const openId = openGroupIds[openGroupIds.length - 1]
   if (openId) return layers.find((l) => l.objectId === openId)?.id ?? null
-  // 部品の編集中に足した要素は、その部品の中身になるため、下にあるフレームには入れない
-  return canvas && !componentEdit ? frameLayerIdFor(canvas, layers, obj) : null
+  // 部品の編集中に足した要素は、その部品の中身になるため、部品の外のフレームには入れない
+  return canvas && frameLayerIdFor(canvas, layers, obj, editScopeOf(componentEdit))
 }

@@ -4,7 +4,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import type { Placement } from '@/lib/dom/placement'
 import IconButton from './IconButton'
 import Popover from './Popover'
-import type { TipAlign, TipSide } from './Tooltip'
+import type { TipAlign, TipSide } from './tip'
 
 interface PopoverButtonProps extends Partial<Placement> {
   label: string

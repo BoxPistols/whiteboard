@@ -3,11 +3,11 @@
 import { PlusIcon, TrashIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
 import MenuButton from '@/components/ui/MenuButton'
+import { focusNeighbor } from '@/lib/dom/focusReturn'
 import { useCanvasStore } from '@/lib/store'
 import { TOKEN_LABELS, TOKEN_USAGES, type TokenUsage } from '@/lib/tokens/tokenConstants'
 import { getCollectionLabel } from '@/lib/tokens/tokenNames'
 import type { DesignToken, TokenCollection, TokenMode } from '@/lib/tokens/tokenTypes'
-import { focusNeighbor } from './focusNeighbor'
 import NameInput from './NameInput'
 import TokenTableRow from './TokenTableRow'
 

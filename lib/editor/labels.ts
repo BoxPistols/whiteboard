@@ -1,9 +1,11 @@
 // キャンバス編集まわりの i18n 対象文言
 export const EDITOR_LABELS = {
+  board: 'ボード',
   copySuffix: 'のコピー',
   group: 'Group',
   text: 'text',
   unlock: 'ロックを解除',
+  connect: '矢印でつなぐ',
   stopAutoLayout: '自動で並べるのをやめる',
   boardMenu: 'ボードの操作',
   toolbar: 'ツール',
@@ -12,6 +14,14 @@ export const EDITOR_LABELS = {
   lockTool: '続けて使う',
   selectionBar: '選択中の要素の操作',
   frameName: 'フレームの名前',
+} as const
+
+// 選択が変わったときに読み上げる文（「長方形 1、3個中2個目」）
+export const SELECTION_LABELS = {
+  none: '選択なし',
+  separator: '、',
+  total: '個中',
+  position: '個目',
 } as const
 
 export const PANEL_LABELS = {
@@ -170,6 +180,7 @@ export const HELP_LABELS = {
   inUse: 'で使用中',
   resetKeys: 'はじめのキーに戻す',
   pan: '画面を動かす',
+  place: '画面の中央に置く',
   nudge: '動かす',
   nudgeBig: '大きく動かす',
 } as const

@@ -38,7 +38,6 @@ export default function LayerRowActions({
       <IconButton
         label={layer.locked ? LAYER_LABELS.unlock : LAYER_LABELS.lock}
         size="sm"
-        hasTip={false}
         tabIndex={tabIndex}
         onClick={() => toggleLayerLock(layer.id)}
         className={`${BUTTON_CLASS} ${layer.locked ? '' : `${ON_DEMAND} ${touchClass}`}`}
@@ -48,7 +47,6 @@ export default function LayerRowActions({
       <IconButton
         label={layer.visible ? LAYER_LABELS.hide : LAYER_LABELS.show}
         size="sm"
-        hasTip={false}
         tabIndex={tabIndex}
         onClick={() => toggleLayerVisibility(layer.id)}
         className={`${BUTTON_CLASS} ${layer.visible ? `${eyeClass} ${touchClass}` : ''}`}

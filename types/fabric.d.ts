@@ -2,7 +2,7 @@ import 'fabric'
 import type { ShapeLabel } from '@/lib/label/labelTypes'
 import type { ConnectorEnds } from '@/lib/connectors/connectorTypes'
 import type { FrameLayout } from '@/lib/frames/frameTypes'
-import type { InstanceOverrides } from '@/lib/components/componentTypes'
+import type { FrameRole, InstanceOverrides, InstanceSize } from '@/lib/components/componentTypes'
 import type { LineHeads } from '@/lib/canvasUtils'
 
 declare module 'fabric' {
@@ -15,8 +15,9 @@ declare module 'fabric' {
         label?: ShapeLabel // 図形の中の文字
         minHeight?: number // 文字に合わせて伸びた図形が、文字が減ったときに戻る高さ
         connect?: ConnectorEnds // 線・矢印の両端がつながっている相手
-        name?: string // フレームの見出し
+        name?: string // フレームの見出し。部品の中では、利用者が付けた名前
         layout?: FrameLayout // フレーム内の自動配置
+        frame?: FrameRole // 部品の中にある、フレームだった図形
         heads?: LineHeads // 矢じりを付ける端（未指定は終点のみ）
         isDashed?: boolean // 破線（間隔は線の太さに合わせて決める）
         isAutoWidth?: boolean // 文字の長さに合わせて幅が伸びる文字
@@ -27,7 +28,7 @@ declare module 'fabric' {
         componentVersion?: number // 最後に同期したコンポーネントの版
         variantId?: string // インスタンスが表示しているバリアント
         overrides?: InstanceOverrides
-        size?: { width: number; height: number } // インスタンスを手動リサイズしたサイズ
+        size?: InstanceSize // インスタンスを手動リサイズしたサイズ（変えた向きだけ）
         styleScale?: number // K ツールによるインスタンスの累積倍率
         baseFill?: string // テーマ切り替え用の基本色（fill）
         baseStroke?: string // テーマ切り替え用の基本色（stroke）

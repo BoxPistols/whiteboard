@@ -1,0 +1,62 @@
+import type { fabric } from 'fabric'
+import { isConnector } from '../connectors/connectors'
+import { arrange, isShifted } from '../frames/frameLayout'
+import { setFrameSize } from '../frames/frames'
+import type { SceneBox } from '../geometry/absolute'
+import { getParentPlaneBox, refitGroupInPlace } from '../geometry/resize'
+import { markDirty } from '../label/shapeLabel'
+
+const childrenOf = (obj: fabric.Object): fabric.Object[] =>
+  obj.type === 'group' ? (obj as fabric.Group).getObjects() : []
+
+const boxOf = (obj: fabric.Object): SceneBox => {
+  const { left, top, right, bottom } = getParentPlaneBox(obj)
+  return { left, top, width: right - left, height: bottom - top }
+}
+
+// 部品の中のフレーム1つを、並べ方に従って並べ直す。scale は、線や文字も一緒に拡大した倍率
+const arrangeFrame = (frame: fabric.Object, siblings: fabric.Object[], scale: number): boolean => {
+  const { layout, members = [] } = frame.data?.frame ?? {}
+  if (!layout) return false
+  const byNode = new Map(siblings.map((o) => [o.data?.nodeId, o]))
+  const items = members
+    .flatMap((nodeId) => byNode.get(nodeId) ?? [])
+    .filter((o) => o.visible !== false && !isConnector(o))
+  if (items.length === 0) return false
+  const scaled = { ...layout, gap: layout.gap * scale, padding: layout.padding * scale }
+  const { shifts, ...size } = arrange(scaled, boxOf(frame), items.map(boxOf))
+  items.forEach((item, i) => {
+    if (!isShifted(shifts[i])) return
+    item.set({ left: (item.left ?? 0) + shifts[i].x, top: (item.top ?? 0) + shifts[i].y })
+    item.setCoords()
+  })
+  return setFrameSize(frame, size) || shifts.some(isShifted)
+}
+
+// 直下にあるフレームを並べ直す。グループの大きさは、呼び出し側で合わせる。動いたら true
+export const arrangeFrames = (group: fabric.Object, scale = 1): boolean => {
+  const children = childrenOf(group)
+  return children.map((child) => arrangeFrame(child, children, scale)).some(Boolean)
+}
+
+// 中にあるフレームを並べ直し、グループの大きさも合わせる。フレームの左上は動かない。動いたら true
+export const layoutGroup = (group: fabric.Object, scale = 1): boolean => {
+  // 中にある部品の大きさが決まってから、外側を並べる
+  const isInnerChanged = childrenOf(group)
+    .map((child) => layoutPlaced(child, scale * (child.data?.styleScale ?? 1)))
+    .some(Boolean)
+  const isArranged = arrangeFrames(group, scale)
+  if (!isInnerChanged && !isArranged) return false
+  refitGroupInPlace(group)
+  markDirty(group)
+  return true
+}
+
+// 置いてある部品の中を並べ直す。大きさを決めて置いたものは、伸び縮みした後の間隔から元の並びを
+// 求められないため、ここでは触らない（元の部品から作り直す）
+export const layoutPlaced = (obj: fabric.Object, scale = obj.data?.styleScale): boolean =>
+  !obj.data?.size && layoutGroup(obj, scale)
+
+// 並べ方を持つフレームが、中にあるか
+export const hasLayout = (group: fabric.Object): boolean =>
+  childrenOf(group).some((child) => !!child.data?.frame?.layout || hasLayout(child))

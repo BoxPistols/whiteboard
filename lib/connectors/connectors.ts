@@ -213,7 +213,8 @@ export const disconnect = (obj: fabric.Object): void => {
   obj.data = data
 }
 
-// 要素が別の要素に置き換わったとき、外からつながっている線を付け替える。to が無ければつながりを外す
+// 要素が別の要素に置き換わったとき、外からつながっている線を付け替える。to が無ければつながりを外す。
+// 両端が同じ要素になる線は、その要素の上を横切るだけになるため、つながりを外してその場に残す
 export const relinkConnectors = (
   canvas: fabric.StaticCanvas,
   from: Set<string>,
@@ -227,7 +228,8 @@ export const relinkConnectors = (
     const { connect: ends, ...data } = obj.data ?? {}
     const start = swap(ends?.start)
     const end = swap(ends?.end)
+    const isLoop = !!start && start.id === end?.id
     const connect = { ...(start && { start }), ...(end && { end }) }
-    obj.data = { ...data, ...((start || end) && { connect }) }
+    obj.data = { ...data, ...((start || end) && !isLoop && { connect }) }
   })
 }

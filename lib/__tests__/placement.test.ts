@@ -68,6 +68,73 @@ describe('placeNear（小窓を置く位置）', () => {
   })
 })
 
+describe('placeNear（隠したくない範囲があるとき）', () => {
+  // 要素の 12 上に浮いたバーの中の、幅 60・高さ 40 のボタン
+  const elementAt = (left: number, top: number, width = 160, height = 100) => ({
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+  })
+  const above = { side: 'top', align: 'center', gap: 12 } as const
+  const placeBeside = (
+    anchor: ReturnType<typeof buttonAt>,
+    avoid: ReturnType<typeof elementAt>,
+    size = SIZE
+  ) => placeNear(anchor, size, SCREEN, above, avoid)
+
+  it('重ならなければ、いつもの場所に置く', () => {
+    const [button, element] = [buttonAt(400, 300), elementAt(400, 352)]
+    expect(placeBeside(button, element)).toEqual(place(button, above))
+  })
+
+  it('要素の下にあるバーから上に開くと重なるときは、下に開く', () => {
+    expect(placeBeside(buttonAt(400, 204), elementAt(400, 60))).toEqual({ left: 330, top: 256 })
+  })
+
+  it('上に入りきらず、下では重なるときは、近い方の横に置く', () => {
+    // ボタンが要素の左寄りにあれば左、右寄りにあれば右
+    expect(placeBeside(buttonAt(380, 80), elementAt(400, 132))).toEqual({ left: 188, top: 132 })
+    expect(placeBeside(buttonAt(520, 80), elementAt(400, 132))).toEqual({ left: 572, top: 132 })
+  })
+
+  it('近い方の横に入りきらなければ、反対の横に置く', () => {
+    expect(placeBeside(buttonAt(80, 80), elementAt(100, 132)).left).toBe(272)
+    expect(placeBeside(buttonAt(900, 80), elementAt(820, 132)).left).toBe(608)
+  })
+
+  it('横にも入りきらない幅の要素では、要素の下に置く', () => {
+    expect(placeBeside(buttonAt(400, 80), elementAt(100, 132, 800, 200))).toEqual({
+      left: 330,
+      top: 344,
+    })
+  })
+
+  it('要素の下にあるバーでは、バーを隠してまで要素の下には置かない', () => {
+    const [button, element] = [buttonAt(400, 700), elementAt(50, 100, 900, 560)]
+    expect(placeBeside(button, element)).toEqual(place(button, above))
+  })
+
+  it('ボタンと同じ高さに重なるときは、ボタンも隠さない所まで横へよける', () => {
+    const tall = { width: 200, height: 600 }
+    // 要素の右端は 460、ボタンの右端は 500
+    expect(placeBeside(buttonAt(440, 500), elementAt(400, 100, 60), tall)).toEqual({
+      left: 512,
+      top: 8,
+    })
+    // 要素の左端は 320、ボタンの左端は 300
+    expect(placeBeside(buttonAt(300, 500), elementAt(320, 100, 300), tall)).toEqual({
+      left: 88,
+      top: 8,
+    })
+  })
+
+  it('どこにも空いていなければ、いつもの場所に置く', () => {
+    const [button, element] = [buttonAt(400, 60), elementAt(-50, -50, 1100, 900)]
+    expect(placeBeside(button, element)).toEqual(place(button, above))
+  })
+})
+
 describe('getViewBounds（見えている範囲）', () => {
   afterEach(() => vi.unstubAllGlobals())
 

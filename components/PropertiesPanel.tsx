@@ -24,8 +24,10 @@ export default function PropertiesPanel() {
   const layerName = useCanvasStore(
     (s) => s.layers.find((l) => l.objectId === s.selectedObjectId)?.name
   )
+  // 同じ部品だけを選んでいるときは、下の「編集」と取り違えないよう出さない
   const canCreate = useCanvasStore(
-    (s) => !!s.selectedObjectProps && canRunCommand('createComponent')
+    ({ selectedObjectProps: selected }) =>
+      !!selected && !selected.componentId && canRunCommand('createComponent')
   )
   const createText = useShortcutText()('createComponent')
 

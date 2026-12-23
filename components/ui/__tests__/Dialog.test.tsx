@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import Dialog from '../Dialog'
 import PopoverButton from '../PopoverButton'
 import TextInput from '../TextInput'
@@ -28,12 +28,6 @@ const closeButton = () => screen.getByRole('button', { name: '閉じる' })
 const lastButton = () => screen.getByRole('button', { name: 'すべて元に戻す' })
 
 describe('Dialog（ボードの操作を止めて開く画面）', () => {
-  // jsdom は配置を計算しないため、見えている要素として扱わせる
-  beforeEach(() => {
-    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body)
-  })
-  afterEach(() => vi.restoreAllMocks())
-
   it('Esc で閉じる', async () => {
     const user = userEvent.setup()
     const { onClose } = show()

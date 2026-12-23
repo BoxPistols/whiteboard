@@ -1,12 +1,30 @@
 import type { SerializedObject } from '../editor/objectGraph'
+import type { FrameLayout } from '../frames/frameTypes'
 
 // インスタンスごとの上書き。要素の nodeId をキーに持つ
 export interface NodeOverride {
   text?: string
+  // 塗り。文字だけの要素では、文字の色
   fill?: string
   stroke?: string
+  // 図形の中や線の上の文字の色
+  textFill?: string
 }
 export type InstanceOverrides = Record<string, NodeOverride>
+
+// 置いた先で決めた大きさ。変えた向きだけを持ち、ほかの向きは元の部品に合わせて変わる
+export interface InstanceSize {
+  width?: number
+  height?: number
+}
+
+// 部品の中では、フレームを「フレームだった図形」として持つ（置いた部品の中でまで、フレームとして働かないように）。
+// 並べ直すときと、編集や切り離しでボードのフレームに戻すときに使う
+export interface FrameRole {
+  layout?: FrameLayout
+  // 中に入っている要素の nodeId。並べる順に持つ
+  members: string[]
+}
 
 // 部品の中身。node は常に group で、子孫は nodeId で識別する
 export interface ComponentContent {
@@ -48,6 +66,8 @@ export interface ComponentEditSession {
   newVariantName?: string
   // 編集のために一時的に置いたもの。終わったら片付ける
   isTemporary?: boolean
+  // 編集を始める前に、まとめて選んでいた部品。終わったら選び直す
+  selectedIds?: string[]
 }
 
 // 再構築しても引き継ぐ、インスタンス固有の配置情報
@@ -62,6 +82,6 @@ export interface InstancePlacement {
   variantId?: string
   lockAspect?: boolean
   overrides?: InstanceOverrides
-  size?: { width: number; height: number }
+  size?: InstanceSize
   styleScale?: number
 }

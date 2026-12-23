@@ -4,7 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { fabric } from 'fabric'
 import VariantControl from '../controls/VariantControl'
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
+import { selectObjects } from '@/lib/editor/objectGraph'
 import { useCanvasStore } from '@/lib/store'
+import { mockFocusVisible } from '@/tests/focusVisible'
 
 vi.mock('@/lib/storage', () => ({
   savePagesToDB: vi.fn().mockResolvedValue(undefined),
@@ -41,14 +43,6 @@ const menuTexts = () =>
 const choose = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
   await user.click(trigger())
   await user.click(within(screen.getByRole('menu')).getByText(name))
-}
-
-// jsdom は、Enter で押したときの :focus-visible を見分けられないため、キーで操作していることにする
-const pretendKeyboard = () => {
-  const { matches } = Element.prototype
-  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
-    return selector === ':focus-visible' || matches.call(this, selector)
-  })
 }
 
 let canvas: fabric.Canvas
@@ -94,6 +88,21 @@ describe('VariantControl', () => {
       '選択中の名前を変える',
       '選択中を削除',
     ])
+  })
+
+  it('まとめて選んだ部品の見た目がそろっていないときは「混在」と示し、どれかを選ぶとそろう', async () => {
+    const user = userEvent.setup()
+    await store().insertInstance('button')
+    selectObjects(canvas, canvas.getObjects())
+    render(<VariantControl componentId="button" isMixed />)
+    expect(trigger()).toHaveTextContent('混在')
+    await user.click(trigger())
+    expect(menuTexts()).toEqual(['標準', '選択中', '押せない', 'バリアントを追加'])
+    expect(screen.getByRole('menuitemcheckbox', { name: '標準' })).not.toBeChecked()
+    await user.click(within(screen.getByRole('menu')).getByText('押せない'))
+    await waitFor(() =>
+      expect(canvas.getObjects().map((o) => o.data?.variantId)).toEqual(['off', 'off'])
+    )
   })
 
   it('長い名前は、文末の「を削除」などが読めるように短くする', async () => {
@@ -158,7 +167,7 @@ describe('VariantControl', () => {
 
   it('キーだけで名前を変えた後は、元のボタンへフォーカスを戻す', async () => {
     const user = userEvent.setup()
-    pretendKeyboard()
+    mockFocusVisible(true)
     render(<VariantControl componentId="button" variantId="hover" />)
     await user.tab()
     await user.keyboard('{Enter}')

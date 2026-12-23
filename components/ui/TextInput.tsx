@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useCommitOnOutsidePress } from '@/hooks/useCommitOnOutsidePress'
 import { undoFromField } from '@/lib/commands/fieldUndo'
+import { focusBoard } from '@/lib/dom/focus'
 import { isCommandPressed } from '@/lib/dom/platform'
 import { INPUT_CLASS } from './styles'
 
@@ -65,12 +66,13 @@ export default function TextInput({
     if (undoFromField(e.nativeEvent, draft, value)) setDraft(null)
     if (e.key === 'Enter' && (!isMultiline || isCommandPressed(e.nativeEvent))) {
       e.preventDefault()
-      e.currentTarget.blur()
+      // 欄を離れると確定する。ボードの文字を書いている途中なら、続きへ戻る
+      focusBoard()
     }
     if (e.key === 'Escape') {
       isCancelled.current = true
       setDraft(null)
-      e.currentTarget.blur()
+      focusBoard()
       isCancelled.current = false
       onCancel?.()
     }

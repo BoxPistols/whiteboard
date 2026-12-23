@@ -119,6 +119,14 @@ export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
       '前の要素を選ぶ',
       '同じ階層の前の要素へ移る',
     ],
+    [
+      'focus-bar',
+      'focusSelectionBar',
+      'f10',
+      'alt',
+      '操作バーへ移る',
+      '選んだ要素の色や線を変える。←→ で移り、Esc で戻る',
+    ],
     ['nudge-up', 'nudge:up', 'arrowup', '', '上へ動かす', '1px 動かす'],
     ['nudge-down', 'nudge:down', 'arrowdown', '', '下へ動かす', '1px 動かす'],
     ['nudge-left', 'nudge:left', 'arrowleft', '', '左へ動かす', '1px 動かす'],
@@ -178,10 +186,10 @@ export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
     ],
   ]),
   ...define('arrange', [
-    ['arrange-front', 'bringToFront', '}', 'shift', '最前面へ', 'いちばん手前に出す'],
+    ['arrange-front', 'bringToFront', ']', 'shift', '最前面へ', 'いちばん手前に出す'],
     ['arrange-forward', 'bringForward', ']', '', '前面へ', '1つ手前に出す'],
     ['arrange-backward', 'sendBackward', '[', '', '背面へ', '1つ奥へ送る'],
-    ['arrange-back', 'sendToBack', '{', 'shift', '最背面へ', 'いちばん奥へ送る'],
+    ['arrange-back', 'sendToBack', '[', 'shift', '最背面へ', 'いちばん奥へ送る'],
     ['arrange-lock', 'lock', 'l', 'meta shift', 'ロック', '選んだ要素を動かないようにする'],
     ['arrange-hide', 'hide', 'h', 'meta shift', '隠す', '選んだ要素を見えなくする'],
   ]),
@@ -219,6 +227,13 @@ const ALIASES: ShortcutConfig[] = define('tools', [
   // ⇧⌘/ は、環境によって「/」とも「?」とも届く
   ['alias-shortcuts', 'showShortcuts', '/', 'meta shift', '', ''],
   ['alias-shortcuts-shifted', 'showShortcuts', '?', 'meta shift', '', ''],
+  ['alias-forward', 'bringForward', ']', 'meta', '', ''],
+  ['alias-backward', 'sendBackward', '[', 'meta', '', ''],
+  ['alias-front', 'bringToFront', ']', 'meta alt', '', ''],
+  ['alias-back', 'sendToBack', '[', 'meta alt', '', ''],
+  // Mac のブラウザでは「戻る・進む」になり、ボードから離れてしまうため、受け取って何もしない
+  ['alias-history-back', 'none', 'arrowleft', 'meta', '', ''],
+  ['alias-history-forward', 'none', 'arrowright', 'meta', '', ''],
 ])
 
 export const CATEGORY_LABELS: Record<ShortcutCategory, string> = {
@@ -245,13 +260,24 @@ const KEY_DISPLAY_NAMES: Record<string, string> = {
   pageup: 'PageUp',
   pagedown: 'PageDown',
   '-': '−',
-  '{': '[',
-  '}': ']',
 }
 // 記号そのものを打つために Shift が要るキー。画面では Shift を重ねて書かない
 const SHIFTED_KEYS = new Set(['?'])
 
-const keyOf = ({ customKey, defaultKey }: ShortcutConfig): string => customKey || defaultKey
+// 角かっこのキーから届く文字と、刻印の文字。Shift では波かっこ、Mac の Option では引用符になる。
+// 配列によって場所が違うため、キーの位置（e.code）では見分けられない
+const BRACKETS: Record<string, string> = {
+  '{': '[',
+  '“': '[',
+  '”': '[',
+  '}': ']',
+  '‘': ']',
+  '’': ']',
+}
+const toPrintedKey = (key: string): string => BRACKETS[key] ?? key.toLowerCase()
+
+const keyOf = ({ customKey, defaultKey }: ShortcutConfig): string =>
+  toPrintedKey(customKey || defaultKey)
 
 // 拡大のはじめのキー（⌘ と「=」）か。画面には「+」と書く。
 // 日本語配列では「+」が Shift+; にあるため、Shift の有無や位置の違いを問わず受け付ける
@@ -267,7 +293,7 @@ export const getModifierKeys = (modifiers: ShortcutModifiers): string[] =>
 export const getShortcutKeys = (shortcut: ShortcutConfig): string[] => {
   const key = keyOf(shortcut)
   const { modifiers } = shortcut
-  const name = isPlusShortcut(shortcut) ? '+' : KEY_DISPLAY_NAMES[key.toLowerCase()]
+  const name = isPlusShortcut(shortcut) ? '+' : KEY_DISPLAY_NAMES[key]
   return [
     ...getModifierKeys(SHIFTED_KEYS.has(key) ? { ...modifiers, shift: false } : modifiers),
     name ?? key.toUpperCase(),
@@ -276,6 +302,14 @@ export const getShortcutKeys = (shortcut: ShortcutConfig): string[] => {
 
 export const formatShortcut = (shortcut: ShortcutConfig): string =>
   getShortcutKeys(shortcut).join(isMac() ? '' : '+')
+
+// 押された英字。並びはキーボードによって違うため、打った文字で見る。
+// 文字からは分からないとき（かな入力や、Mac の Option で変わったとき）だけ、キーの位置から求める
+const letterFromEvent = ({ key, code, altKey }: KeyboardEvent): string | undefined => {
+  if (/^[a-z]$/i.test(key)) return key.toLowerCase()
+  const isSymbolKey = /^[!-~]$/.test(key) && !altKey
+  return isSymbolKey ? undefined : /^Key([A-Z])$/.exec(code)?.[1].toLowerCase()
+}
 
 // 押されたキーが、ショートカットに当てはまるか
 export function matchesShortcut(e: KeyboardEvent, shortcut: ShortcutConfig): boolean {
@@ -287,29 +321,26 @@ export function matchesShortcut(e: KeyboardEvent, shortcut: ShortcutConfig): boo
   if (isPlusShortcut(shortcut)) return PLUS_KEYS.has(e.key)
   if (!!modifiers.shift !== e.shiftKey) return false
 
-  // Shift や Option を押すと入力される文字が変わるため、数字と英字は物理的なキーの位置でも調べる
+  if (/^[a-z]$/.test(key)) return letterFromEvent(e) === key
+  // Shift や Option を押すと入力される文字が変わるため、数字はキーの位置でも調べる
   if (/^[0-9]$/.test(key)) return e.code === `Digit${key}` || e.key === key
-  if (/^[a-z]$/i.test(key)) {
-    return e.code === `Key${key.toUpperCase()}` || e.key.toLowerCase() === key.toLowerCase()
-  }
   // Backspace と Delete は、どちらも削除に使う
   if (key === 'backspace') return e.key === 'Backspace' || e.key === 'Delete'
   // JIS 配列の Mac では、¥ キーが円記号を入力する
   if (key === '\\') return ['\\', '¥', '|'].includes(e.key) || e.code === 'IntlYen'
-  return e.key.toLowerCase() === key.toLowerCase()
+  return toPrintedKey(e.key) === key
 }
 
 // 文字を入力しないキーのうち、割り当ててよいもの。
 // 修飾キーや「英数」「かな」などは、ほかのキーを押す前に触れるため含めない
 const NAMED_KEY = /^(Enter|Arrow(Up|Down|Left|Right)|Home|End|Page(Up|Down)|F\d{1,2})$/
 
-const keyFromEvent = ({ key, code }: KeyboardEvent): string | null => {
-  if (/^[a-z]$/i.test(key)) return key.toLowerCase()
-  // Shift や Option を押すと入力される文字が変わるため、英字と数字はキーの位置から求める
-  const [, character] = /^(?:Key|Digit)(\w)$/.exec(code) ?? []
-  if (character) return character.toLowerCase()
+const keyFromEvent = (e: KeyboardEvent): string | null => {
+  const { key, code } = e
+  const character = letterFromEvent(e) ?? /^Digit(\d)$/.exec(code)?.[1]
+  if (character) return character
   if (key === 'Backspace' || key === 'Delete') return 'backspace'
-  return key.length === 1 || NAMED_KEY.test(key) ? key.toLowerCase() : null
+  return key.length === 1 || NAMED_KEY.test(key) ? toPrintedKey(key) : null
 }
 
 // 押されたキーから、保存する形を作る。割り当てられないキー（修飾キーだけなど）と、

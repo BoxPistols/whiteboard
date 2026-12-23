@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { fabric } from 'fabric'
 import type { CanvasStore } from '../store'
+import { editScopeOf } from '../components/editScope'
 import type { FrameLayout } from '../frames/frameTypes'
 import {
   applyAllFrameLayouts,
@@ -39,11 +40,12 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
     // 描いた枠が、開いているグループの中身に数えられないよう、閉じる前に外しておく
     canvas.remove(frame)
     get().exitAllGroups()
-    const { layers } = get()
+    const { layers, componentEdit } = get()
     const box = getSceneBox(frame)
     const placed = new Set(layers.filter((l) => !l.parentId).map((l) => l.objectId))
     const members = canvas
       .getObjects()
+      .filter(editScopeOf(componentEdit))
       .filter(
         (o) => !isFrame(o) && placed.has(o.data?.id ?? '') && boxContainsBox(box, getSceneBox(o))
       )
@@ -90,18 +92,18 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
   },
   settleFrames: (moved = []) => {
     const { fabricCanvas: canvas, layers, openGroupIds, componentEdit } = get()
-    // 部品の編集中は、その部品のあった所が空いている。詰めてしまわないよう、終わるまで待つ
-    if (!canvas || componentEdit) return
+    if (!canvas) return
+    const isTarget = editScopeOf(componentEdit)
     if (openGroupIds.length === 0 && moved.length > 0) {
       const byId = new Map(layers.map((l) => [l.id, l]))
       const parents = new Map<string, string | null>()
       moved.forEach((obj) => {
         const layer = layers.find((l) => l.objectId === obj.data?.id)
-        if (!layer || isFrame(obj)) return
+        if (!layer || isFrame(obj) || !isTarget(obj)) return
         // フォルダやグループに入れた要素は、利用者が決めた所属を優先する
         const parent = layer.parentId ? byId.get(layer.parentId) : undefined
         if (parent && parent.type !== 'SECTION') return
-        const next = frameLayerIdFor(canvas, layers, obj)
+        const next = frameLayerIdFor(canvas, layers, obj, isTarget)
         if (next !== (layer.parentId ?? null)) parents.set(layer.id, next)
       })
       if (parents.size > 0) {
@@ -114,7 +116,7 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
         get().syncLayerOrder()
       }
     }
-    if (!applyAllFrameLayouts(canvas, get().layers)) return
+    if (!applyAllFrameLayouts(canvas, get().layers, isTarget)) return
     refitSelection(canvas)
     canvas.requestRenderAll()
   },

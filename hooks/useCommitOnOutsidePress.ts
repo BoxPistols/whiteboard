@@ -15,8 +15,8 @@ export const useCommitOnOutsidePress = (
       const el = ref.current
       if (el && document.activeElement === el && !el.contains(e.target as Node)) commitRef.current()
     }
-    // 小窓が閉じるより先に受け取れるよう、いちばん早く届くイベントを使う
-    document.addEventListener('pointerdown', handlePress, true)
-    return () => document.removeEventListener('pointerdown', handlePress, true)
+    // 小窓が閉じると欄ごと無くなるため、閉じる処理（document で受け取る）より先に届く window で受け取る
+    window.addEventListener('pointerdown', handlePress, true)
+    return () => window.removeEventListener('pointerdown', handlePress, true)
   }, [ref])
 }

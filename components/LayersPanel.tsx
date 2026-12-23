@@ -23,17 +23,17 @@ export default function LayersPanel() {
   const iconTypes = useLayerIconTypes()
   const listRef = useRef<HTMLDivElement>(null)
 
-  const { renaming, startRename, stopRename, rename } = useLayerRename()
+  const { renamingId, startRenaming, endRenaming, rename } = useLayerRename(listRef)
   const { pick, handleClick } = useLayerSelection(rows)
   const { handleMouseOver, handleMouseLeave } = useLayerHover()
   const { draggedIds, place, dragHandlers } = useLayerDrag(rows)
-  const { menu, closeMenu, runAction, getLayerMenu, handleContextMenu } = useLayerMenu(startRename)
+  const { menu, closeMenu, runAction, getLayerMenu, handleContextMenu } =
+    useLayerMenu(startRenaming)
   const { tabStopId, handleKeyDown, handleFocus, handleBlur } = useLayerKeys({
     listRef,
     rows,
-    isRenamingByKey: !!renaming?.isFromKey,
     onPick: pick,
-    onRename: startRename,
+    onRename: startRenaming,
   })
   useRevealSelection(listRef)
 
@@ -62,14 +62,14 @@ export default function LayersPanel() {
               depth={depth}
               hasChildren={hasChildren}
               isTabStop={layer.id === tabStopId}
-              isRenaming={layer.id === renaming?.id}
+              isRenaming={layer.id === renamingId}
               isDragged={draggedIds.includes(layer.id)}
               drop={place?.rowId === layer.id ? place : null}
               getMenu={getLayerMenu}
               onMenuSelect={runAction}
-              onRenameStart={startRename}
+              onRenameStart={startRenaming}
               onRename={rename}
-              onRenameCancel={stopRename}
+              onRenameCancel={endRenaming}
             />
           ))}
         </div>

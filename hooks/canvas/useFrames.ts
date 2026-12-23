@@ -3,6 +3,7 @@ import type { fabric } from 'fabric'
 import { isScreenRender, listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT } from '@/lib/canvas/pointerAction'
 import { boxToScreen } from '@/lib/canvas/viewport'
+import { editScopeOf } from '@/lib/components/editScope'
 import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { SELECTION_COLOR } from '@/lib/editor/uiColors'
 import { drawFrameTitles } from '@/lib/frames/frameTitle'
@@ -28,8 +29,8 @@ const placeFollowers = (followers: Follower[], dx: number, dy: number): void =>
 const findDropFrame = (canvas: fabric.Canvas, moving: fabric.Object[]): fabric.Object | null => {
   const { layers, openGroupIds, componentEdit } = useCanvasStore.getState()
   const [first] = moving.filter((o) => !isFrame(o))
-  if (!first || openGroupIds.length > 0 || componentEdit) return null
-  const layerId = frameLayerIdFor(canvas, layers, first)
+  if (!first || openGroupIds.length > 0) return null
+  const layerId = frameLayerIdFor(canvas, layers, first, editScopeOf(componentEdit))
   const objectId = layers.find((l) => l.id === layerId)?.objectId
   return canvas.getObjects().find((o) => !!objectId && o.data?.id === objectId) ?? null
 }

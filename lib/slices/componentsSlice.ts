@@ -6,35 +6,43 @@ import type {
   InstancePlacement,
   NodeOverride,
 } from '../components/componentTypes'
+import { captureNodes } from '../components/captureNodes'
 import { COMPONENTS_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
 import {
   applyOverrides,
   buildContent,
   buildInstance,
   readPlacement,
-  replaceInstance,
+  rebuildInstance,
   resolveVariant,
   syncInstances,
 } from '../components/instance'
+import { hasInstanceChanges, mergeOverride } from '../components/instanceChanges'
+import { hasLayout, layoutPlaced } from '../components/instanceLayout'
+import { findRenames, isNamedAfter, renameLayersOnCanvas } from '../components/instanceNames'
 import { dependsOn, mergeDefinitions, readDefinitions } from '../components/library'
-import { isInstance, releaseInstance } from '../components/nodePaths'
+import { isInstance } from '../components/nodePaths'
+import { getSameInstances } from '../components/selectedInstances'
 import { getViewCenter } from '../canvas/viewport'
-import { createLayersFor } from '../editor/layerFactory'
 import { getObjectText } from '../editor/layerNames'
 import { isAspectLocked } from '../editor/objectProps'
-import { selectObjects, serializeObject, takeSelectedRoots } from '../editor/objectGraph'
+import { selectObjects, takeSelectedRoots } from '../editor/objectGraph'
 import { withFrameMembers } from '../frames/frames'
 import { getSceneBox, getSceneCenter, unionBoxes } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
-import { getObjectSize } from '../geometry/resize'
 import { loadLibraryRecord, saveLibraryRecord } from '../storage'
-import { getActiveTarget } from '../text/editingOwner'
+import { getActiveTarget, getEditingOwner } from '../text/editingOwner'
 import {
   applyCurrentStyles,
   commitComponents,
+  isStillOnBoard,
   placementAt,
+  rebuildSelected,
+  renameOnOtherPages,
   swapForInstance,
+  withInnerConnectors,
 } from './componentHelpers'
+import { detachInstance } from './detachInstance'
 
 const SPREAD_STEP = 20
 const SAME_SPOT = 1
@@ -52,11 +60,13 @@ export interface ComponentsSlice {
   insertInstance: (componentId: string, at?: Point2D, variantId?: string) => Promise<void>
   renameComponent: (id: string, name: string) => void
   removeComponent: (id: string) => void
-  // インスタンスを、元コンポーネントとつながりのない通常のグループにする
+  // 選択中のインスタンスを、元コンポーネントとつながりのない通常の要素にする
   detachInstance: () => void
   // nodeKey は中の要素の指し方（nodePaths）。instanceId が無ければ選択中のインスタンスが対象
-  setInstanceOverride: (nodeKey: string, patch: NodeOverride, instanceId?: string) => void
-  resetInstanceOverrides: () => Promise<void>
+  setInstanceOverride: (nodeKey: string, patch: NodeOverride, instanceId?: string) => Promise<void>
+  // 選択中のインスタンスの、置いた先で変えた文字・色・大きさをやめて、元の部品と同じにする
+  // （位置・回転・バリアントは残す）
+  resetInstance: () => Promise<void>
   // 古い版のインスタンスを更新する（ページ読込・Undo 後に呼ぶ）
   syncCanvasInstances: () => Promise<void>
 }
@@ -106,7 +116,11 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     set({ components })
     await saveLibraryRecord(COMPONENTS_STORAGE_KEY, components)
   },
-  restoreComponents: (components) => commitComponents(set, components),
+  restoreComponents: (components) => {
+    // いまのページのレイヤーは、履歴がそのまま戻す
+    renameOnOtherPages(get, set, findRenames(get().components, components))
+    commitComponents(set, components)
+  },
   createComponentFromSelection: async () => {
     const { fabricCanvas: canvas, layers, components, currentPageId, componentEdit } = get()
     if (!canvas || componentEdit) return
@@ -117,12 +131,12 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
       selectObjects(canvas, selected)
       return
     }
-    const roots = withFrameMembers(canvas, layers, selected)
+    const roots = withInnerConnectors(canvas, withFrameMembers(canvas, layers, selected))
     const layer = layers.find((l) => l.objectId === selected[0].data?.id)
     const only = selected.length === 1 ? selected[0] : null
     const hasOwnName = !!only && !!layer && (!layer.isAutoNamed || !!getObjectText(only))
     const definition: ComponentDefinition = {
-      ...(await buildContent(roots.map(serializeObject))),
+      ...(await buildContent(captureNodes(roots, get()))),
       id: crypto.randomUUID(),
       name: hasOwnName ? layer.name : nextComponentName(components),
       version: 1,
@@ -130,6 +144,7 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     }
     const instance = await buildInstance(definition, placementOf(roots))
     if (get().fabricCanvas !== canvas || get().currentPageId !== currentPageId) return
+    if (!isStillOnBoard(get, roots)) return
     commitComponents(set, [...get().components, definition])
     swapForInstance(get, set, roots, instance, { name: definition.name, parentId: layer?.parentId })
     get().saveHistory()
@@ -156,10 +171,19 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     get().saveHistory()
   },
   renameComponent: (id, name) => {
-    commitComponents(
-      set,
-      get().components.map((c) => (c.id === id ? { ...c, name } : c))
-    )
+    const { components, fabricCanvas: canvas, layers, componentEdit: session } = get()
+    const next = components.map((c) => (c.id === id ? { ...c, name } : c))
+    const renames = findRenames(components, next)
+    commitComponents(set, next)
+    renameOnOtherPages(get, set, renames)
+    if (canvas) set({ layers: renameLayersOnCanvas(canvas, layers, renames) })
+    // 編集のために広げているものは、終えたときに置き直すレイヤーの名前を変えておく
+    if (
+      session?.componentId === id &&
+      renames.some((r) => isNamedAfter(session.layerName, r.from))
+    ) {
+      get().restoreEditSession({ ...session, layerName: name })
+    }
     get().scheduleHistory()
   },
   removeComponent: (id) => {
@@ -171,51 +195,47 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     get().scheduleHistory()
   },
   detachInstance: () => {
+    get().commitEdits()
     const canvas = get().fabricCanvas
-    const active = getActiveTarget(canvas)
-    if (!canvas || !isInstance(active)) return
-    const current = get().layers.find((l) => l.objectId === active.data?.id)
-    releaseInstance(active)
-    const created = createLayersFor(active, {
-      name: current?.name,
-      parentId: current?.parentId,
-      existing: get().layers,
-    })
-    set((s) => ({ layers: s.layers.flatMap((l) => (l === current ? created : [l])) }))
-    selectObjects(canvas, [active])
-    canvas.fire('object:modified', { target: active })
+    if (!canvas || getSameInstances(getActiveTarget(canvas)).length === 0) return
+    const detached = takeSelectedRoots(canvas).flatMap((instance) =>
+      detachInstance(get, set, canvas, instance)
+    )
+    get().syncLayerOrder()
+    get().settleFrames()
+    selectObjects(canvas, detached)
+    get().saveHistory()
   },
-  setInstanceOverride: (nodeKey, patch, instanceId) => {
+  setInstanceOverride: async (nodeKey, patch, instanceId) => {
     const canvas = get().fabricCanvas
     const target = instanceId
       ? canvas?.getObjects().find((o) => o.data?.id === instanceId)
       : getActiveTarget(canvas)
     if (!canvas || !isInstance(target) || !target.data) return
-    const overrides = {
-      ...target.data.overrides,
-      [nodeKey]: { ...target.data.overrides?.[nodeKey], ...patch },
-    }
+    const overrides = mergeOverride(target.data.overrides, nodeKey, patch)
     target.data = { ...target.data, overrides }
     applyOverrides(target, { [nodeKey]: patch })
+    if (patch.text !== undefined) {
+      const definition = get().components.find((c) => c.id === target.data?.componentId)
+      const isWriting = getEditingOwner(canvas.getActiveObject()) === target
+      if (!target.data.size) layoutPlaced(target)
+      // 大きさを決めて置いたものは、元の部品から並べ直した後に、その大きさに合わせる。
+      // 書いている間は、書いている要素が入れ替わらないよう、終わるまで待つ
+      else if (definition && hasLayout(target) && !isWriting) {
+        await rebuildInstance(target, definition)
+        applyCurrentStyles(get, canvas)
+      }
+    }
     target.setCoords()
     canvas.requestRenderAll()
     canvas.fire('object:modified', { target })
   },
-  resetInstanceOverrides: async () => {
-    get().commitEdits()
-    const canvas = get().fabricCanvas
-    const active = getActiveTarget(canvas)
-    if (!canvas || !isInstance(active)) return
-    const definition = get().components.find((c) => c.id === active.data?.componentId)
-    if (!definition) return
-    const next = await replaceInstance(canvas, active, definition, {
-      ...readPlacement(active),
-      overrides: undefined,
-    })
-    applyCurrentStyles(get, canvas)
-    canvas.requestRenderAll()
-    if (next) canvas.fire('object:modified', { target: next })
-  },
+  resetInstance: () =>
+    rebuildSelected(
+      get,
+      { overrides: undefined, size: undefined, styleScale: undefined },
+      hasInstanceChanges
+    ),
   syncCanvasInstances: async () => {
     const canvas = get().fabricCanvas
     if (!canvas) return
@@ -234,24 +254,3 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     )
   },
 })
-
-// 手動リサイズ後の寸法を記録し、元コンポーネントの更新後も大きさを保つ。
-// グループや複数の選択では、中にあるインスタンスのそれぞれに記録する
-export const recordInstanceResize = (obj: fabric.Object, scaleFactor?: number): void => {
-  if (!isInstance(obj)) {
-    if (obj.type !== 'group' && obj.type !== 'activeSelection') return
-    const children = (obj as fabric.Group).getObjects()
-    children.forEach((child) => recordInstanceResize(child, scaleFactor))
-    return
-  }
-  if (!obj.data) return
-  if (scaleFactor === undefined) {
-    obj.data = { ...obj.data, size: getObjectSize(obj) }
-    return
-  }
-  obj.data = {
-    ...obj.data,
-    styleScale: (obj.data.styleScale ?? 1) * scaleFactor,
-    ...(obj.data.size && { size: getObjectSize(obj) }),
-  }
-}

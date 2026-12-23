@@ -49,15 +49,12 @@ function TokenDialog() {
         </div>
       }
     >
-      {/* 長い名前の説明（見えていなくても幅を取る）で、横に動かないようにする */}
-      <div className="-mx-4 overflow-x-clip px-4">
-        <TokenTable newId={newId} onCreate={setNewId} />
-        {isEmpty && (
-          <Button variant="primary" onClick={addStarterTokens} className="mt-3">
-            {TOKEN_LABELS.addStarter}
-          </Button>
-        )}
-      </div>
+      <TokenTable newId={newId} onCreate={setNewId} />
+      {isEmpty && (
+        <Button variant="primary" onClick={addStarterTokens} className="mt-3">
+          {TOKEN_LABELS.addStarter}
+        </Button>
+      )}
     </Dialog>
   )
 }

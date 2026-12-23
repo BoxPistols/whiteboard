@@ -2,6 +2,7 @@
 
 import { useRef } from 'react'
 import FrameNameInput from '@/components/board/FrameNameInput'
+import SelectionStatus from '@/components/board/SelectionStatus'
 import ComponentEditBanner from '@/components/ComponentEditBanner'
 import Menu from '@/components/ui/Menu'
 import { useBoard } from '@/hooks/canvas/useBoard'
@@ -20,8 +21,14 @@ export default function Canvas() {
 
   return (
     <div className="absolute inset-0 overflow-hidden" {...drop}>
-      <div className="absolute inset-0" onContextMenu={open}>
+      <div
+        role="region"
+        aria-label={EDITOR_LABELS.board}
+        className="absolute inset-0"
+        onContextMenu={open}
+      >
         <canvas ref={canvasRef} />
+        <SelectionStatus canvas={canvas} />
       </div>
       <FrameNameInput />
       <ComponentEditBanner />
@@ -29,7 +36,7 @@ export default function Canvas() {
         <Menu
           key={`${menu.x},${menu.y}`}
           label={EDITOR_LABELS.boardMenu}
-          at={menu}
+          at={menu.rect ?? menu}
           groups={menu.groups}
           onSelect={select}
           onClose={close}

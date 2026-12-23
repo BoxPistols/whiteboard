@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { fabric } from 'fabric'
 import type { CanvasStore, ObjectProperties } from '../store'
+import { recordInstanceResize } from '../components/instanceChanges'
 import { isInstance } from '../components/nodePaths'
 import { disconnect } from '../connectors/connectors'
 import { readItem, writeItem } from '../dom/safeStorage'
@@ -8,6 +9,7 @@ import { applyProperty, styleToRemember, type PropertyValue } from '../editor/ap
 import { adjustDefaultTextColors } from '../editor/autoTextColor'
 import {
   getPaintedColorKeys,
+  isAspectLocked,
   kindOfObject,
   readSelectionProps,
   selectedObjectsOf,
@@ -15,15 +17,13 @@ import {
 import { refitSelection } from '../editor/objectGraph'
 import { getFollowers, isFrame } from '../frames/frames'
 import { getSceneBox, moveInScene } from '../geometry/absolute'
-import { isLinearObject } from '../geometry/linear'
 import { walkObjects } from '../geometry/resize'
 import { refitAncestors } from '../groups/containers'
 import { hasLabelStyle, markDirty, resolveLabelFill, setLabel } from '../label/shapeLabel'
 import { getActiveTarget } from '../text/editingOwner'
-import { isTextObject } from '../text/textTypes'
+import { dropTokenRefs, refKeysFor } from '../tokens/refKeys'
 import type { BindableProp } from '../tokens/tokenConstants'
 import { applyResolvedValue, coerceForProp, resolveToken } from '../tokens/tokenResolver'
-import { recordInstanceResize } from './componentsSlice'
 import { getDefaultBackground } from './themeSlice'
 
 const AUTO_INVERT_KEY = 'twb-auto-invert-text'
@@ -45,12 +45,6 @@ const canBind = (obj: fabric.Object, key: BindableProp): boolean => {
 const bindTargets = (obj: fabric.Object): fabric.Object[] => {
   if (isInstance(obj)) return []
   return obj.type === 'group' ? (obj as fabric.Group).getObjects().flatMap(bindTargets) : [obj]
-}
-
-// 参照を書き込むキー。文字だけの要素の色は fill に、線は軸と矢じりの両方に持つ
-const refKeysFor = (obj: fabric.Object, key: BindableProp): BindableProp[] => {
-  if (isTextObject(obj)) return [key === 'textFill' ? 'fill' : key]
-  return isLinearObject(obj) && (key === 'fill' || key === 'stroke') ? ['fill', 'stroke'] : [key]
 }
 
 // 選択オブジェクトへの操作（プロパティ編集 / ナッジ移動 / トークン参照 / テキスト自動反転）のスライス。
@@ -96,7 +90,9 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       targets.forEach((obj) => {
         const before = getSceneBox(obj)
         applyProperty(obj, key, value, theme)
-        if (key === 'width' || key === 'height') recordInstanceResize(obj)
+        if (key === 'width' || key === 'height') {
+          recordInstanceResize(obj, undefined, isAspectLocked(obj) ? undefined : [key])
+        }
         if (isFrame(obj) && (key === 'left' || key === 'top')) {
           // フレームを動かしたら、中の要素も一緒に動かす
           const after = getSceneBox(obj)
@@ -169,12 +165,7 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       // 現在値は維持したまま参照だけ外す
       selectedObjectsOf(active)
         .flatMap(bindTargets)
-        .filter((obj) => obj.data?.tokenRefs)
-        .forEach((obj) => {
-          const removed = new Set<string>(refKeysFor(obj, key))
-          const refs = Object.entries(obj.data?.tokenRefs ?? {}).filter(([k]) => !removed.has(k))
-          obj.data = { ...obj.data, tokenRefs: Object.fromEntries(refs) }
-        })
+        .forEach((obj) => dropTokenRefs(obj, key))
       commit(canvas, active)
     },
     moveSelectedObject: (direction, useNudge) => {

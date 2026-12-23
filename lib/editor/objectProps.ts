@@ -142,6 +142,15 @@ const readSharedRefs = (all: ObjectProperties[]): ObjectProperties['tokenRefs'] 
     })
   )
 
+// すべて同じ部品なら、1つのときと同じ操作ができるよう、その部品として扱う
+const readSharedComponent = ([first, ...rest]: ObjectProperties[]): ObjectProperties => {
+  const isSame = !!first?.componentId && rest.every((p) => p.componentId === first.componentId)
+  if (!isSame) return {}
+  const { componentId, variantId } = first
+  const isMixed = rest.some((p) => p.variantId !== variantId)
+  return { componentId, ...(isMixed ? { mixed: ['variantId'] } : { variantId }) }
+}
+
 // 複数選択のときの値。要素ごとに違うものは mixed に入れ、値は先頭の要素のものを返す
 export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
   const all = objects.map(readObjectProps)
@@ -150,14 +159,15 @@ export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
     kind: kinds.size === 1 ? all[0]?.kind : 'mixed',
     count: objects.length,
   }
-  const mixed: string[] = []
+  const component = readSharedComponent(all)
+  const mixed: string[] = [...(component.mixed ?? [])]
   SHARED_KEYS.forEach((key) => {
     const values = all.map((p) => p[key]).filter((v) => v !== undefined)
     if (values.length === 0) return
     result[key] = values[0]
     if (values.some((v) => v !== values[0])) mixed.push(key)
   })
-  return { ...result, mixed, tokenRefs: readSharedRefs(all) } as ObjectProperties
+  return { ...component, ...result, mixed, tokenRefs: readSharedRefs(all) } as ObjectProperties
 }
 
 // 選択全体の値。単体・複数のどちらでも、画面にそのまま出せる形で返す

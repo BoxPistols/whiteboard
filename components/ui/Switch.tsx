@@ -1,3 +1,5 @@
+import { keepBoardFocus } from '@/lib/dom/focus'
+
 interface SwitchProps {
   label: string
   isOn: boolean
@@ -11,6 +13,7 @@ export default function Switch({ label, isOn, onChange }: SwitchProps) {
       type="button"
       role="switch"
       aria-checked={isOn}
+      onMouseDown={keepBoardFocus}
       onClick={() => onChange(!isOn)}
       className="flex min-h-8 w-full items-center justify-between gap-4 rounded text-left text-sm text-ink touch:min-h-11"
     >

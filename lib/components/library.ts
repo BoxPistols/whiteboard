@@ -3,6 +3,7 @@ import { enliven, type SerializedObject } from '../editor/objectGraph'
 import { mergeLegacyStickies } from '../label/legacySticky'
 import type { ComponentContent, ComponentDefinition } from './componentTypes'
 import { describeGroup, indexDefinitions, refreshInGroup } from './instance'
+import { layoutGroup } from './instanceLayout'
 
 type DefinitionIndex = ReturnType<typeof indexDefinitions>
 
@@ -52,6 +53,7 @@ const refreshContent = async <T extends ComponentContent>(
   if (!isOutdated) return content
   const [group] = await enliven([content.node])
   if (!(await refreshInGroup(group as fabric.Group, index))) return content
+  layoutGroup(group)
   return { ...content, ...describeGroup(group as fabric.Group) }
 }
 
