@@ -6,3 +6,6 @@ export const isCommandPressed = (e: Event): boolean => {
   const { metaKey, ctrlKey } = e as MouseEvent
   return isMac() ? !!metaKey : !!ctrlKey
 }
+
+// 指で操作する端末か（Tailwind の touch: と同じ条件）
+export const TOUCH_QUERY = '(pointer: coarse)'
