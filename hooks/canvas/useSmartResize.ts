@@ -9,8 +9,8 @@ import {
 } from '@/lib/geometry/resize'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT } from '@/lib/canvas/pointerAction'
+import { recordInstanceResize } from '@/lib/components/instanceChanges'
 import { isAspectLocked } from '@/lib/editor/objectProps'
-import { recordInstanceResize } from '@/lib/slices/componentsSlice'
 import { releaseScaledRefs } from '@/lib/tokens/releaseScaledRefs'
 
 const HORIZONTAL_HANDLES = ['ml', 'mr']

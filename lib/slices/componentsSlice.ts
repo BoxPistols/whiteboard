@@ -4,7 +4,6 @@ import type { CanvasStore } from '../store'
 import type {
   ComponentDefinition,
   InstancePlacement,
-  InstanceSize,
   NodeOverride,
 } from '../components/componentTypes'
 import { captureNodes } from '../components/captureNodes'
@@ -31,7 +30,6 @@ import { selectObjects, takeSelectedRoots } from '../editor/objectGraph'
 import { withFrameMembers } from '../frames/frames'
 import { getSceneBox, getSceneCenter, unionBoxes } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
-import { getObjectSize } from '../geometry/resize'
 import { loadLibraryRecord, saveLibraryRecord } from '../storage'
 import { getActiveTarget, getEditingOwner } from '../text/editingOwner'
 import {
@@ -41,6 +39,7 @@ import {
   rebuildSelected,
   renameOnOtherPages,
   swapForInstance,
+  withInnerConnectors,
 } from './componentHelpers'
 import { detachInstance } from './detachInstance'
 
@@ -131,7 +130,7 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
       selectObjects(canvas, selected)
       return
     }
-    const roots = withFrameMembers(canvas, layers, selected)
+    const roots = withInnerConnectors(canvas, withFrameMembers(canvas, layers, selected))
     const layer = layers.find((l) => l.objectId === selected[0].data?.id)
     const only = selected.length === 1 ? selected[0] : null
     const hasOwnName = !!only && !!layer && (!layer.isAutoNamed || !!getObjectText(only))
@@ -242,40 +241,3 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
     applyCurrentStyles(get, canvas)
   },
 })
-
-type SizeAxis = keyof InstanceSize
-const BOTH_AXES: SizeAxis[] = ['width', 'height']
-
-// 傾いた子にとっての向き。90度なら縦と横が入れ替わり、斜めなら両方が変わる
-const axesWithin = (child: fabric.Object, axes: SizeAxis[]): SizeAxis[] => {
-  const turn = Math.abs((child.angle ?? 0) % 180)
-  if (turn === 0) return axes
-  return turn === 90 ? axes.map((axis) => (axis === 'width' ? 'height' : 'width')) : BOTH_AXES
-}
-
-// 手で変えた大きさを記録し、元の部品を直した後も保つ。axes は変えた向きで、ほかの向きは元の部品に合わせる。
-// グループや複数の選択では、中にあるインスタンスのそれぞれに記録する
-export const recordInstanceResize = (
-  obj: fabric.Object,
-  scaleFactor?: number,
-  axes: SizeAxis[] = BOTH_AXES
-): void => {
-  if (!isInstance(obj)) {
-    if (obj.type !== 'group' && obj.type !== 'activeSelection') return
-    ;(obj as fabric.Group)
-      .getObjects()
-      .forEach((child) => recordInstanceResize(child, scaleFactor, axesWithin(child, axes)))
-    return
-  }
-  const { size, styleScale = 1, ...data } = obj.data ?? {}
-  // 線や文字も一緒に拡大したときは倍率で残し、手で決めていた向きの大きさだけを合わせ直す
-  const isScaled = scaleFactor !== undefined
-  const kept = isScaled ? BOTH_AXES.filter((axis) => size?.[axis] !== undefined) : axes
-  const current = getObjectSize(obj)
-  const next = { ...size, ...Object.fromEntries(kept.map((axis) => [axis, current[axis]])) }
-  obj.data = {
-    ...data,
-    ...(Object.keys(next).length > 0 && { size: next }),
-    ...((isScaled || styleScale !== 1) && { styleScale: styleScale * (scaleFactor ?? 1) }),
-  }
-}

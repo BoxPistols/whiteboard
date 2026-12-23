@@ -1,7 +1,8 @@
 import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
 import type { CanvasStore } from '../store'
-import { assignIds, releaseInstance } from '../components/nodePaths'
+import { assignIds } from '../components/nodePaths'
+import { handDownChanges, releaseInstance } from '../components/releaseInstance'
 import { restoreNodes } from '../components/restoreNodes'
 import { relinkConnectors } from '../connectors/connectors'
 import { createLayersFor } from '../editor/layerFactory'
@@ -50,6 +51,7 @@ const spreadContents = (
   instance: fabric.Object,
   layer: Layer | undefined
 ): fabric.Object[] => {
+  handDownChanges(instance)
   const index = canvas.getObjects().indexOf(instance)
   const items = [...childrenOf(instance)]
   ;(instance as fabric.Group).destroy()

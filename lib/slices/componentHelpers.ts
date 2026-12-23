@@ -7,12 +7,13 @@ import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
 import { rebuildInstance } from '../components/instance'
 import { renameLayersInPage, type ComponentRename } from '../components/instanceNames'
 import { getSameInstances } from '../components/selectedInstances'
-import { relinkConnectors } from '../connectors/connectors'
+import { isConnector, relinkConnectors } from '../connectors/connectors'
 import { adjustDefaultTextColors } from '../editor/autoTextColor'
 import { createLayersFor } from '../editor/layerFactory'
 import { refitSelection, selectObjects } from '../editor/objectGraph'
 import { applyThemeColors } from '../editor/themeColors'
 import type { Point2D } from '../geometry/linear'
+import { walkObjects } from '../geometry/resize'
 import { saveLibraryRecord, savePagesToDB } from '../storage'
 import { getDescendantIds } from '../storeHelpers'
 import { getActiveTarget } from '../text/editingOwner'
@@ -99,6 +100,25 @@ export const placementAt = (
 const idsOf = (objects: fabric.Object[]): Set<string> =>
   new Set(objects.flatMap((o) => o.data?.id ?? []))
 
+// グループの中の要素も含めた ID。線は、グループの中の図形にもつなげる
+const idsWithin = (objects: fabric.Object[]): Set<string> => {
+  const all: fabric.Object[] = []
+  objects.forEach((root) => walkObjects(root, (o) => all.push(o)))
+  return idsOf(all)
+}
+
+// 両端とも roots につながっている線を加え、重なり順に並べる。
+// 選ばれなかった線も一緒に部品に含めないと、両端が同じ部品につながって、部品の上を横切ってしまう
+export const withInnerConnectors = (
+  canvas: fabric.Canvas,
+  roots: fabric.Object[]
+): fabric.Object[] => {
+  const ids = idsWithin(roots)
+  const isInner = ({ data }: fabric.Object) =>
+    ids.has(data?.connect?.start?.id ?? '') && ids.has(data?.connect?.end?.id ?? '')
+  return canvas.getObjects().filter((o) => roots.includes(o) || isInner(o))
+}
+
 // 要素を、レイヤーごと取り除く
 export const removeObjects = (
   set: SetStore,
@@ -121,6 +141,13 @@ interface SwapOptions {
   index?: number
 }
 
+// 図形をつなぐ線は、離れた手前にあることが多い。それに合わせると、間にあった要素が部品に隠れるため、数に入れない
+const findStackIndex = (all: fabric.Object[], objects: fabric.Object[]): number => {
+  const frontmost = objects.filter((o) => !isConnector(o)).pop() ?? objects[objects.length - 1]
+  const below = frontmost ? all.slice(0, all.indexOf(frontmost)) : all
+  return below.filter((o) => !objects.includes(o)).length
+}
+
 // 要素の集まりを、1 つのインスタンスへ置き換える
 export const swapForInstance = (
   get: GetStore,
@@ -131,13 +158,11 @@ export const swapForInstance = (
 ): void => {
   const canvas = get().fabricCanvas
   if (!canvas) return
-  const all = canvas.getObjects()
-  const last = objects[objects.length - 1]
-  const index = savedIndex ?? (last ? all.indexOf(last) - objects.length + 1 : all.length)
+  const index = savedIndex ?? findStackIndex(canvas.getObjects(), objects)
   canvas.discardActiveObject()
   removeObjects(set, canvas, objects)
-  canvas.insertAt(instance, Math.max(0, index), false)
-  relinkConnectors(canvas, idsOf(objects), instance.data?.id)
+  canvas.insertAt(instance, index, false)
+  relinkConnectors(canvas, idsWithin(objects), instance.data?.id)
   set((s) => ({ layers: [...createLayersFor(instance, layer), ...s.layers] }))
   get().syncLayerOrder()
   applyCurrentStyles(get, canvas)

@@ -2,10 +2,12 @@ import { fabric } from 'fabric'
 import { describe, expect, it, vi } from 'vitest'
 import { childrenOf, setupComponentBoard } from '@/tests/componentBoard'
 import { canRunCommand, runCommand } from '../commands/commands'
+import type { ComponentDefinition } from '../components/componentTypes'
+import { recordInstanceResize } from '../components/instanceChanges'
 import { selectedObjectsOf } from '../editor/objectProps'
 import { getObjectSize } from '../geometry/resize'
 import { isInOpenGroup } from '../groups/groupEditing'
-import { recordInstanceResize } from '../slices/componentsSlice'
+import { LABEL_FONT_SIZE, setLabel } from '../label/shapeLabel'
 import { useCanvasStore } from '../store'
 
 vi.mock('../storage', () => ({
@@ -133,6 +135,72 @@ describe('元の部品に合わせる', () => {
     expect(canRunCommand('resetInstance')).toBe(true)
     store().removeComponent(definition.id)
     expect(canRunCommand('resetInstance')).toBe(false)
+  })
+})
+
+describe('部品の中の部品', () => {
+  // 四角と文字のボタンを中に持つカードを置く。中のボタンと、その文字を指すキーも返す
+  const placeNested = async () => {
+    const box = board.shape('button', { left: 0, top: 0, width: 100, height: 50 })
+    setLabel(box, { text: 'もと' })
+    const button = await board.create('button')
+    board.shape('back', { left: 0, top: 100, width: 200, height: 100 })
+    await board.create(board.active().data!.id!, 'back')
+    const card = board.active()
+    const inner = () => childrenOf(card).find((o) => o.data?.componentId === button.id)!
+    return { button, card, inner, key: `${inner().data!.nodeId}/${board.key(button)}` }
+  }
+  // ボタンの四角の塗りだけを変えて、版を上げる
+  const paintButton = async (button: ComponentDefinition) => {
+    const [node] = button.node.objects!
+    const next = {
+      ...button,
+      version: button.version + 1,
+      node: { ...button.node, objects: [{ ...node, fill: RED }] },
+    }
+    useCanvasStore.setState((s) => ({
+      components: s.components.map((c) => (c.id === button.id ? next : c)),
+    }))
+    await store().syncCanvasInstances()
+  }
+
+  it('外側を切り離した後に中の部品を直しても、中で変えた文字と大きさは残る', async () => {
+    const { button, card, inner, key } = await placeNested()
+    await store().setInstanceOverride(key, { text: '送信' })
+    store().updateObjectProperty('width', 400)
+    const size = getObjectSize(inner())
+    expect(size.width).toBeGreaterThan(150)
+    store().detachInstance()
+    expect(card.data?.overrides).toBeUndefined()
+    expect(inner().data).toMatchObject({
+      overrides: { [board.key(button)]: { text: '送信' } },
+      size: { width: size.width },
+    })
+
+    await paintButton(button)
+    const [box] = childrenOf(inner())
+    expect([box.fill, box.data?.label?.text]).toEqual([RED, '送信'])
+    expect(getObjectSize(inner()).width).toBeCloseTo(size.width)
+  })
+
+  it('線や文字も一緒に拡大したものを切り離しても、中の部品の倍率が残る', async () => {
+    const { button, card, inner } = await placeNested()
+    recordInstanceResize(card, 2)
+    await store().syncCanvasInstances()
+    store().detachInstance()
+    expect(inner().data?.styleScale).toBe(2)
+    await paintButton(button)
+    expect(childrenOf(inner())[0].data?.label?.fontSize).toBe(LABEL_FONT_SIZE * 2)
+  })
+
+  it('中の部品がもともと持っていた変更には、外側で変えた分を重ねる', async () => {
+    const { button, card, inner, key } = await placeNested()
+    const innerKey = board.key(button)
+    inner().data = { ...inner().data, overrides: { [innerKey]: { text: '中', stroke: RED } } }
+    // 経路を持たない古い上書きも、中の部品へ渡す
+    card.data = { ...card.data, overrides: { [key]: { text: '外' }, [innerKey]: { fill: RED } } }
+    store().detachInstance()
+    expect(inner().data?.overrides).toEqual({ [innerKey]: { text: '外', stroke: RED, fill: RED } })
   })
 })
 

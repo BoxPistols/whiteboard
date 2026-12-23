@@ -63,6 +63,19 @@ export const findNode = (instance: fabric.Object, key: string): fabric.Object | 
   return found ?? search(instance, head, true)
 }
 
+// 入れ子のインスタンスの中を指すキーを、そのインスタンスと、その中でのキーに分ける。
+// 入れ子の中でなければ null
+export const splitNestedKey = (
+  instance: fabric.Object,
+  key: string
+): { inner: fabric.Object; innerKey: string } | null => {
+  const target = findNode(instance, key)
+  const path = target && getNodeKey(instance, target)
+  const [head, ...rest] = path?.split(PATH_SEPARATOR) ?? []
+  const inner = rest.length > 0 && findNode(instance, head)
+  return inner ? { inner, innerKey: rest.join(PATH_SEPARATOR) } : null
+}
+
 // 背景と本文が別の要素だった頃の、本文の方を指すキーか
 export const isLegacyTextKey = (obj: fabric.Object, key: string): boolean => {
   const legacyNodeId = obj.data?.label?.legacyNodeId
@@ -131,20 +144,4 @@ export const assignIds = (
   all.forEach((obj) => {
     obj.data = remapReferences(obj.data ?? {}, ids)
   })
-}
-
-// インスタンスを、元の部品とつながりのない通常のグループにする。
-// グループの中にはフレームを置けないため、フレームだったものは、ふつうの図形になる
-export const releaseInstance = (instance: fabric.Object): void => {
-  const { id, nodeId, lockAspect } = instance.data ?? {}
-  instance.data = {
-    id,
-    ...(nodeId && { nodeId }),
-    ...(lockAspect !== undefined && { lockAspect }),
-  }
-  childrenOf(instance).forEach((child) => {
-    const { frame, ...data } = child.data ?? {}
-    if (frame) child.data = data
-  })
-  assignIds(childrenOf(instance))
 }
