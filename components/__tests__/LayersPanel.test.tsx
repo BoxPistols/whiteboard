@@ -496,7 +496,7 @@ describe('レイヤーの一覧', () => {
       await user.tab()
       expect(row('円')).toHaveFocus()
       act(() => store().removeLayers(['円']))
-      act(() => store().addLayer(createLayer('四角', 'RECTANGLE')))
+      act(() => store().setLayers([createLayer('四角', 'RECTANGLE')]))
       expect(names()).toEqual(['四角'])
       expect(document.body).toHaveFocus()
     })

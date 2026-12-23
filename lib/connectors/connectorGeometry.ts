@@ -1,5 +1,5 @@
 import { fabric } from 'fabric'
-import type { Point2D } from '../geometry/linear'
+import { rotate, type Point2D } from '../geometry/linear'
 import type { AnchorSide } from './connectorTypes'
 
 export const ANCHOR_SIDES: AnchorSide[] = ['top', 'right', 'bottom', 'left']
@@ -47,14 +47,6 @@ const TRIANGLE_SIDES: Record<AnchorSide, Point2D> = {
   left: { x: -0.5, y: 0 },
 }
 const NORMALS = SIDES
-
-const rotate = (p: Point2D, degrees: number): Point2D => {
-  const rad = (degrees * Math.PI) / 180
-  return {
-    x: p.x * Math.cos(rad) - p.y * Math.sin(rad),
-    y: p.x * Math.sin(rad) + p.y * Math.cos(rad),
-  }
-}
 
 export const getOutline = (obj: fabric.Object): Outline => {
   const { angle, scaleX, scaleY, translateX, translateY } = fabric.util.qrDecompose(

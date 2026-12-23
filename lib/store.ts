@@ -23,7 +23,7 @@ import {
 } from './slices/styleDefaultsSlice'
 import { createNudgeSlice, type NudgeSlice } from './slices/nudgeSlice'
 import { createNoticeSlice, type NoticeSlice } from './slices/noticeSlice'
-import { type Page, CANVAS_SERIALIZE_PROPS, isBackgroundDark } from './storeHelpers'
+import { type Page, CANVAS_SERIALIZE_PROPS } from './storeHelpers'
 import { createViewportSlice, type ViewportSlice, MIN_ZOOM, MAX_ZOOM } from './slices/viewportSlice'
 import { createLayersSlice, type LayersSlice } from './slices/layersSlice'
 import { createHistorySlice, type HistorySlice } from './slices/historySlice'
@@ -39,14 +39,7 @@ import { createFramesSlice, type FramesSlice } from './slices/framesSlice'
 import { createComponentEditSlice, type ComponentEditSlice } from './slices/componentEditSlice'
 
 // ほかのファイルが store からまとめて読み込んでいるもの
-export {
-  CANVAS_SERIALIZE_PROPS,
-  MIN_ZOOM,
-  MAX_ZOOM,
-  DARK_CANVAS_BG,
-  LIGHT_CANVAS_BG,
-  isBackgroundDark,
-}
+export { CANVAS_SERIALIZE_PROPS, MIN_ZOOM, MAX_ZOOM, DARK_CANVAS_BG, LIGHT_CANVAS_BG }
 export type { Page, StyleDefaults }
 
 // 選択中の要素の種類。画面に出す設定項目を決めるために使う

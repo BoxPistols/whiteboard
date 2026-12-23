@@ -1,12 +1,8 @@
 import { fabric } from 'fabric'
 import type { Layer } from '@/types'
+import { groupInternalsOf } from '../canvas/internals'
 import { refitGroupInPlace } from '../geometry/resize'
 import { markDirty } from '../label/shapeLabel'
-
-interface GroupInternals {
-  _objects: fabric.Object[]
-}
-const partsOf = (group: fabric.Object) => group as unknown as GroupInternals
 
 export const parentGroupOf = (obj: fabric.Object): fabric.Group | null =>
   obj.group?.type === 'group' ? (obj.group as fabric.Group) : null
@@ -43,7 +39,7 @@ const insertIntoGroup = (group: fabric.Group, obj: fabric.Object): void => {
     obj.calcTransformMatrix() as number[]
   )
   fabric.util.applyTransformToObject(obj, matrix)
-  partsOf(group)._objects.push(obj)
+  groupInternalsOf(group)._objects.push(obj)
   obj.group = group
   refitAncestors(group)
 }
@@ -57,7 +53,8 @@ const nearestGroupId = (layer: Layer, byId: Map<string, Layer>): string | null =
   return null
 }
 
-const indexObjects = (canvas: fabric.StaticCanvas): Map<string, fabric.Object> => {
+// ID から要素を引く。グループの中も含む（置いた部品の中は、レイヤーに出ないため含まない）
+export const indexObjects = (canvas: fabric.StaticCanvas): Map<string, fabric.Object> => {
   const index = new Map<string, fabric.Object>()
   const visit = (obj: fabric.Object) => {
     if (obj.data?.id) index.set(obj.data.id, obj)
@@ -75,7 +72,7 @@ const syncGroupOrder = (index: Map<string, fabric.Object>, layers: Layer[]): voi
   layers.forEach((l) => {
     const group = l.type === 'GROUP' ? index.get(l.objectId) : undefined
     if (group?.type !== 'group') return
-    const parts = partsOf(group)
+    const parts = groupInternalsOf(group)
     const rankOf = (o: fabric.Object) => rank.get(o.data?.id ?? '') ?? Infinity
     parts._objects = [...parts._objects].sort((a, b) => rankOf(b) - rankOf(a))
     markDirty(group)

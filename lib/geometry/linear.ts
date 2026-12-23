@@ -32,7 +32,7 @@ export const isArrowObject = (obj: fabric.Object): boolean => {
 export const isLinearObject = (obj: fabric.Object): boolean =>
   obj.type === 'line' || isArrowObject(obj)
 
-const rotate = (p: Point2D, degrees: number): Point2D => {
+export const rotate = (p: Point2D, degrees: number): Point2D => {
   const rad = (degrees * Math.PI) / 180
   return {
     x: p.x * Math.cos(rad) - p.y * Math.sin(rad),

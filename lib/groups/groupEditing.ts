@@ -1,5 +1,5 @@
 import { fabric } from 'fabric'
-import { internalsOf } from '../canvas/internals'
+import { groupInternalsOf, internalsOf } from '../canvas/internals'
 import { setDimmer } from '../canvas/renderHooks'
 import { boxCenter, boxOfPoints, getSceneCorners } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
@@ -10,11 +10,6 @@ interface GroupSession {
   group: fabric.Group
   // 開く前からあった、グループの外の要素。これ以外（開いた後に足したものも）はグループの中身とみなす
   outside: Set<fabric.Object>
-}
-
-interface GroupInternals {
-  _objects: fabric.Object[]
-  _restoreObjectsState: () => void
 }
 
 const LAYOUT_PROPS = [
@@ -34,7 +29,6 @@ const sessions = new WeakMap<fabric.StaticCanvas, GroupSession[]>()
 const outsideIds = new WeakMap<fabric.StaticCanvas, Set<string>>()
 
 const stackOf = (canvas: fabric.StaticCanvas): GroupSession[] => sessions.get(canvas) ?? []
-const partsOf = (group: fabric.Group) => group as unknown as GroupInternals
 
 const currentSession = (canvas: fabric.StaticCanvas): GroupSession | undefined =>
   stackOf(canvas)[stackOf(canvas).length - 1]
@@ -85,7 +79,7 @@ const attach = (group: fabric.Group, members: fabric.Object[]): void => {
     fabric.util.applyTransformToObject(member, matrix)
     member.group = group
   })
-  partsOf(group)._objects = members
+  groupInternalsOf(group)._objects = members
   refitGroupInPlace(group)
   group.dirty = true
 }
@@ -97,8 +91,8 @@ export const openGroup = (canvas: fabric.Canvas, group: fabric.Group): fabric.Ob
   canvas.discardActiveObject()
   canvas.remove(group)
   const children = [...group.getObjects()]
-  partsOf(group)._restoreObjectsState()
-  partsOf(group)._objects = []
+  groupInternalsOf(group)._restoreObjectsState()
+  groupInternalsOf(group)._objects = []
   // 拡大率は子の側へ移したので、入れ物には位置と傾きだけを残す
   group.set({ scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 })
   sessions.set(canvas, [...stackOf(canvas), { group, outside: new Set(canvas.getObjects()) }])
@@ -134,7 +128,7 @@ export const dropGroupSessions = (canvas: fabric.StaticCanvas): void => {
 }
 
 const captureLayout = (group: fabric.Group, members: fabric.Object[]): (() => void) => {
-  const objects = partsOf(group)._objects
+  const objects = groupInternalsOf(group)._objects
   const { width, height } = group
   const saved = [group, ...members].map((obj) => ({
     obj,
@@ -142,7 +136,7 @@ const captureLayout = (group: fabric.Group, members: fabric.Object[]): (() => vo
     layout: Object.fromEntries(LAYOUT_PROPS.map((key) => [key, obj[key]])),
   }))
   return () => {
-    partsOf(group)._objects = objects
+    groupInternalsOf(group)._objects = objects
     group.set({ width, height })
     saved.forEach(({ obj, parent, layout }) => {
       if (parent) obj.group = parent

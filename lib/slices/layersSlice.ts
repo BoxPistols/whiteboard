@@ -12,7 +12,7 @@ import {
   parentOf,
   pickOutermost,
 } from '../editor/layerTree'
-import { isFrame } from '../frames/frames'
+import { applyLock } from '../editor/lock'
 import { syncContainers } from '../groups/containers'
 import { getGroupMembers } from '../groups/groupEditing'
 import { markDirty } from '../label/shapeLabel'
@@ -35,7 +35,6 @@ export interface LayersSlice {
   // レイヤーパネルの複数選択（Cmd/Shift+クリック）。単一選択時も常に同期する
   selectedLayerIds: string[]
   setSelectedLayerIds: (ids: string[]) => void
-  addLayer: (layer: Layer) => void
   // 複数レイヤーを一括削除（子孫含む）
   removeLayers: (ids: string[]) => void
   // 選択中レイヤーを新規フォルダにまとめる
@@ -171,8 +170,6 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     layers: [],
     selectedLayerIds: [],
     setSelectedLayerIds: (ids) => set({ selectedLayerIds: ids }),
-    // 新規オブジェクトは最前面に置かれるため、パネルでも先頭に追加する
-    addLayer: (layer) => commit([layer, ...get().layers], 'layer addition'),
     removeLayers: (ids) => {
       const { fabricCanvas: canvas, layers, selectedObjectId } = get()
       if (ids.length === 0) return
@@ -225,20 +222,14 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
         !visible,
         'visibility'
       ),
-    setLayersLocked: (ids, locked) => {
-      const lock = (obj: fabric.Object) =>
-        obj.set({
-          lockMovementX: locked,
-          lockMovementY: locked,
-          lockRotation: locked || isFrame(obj),
-          lockScalingX: locked,
-          lockScalingY: locked,
-          hasControls: !locked,
-          selectable: !locked,
-          evented: !locked,
-        })
-      updateBranches(ids, (l) => withLocked(l, locked), lock, locked, 'lock')
-    },
+    setLayersLocked: (ids, locked) =>
+      updateBranches(
+        ids,
+        (l) => withLocked(l, locked),
+        (obj) => applyLock(obj, locked),
+        locked,
+        'lock'
+      ),
     updateLayerName: (id, name) => {
       const { layers } = get()
       const layer = layers.find((l) => l.id === id)

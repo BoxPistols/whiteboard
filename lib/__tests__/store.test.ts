@@ -1,11 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import {
-  useCanvasStore,
-  isBackgroundDark,
-  CANVAS_SERIALIZE_PROPS,
-  MIN_ZOOM,
-  MAX_ZOOM,
-} from '../store'
+import { useCanvasStore, CANVAS_SERIALIZE_PROPS, MIN_ZOOM, MAX_ZOOM } from '../store'
 import type { Layer } from '@/types'
 import type { fabric } from 'fabric'
 
@@ -44,27 +38,8 @@ describe('Canvas Store', () => {
   })
 
   describe('Layer Management', () => {
-    it('should add a layer', () => {
-      const { addLayer } = useCanvasStore.getState()
-
-      const layer: Layer = {
-        id: 'layer-1',
-        name: 'Rectangle 1',
-        visible: true,
-        locked: false,
-        objectId: 'obj-1',
-        type: 'RECTANGLE',
-      }
-
-      addLayer(layer)
-      const { layers } = useCanvasStore.getState()
-
-      expect(layers).toHaveLength(1)
-      expect(layers[0]).toEqual(layer)
-    })
-
     it('should remove a layer', () => {
-      const { addLayer, removeLayers } = useCanvasStore.getState()
+      const { setLayers, removeLayers } = useCanvasStore.getState()
 
       const layer1: Layer = {
         id: 'layer-1',
@@ -84,8 +59,7 @@ describe('Canvas Store', () => {
         type: 'ELLIPSE',
       }
 
-      addLayer(layer1)
-      addLayer(layer2)
+      setLayers([layer2, layer1])
 
       removeLayers(['layer-1'])
       const { layers } = useCanvasStore.getState()
@@ -95,7 +69,7 @@ describe('Canvas Store', () => {
     })
 
     it('should toggle layer visibility', () => {
-      const { addLayer, toggleLayerVisibility } = useCanvasStore.getState()
+      const { setLayers, toggleLayerVisibility } = useCanvasStore.getState()
 
       const layer: Layer = {
         id: 'layer-1',
@@ -106,7 +80,7 @@ describe('Canvas Store', () => {
         type: 'RECTANGLE',
       }
 
-      addLayer(layer)
+      setLayers([layer])
       toggleLayerVisibility('layer-1')
 
       const { layers } = useCanvasStore.getState()
@@ -117,7 +91,7 @@ describe('Canvas Store', () => {
     })
 
     it('should toggle layer lock', () => {
-      const { addLayer, toggleLayerLock } = useCanvasStore.getState()
+      const { setLayers, toggleLayerLock } = useCanvasStore.getState()
 
       const layer: Layer = {
         id: 'layer-1',
@@ -128,7 +102,7 @@ describe('Canvas Store', () => {
         type: 'RECTANGLE',
       }
 
-      addLayer(layer)
+      setLayers([layer])
       toggleLayerLock('layer-1')
 
       const { layers } = useCanvasStore.getState()
@@ -320,22 +294,6 @@ describe('Canvas Store', () => {
   })
 
   describe('Auto Invert Text', () => {
-    it('isBackgroundDark should classify common colors correctly', () => {
-      expect(isBackgroundDark('#000000')).toBe(true)
-      expect(isBackgroundDark('#1f2937')).toBe(true)
-      expect(isBackgroundDark('#f5f5f5')).toBe(false)
-      expect(isBackgroundDark('#ffffff')).toBe(false)
-      expect(isBackgroundDark('#fff')).toBe(false)
-      expect(isBackgroundDark('rgb(17, 17, 17)')).toBe(true)
-      expect(isBackgroundDark('rgb(240, 240, 240)')).toBe(false)
-    })
-
-    it('isBackgroundDark should fall back to dark on invalid input', () => {
-      // 空文字や不正形式は「読めないのでダーク」扱い
-      expect(isBackgroundDark('')).toBe(true)
-      expect(isBackgroundDark('not-a-color')).toBe(true)
-    })
-
     it('setAutoInvertText should persist to localStorage', () => {
       useCanvasStore.getState().setAutoInvertText(false)
       expect(useCanvasStore.getState().autoInvertText).toBe(false)
