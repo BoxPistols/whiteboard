@@ -109,3 +109,26 @@ describe('設定を残せないとき', () => {
     loaders.forEach(([, load]) => expect(load as () => unknown).not.toThrow())
   })
 })
+
+describe('以前の版の設定の引き継ぎ', () => {
+  const openAgain = async () => {
+    vi.resetModules()
+    await import('../store')
+  }
+
+  it('新しい名前に写しきれなかったら、次に開いたときにもう一度試す', async () => {
+    localStorage.setItem('figma-clone-pages', '以前の内容')
+    const { getMockImplementation } = vi.mocked(localStorage.setItem)
+    const write = getMockImplementation()!
+    vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
+      if (key === 'twb-pages') throw FULL
+      write(key, value)
+    })
+    await openAgain()
+    expect(readItem('twb-pages')).toBeNull()
+
+    vi.mocked(localStorage.setItem).mockImplementation(write)
+    await openAgain()
+    expect(readItem('twb-pages')).toBe('以前の内容')
+  })
+})

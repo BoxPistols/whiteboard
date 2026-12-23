@@ -149,12 +149,13 @@ const MIGRATED_KEY = 'twb-migrated'
 // 旧プレフィックスから新プレフィックスへのlocalStorageキー移行（モジュールレベルで一度だけ実行）
 const migrateLocalStorageKeys = () => {
   if (typeof window === 'undefined' || readItem(MIGRATED_KEY)) return
-  listKeys().forEach((key) => {
-    if (!key.startsWith(OLD_PREFIX)) return
+  const errors = listKeys().map((key) => {
+    if (!key.startsWith(OLD_PREFIX)) return null
     const newKey = NEW_PREFIX + key.slice(OLD_PREFIX.length)
-    if (!readItem(newKey)) writeItem(newKey, readItem(key) ?? '')
+    return readItem(newKey) ? null : writeItem(newKey, readItem(key) ?? '')
   })
-  writeItem(MIGRATED_KEY, '1')
+  // 写しきれなかったら、次に開いたときにもう一度試す
+  if (errors.every((error) => !error)) writeItem(MIGRATED_KEY, '1')
 }
 migrateLocalStorageKeys()
 
