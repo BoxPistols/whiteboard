@@ -8,21 +8,6 @@ import { TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
 import TokenTable from './tokens/TokenTable'
 import { useTokenFiles } from './tokens/useTokenFiles'
 
-// 入力の取り消し（Esc）で一覧の画面まで閉じたり、色を選ぶ小窓の中の移動（Tab）で
-// 一覧の先頭へ戻ったりしないようにする
-const keepInside = (e: React.KeyboardEvent<HTMLElement>) => {
-  const { key, target, currentTarget } = e
-  const isTyping = target instanceof HTMLInputElement
-  const isInFloating = !currentTarget.contains(target as Node)
-  if ((key === 'Escape' && isTyping) || (key === 'Tab' && isInFloating)) e.stopPropagation()
-  if (!isTyping || (key !== 'Enter' && key !== 'Escape')) return
-  // 入力を終えた欄からはフォーカスが外れる。次の Tab で先頭へ戻らないよう、その場所に残す
-  const cell = target.closest<HTMLElement>('[role=cell]')
-  requestAnimationFrame(() => {
-    if (document.activeElement === document.body) cell?.focus({ preventScroll: true })
-  })
-}
-
 function TokenDialog() {
   const isEmpty = useCanvasStore((s) => s.tokensData.tokens.length === 0)
   const { setShowTokenManager, addCollection, addStarterTokens } = useCanvasStore.getState()
@@ -65,7 +50,7 @@ function TokenDialog() {
       }
     >
       {/* 長い名前の説明（見えていなくても幅を取る）で、横に動かないようにする */}
-      <div onKeyDown={keepInside} className="-mx-4 overflow-x-clip px-4">
+      <div className="-mx-4 overflow-x-clip px-4">
         <TokenTable newId={newId} onCreate={setNewId} />
         {isEmpty && (
           <Button variant="primary" onClick={addStarterTokens} className="mt-3">

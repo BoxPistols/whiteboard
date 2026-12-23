@@ -22,7 +22,11 @@ export default function ScrollRow({ children }: { children: ReactNode }) {
   const update = () => {
     const row = ref.current
     if (!row) return
-    const rest = row.scrollWidth - row.clientWidth
+    // scrollWidth には、ボタンに添えた見えない説明の幅も入るため、並べたものの端で測る
+    const { firstElementChild: first, lastElementChild: last } = row
+    const width =
+      first && last ? last.getBoundingClientRect().right - first.getBoundingClientRect().left : 0
+    const rest = Math.round(width) - row.clientWidth
     const next = {
       isScrollable: rest > 1,
       hasStart: row.scrollLeft > 1,

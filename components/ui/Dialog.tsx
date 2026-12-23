@@ -3,8 +3,8 @@
 import { useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { XIcon } from '@/components/icons'
+import { useModalA11y } from '@/hooks/useModalA11y'
 import { PANEL_LABELS } from '@/lib/editor/labels'
-import { useModalA11y } from '@/lib/useModalA11y'
 import IconButton from './IconButton'
 
 interface DialogProps {
@@ -31,7 +31,7 @@ export default function Dialog({
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const isBackdropPressed = useRef(false)
-  useModalA11y(true, onClose, panelRef)
+  useModalA11y(onClose, panelRef)
 
   return createPortal(
     <div

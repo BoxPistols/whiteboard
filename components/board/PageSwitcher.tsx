@@ -55,7 +55,7 @@ function PageList({ onClose }: PageListProps) {
                     setCurrentPage(id)
                     onClose()
                   }}
-                  className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded px-2 text-left text-sm"
+                  className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded px-2 text-left text-sm"
                 >
                   <span className="w-4 flex-shrink-0">
                     {id === currentPageId && <CheckIcon size={16} />}
@@ -87,14 +87,12 @@ function PageList({ onClose }: PageListProps) {
           </li>
         ))}
       </ul>
-      <Button
-        variant="ghost"
-        onClick={handleAdd}
-        className="mt-1 w-full justify-start border-t border-line px-2"
-      >
-        <PlusIcon size={16} />
-        {PAGE_LABELS.add}
-      </Button>
+      <div className="mt-1 border-t border-line pt-1">
+        <Button variant="ghost" onClick={handleAdd} className="w-full !justify-start !px-2">
+          <PlusIcon size={16} />
+          {PAGE_LABELS.add}
+        </Button>
+      </div>
     </>
   )
 }

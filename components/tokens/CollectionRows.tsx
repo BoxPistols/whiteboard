@@ -44,12 +44,7 @@ export default function CollectionRows({
   return (
     <div role="rowgroup" aria-label={label} className="pt-3">
       <div role="row" className="flex items-center gap-1 pb-1">
-        <div
-          role="cell"
-          aria-colspan={modes.length + 2}
-          tabIndex={-1}
-          className="flex min-w-0 flex-1 outline-none"
-        >
+        <div role="cell" aria-colspan={modes.length + 2} className="flex min-w-0 flex-1">
           {/* 見出しに見せ、触れたときに書き換えられることが分かるようにする */}
           <NameInput
             label={TOKEN_LABELS.collectionName}

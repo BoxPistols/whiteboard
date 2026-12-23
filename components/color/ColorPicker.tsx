@@ -12,6 +12,7 @@ import { STICKY_COLORS } from '@/lib/editor/sticky'
 import { useCanvasStore } from '@/lib/store'
 import { resolveToken } from '@/lib/tokens/tokenResolver'
 import HexInput from './HexInput'
+import { MIXED_STYLE } from './mixedStyle'
 import Swatch from './Swatch'
 
 interface EyeDropperApi {
@@ -30,7 +31,8 @@ export interface ColorPickerProps {
   boundTokenId?: string
 }
 
-const GRID_CLASS = 'grid grid-cols-7 gap-1'
+// 7つで1行。端を、下の入力欄の端とそろえる
+const GRID_CLASS = 'grid grid-cols-[repeat(7,auto)] justify-between gap-y-1.5'
 const STICKY_SWATCHES: readonly SwatchItem[] = STICKY_COLORS
 
 const withAlpha = (hex: string, alpha: number): string =>
@@ -97,7 +99,7 @@ export default function ColorPicker({
       .catch(() => undefined)
 
   return (
-    <div className="w-[220px] space-y-3 touch:w-[276px]">
+    <div className="w-60 max-w-full space-y-3 touch:w-[300px]">
       <div className={GRID_CLASS}>{swatches.map(renderSwatch)}</div>
       {saved.length > 0 && (
         <div className="space-y-1">
@@ -132,14 +134,20 @@ export default function ColorPicker({
         </div>
       )}
       <div className="flex items-center gap-1.5">
-        <input
-          type="color"
-          title={COLOR_LABELS.custom}
-          aria-label={COLOR_LABELS.custom}
-          value={hex}
-          onChange={(e) => pickHex(e.target.value.toUpperCase())}
-          className="h-8 w-8 flex-shrink-0 cursor-pointer rounded border border-line bg-raised p-0.5 touch:h-11 touch:w-11"
-        />
+        <span
+          // 値がそろっていないときに、欄が示す黒を、選んだ色と見間違えないようにする
+          style={value === undefined ? MIXED_STYLE : undefined}
+          className="flex h-8 w-8 flex-shrink-0 overflow-hidden rounded border border-line bg-raised focus-within:border-accent touch:h-11 touch:w-11"
+        >
+          <input
+            type="color"
+            title={COLOR_LABELS.custom}
+            aria-label={COLOR_LABELS.custom}
+            value={hex}
+            onChange={(e) => pickHex(e.target.value.toUpperCase())}
+            className={`h-full w-full cursor-pointer bg-transparent p-0.5 ${value === undefined ? 'opacity-0' : ''}`}
+          />
+        </span>
         <HexInput value={value === undefined ? undefined : isEmpty ? '' : hex} onChange={pickHex} />
         {!isSticky && (
           <NumberInput

@@ -35,11 +35,14 @@ export const useFloating = (
     const observer = new ResizeObserver(handleChange)
     observer.observe(element)
     window.addEventListener('resize', handleChange)
+    // 元の要素が載っているパネルの中を動かしたときも受け取る（scroll は親へ伝わらない）
+    window.addEventListener('scroll', handleChange, true)
     window.visualViewport?.addEventListener('resize', handleChange)
     window.visualViewport?.addEventListener('scroll', handleChange)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', handleChange)
+      window.removeEventListener('scroll', handleChange, true)
       window.visualViewport?.removeEventListener('resize', handleChange)
       window.visualViewport?.removeEventListener('scroll', handleChange)
     }

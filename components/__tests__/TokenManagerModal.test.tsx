@@ -195,14 +195,15 @@ describe('TokenManagerModal', () => {
     expect(store().showTokenManager).toBe(true)
   })
 
-  it('Enter で確定しても、フォーカスはその場に残る', async () => {
+  it('Enter で確定した後の Tab は、一覧の先頭ではなく、次の欄へ進む', async () => {
+    // jsdom は配置を計算しないため、見えている要素として扱わせる
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body)
     const user = userEvent.setup()
     render(<TokenManagerModal />)
-    const cellOf = (el: HTMLElement) => el.closest('[role=cell]')
-    await retype(user, screen.getByDisplayValue('color/surface'), 'color/base')
-    await waitFor(() => expect(cellOf(screen.getByDisplayValue('color/base'))).toHaveFocus())
     await retype(user, screen.getByLabelText('radius/md ライト'), '10')
-    await waitFor(() => expect(cellOf(screen.getByLabelText('radius/md ライト'))).toHaveFocus())
+    await user.tab()
+    expect(screen.getByLabelText('radius/md ダーク')).toHaveFocus()
+    vi.restoreAllMocks()
   })
 
   it('キーで消すと、隣の行の名前へ移る', async () => {

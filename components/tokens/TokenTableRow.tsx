@@ -51,7 +51,7 @@ function TokenTableRow({ token, collectionName, modes, isNew }: TokenTableRowPro
       role="row"
       className="grid grid-cols-[minmax(0,1fr)_6.5rem_auto] items-center gap-x-2 gap-y-1.5 py-1.5 md:grid-cols-[var(--token-columns)] md:py-0.5"
     >
-      <div role="cell" tabIndex={-1} className="flex min-w-0 outline-none">
+      <div role="cell" className="flex min-w-0">
         <NameInput
           label={TOKEN_LABELS.name}
           value={name}
@@ -78,8 +78,7 @@ function TokenTableRow({ token, collectionName, modes, isNew }: TokenTableRowPro
           <div
             key={mode.id}
             role="cell"
-            tabIndex={-1}
-            className="flex min-w-[calc(50%-0.25rem)] flex-1 items-center gap-1.5 outline-none md:min-w-0"
+            className="flex min-w-[calc(50%-0.25rem)] flex-1 items-center gap-1.5 md:min-w-0"
           >
             <span className="flex-shrink-0 md:hidden">
               <ModeLabel mode={mode} isCompact />

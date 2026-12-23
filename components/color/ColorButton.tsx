@@ -4,17 +4,13 @@ import PopoverButton from '@/components/ui/PopoverButton'
 import type { Placement } from '@/lib/dom/placement'
 import { TRANSPARENT } from '@/lib/editor/swatches'
 import ColorPicker, { type ColorPickerProps } from './ColorPicker'
+import { MIXED_STYLE } from './mixedStyle'
 
 interface ColorButtonProps extends ColorPickerProps, Partial<Placement> {
   label: string
   // 何の色かを形で示す（面・枠・文字）
   face?: 'fill' | 'stroke' | 'text'
   size?: 'sm' | 'md'
-}
-
-// 値がそろっていないことを、半分ずつの色で示す
-const MIXED_STYLE = {
-  background: 'linear-gradient(135deg, oklch(var(--sub)) 50%, oklch(var(--raised)) 50%)',
 }
 
 interface FaceProps {
