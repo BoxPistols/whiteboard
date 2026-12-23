@@ -158,6 +158,22 @@ describe('resolveTokensOnCanvas', () => {
   })
 })
 
+describe('線や文字も一緒に拡大した部品', () => {
+  it('中身の大きさには、トークンの値に倍率を掛けて反映する', () => {
+    const refs = { strokeWidth: 't-size', fill: 't-fill' }
+    const create = () =>
+      new fabric.Rect({ width: 100, height: 50, fill: '#111111', data: { tokenRefs: refs } })
+    const [plain, scaled, nested] = [create(), create(), create()]
+    const inner = new fabric.Group([nested], { data: { type: 'instance', styleScale: 3 } })
+    const outer = new fabric.Group([scaled, inner], { data: { type: 'instance', styleScale: 2 } })
+    const objects = [plain, outer]
+    const canvas = { getObjects: () => objects, requestRenderAll: () => {} }
+    resolveTokensOnCanvas(canvas as unknown as fabric.Canvas, data, 'light', 'light')
+    expect([plain, scaled, nested].map((o) => o.strokeWidth)).toEqual([4, 8, 24])
+    expect(nested.fill).toBe('#ffffff')
+  })
+})
+
 describe('グループの中の要素の大きさが変わったとき', () => {
   const border = (value: number): TokensData => ({
     ...data,

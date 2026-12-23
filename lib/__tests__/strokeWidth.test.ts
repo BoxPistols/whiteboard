@@ -52,11 +52,14 @@ describe('setStrokeWidth（線の太さ）', () => {
     expect(shape.angle).toBe(30)
   })
 
-  it('図形より太い線にしても、中心は動かない', () => {
-    const shape = draw('rectangle', { left: 40, top: 20, width: 10, height: 10 })
+  it('図形より太い線にしても、図形を埋めきる太さで止まり、外側の大きさは変わらない', () => {
+    const small = { left: 40, top: 20, width: 10, height: 10 }
+    const shape = draw('rectangle', small)
     setStrokeWidth(shape, 30)
-    expect(getSceneCenter(shape).x).toBeCloseTo(45)
-    expect(getSceneCenter(shape).y).toBeCloseTo(25)
+    expectBox(getSceneBox(shape), small)
+    setStrokeWidth(shape, 2)
+    expect(shape.strokeWidth).toBe(2)
+    expectBox(getSceneBox(shape), small)
   })
 
   it('線を太くしても、両端の位置は変わらない', () => {

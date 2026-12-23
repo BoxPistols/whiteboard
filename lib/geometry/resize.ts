@@ -399,11 +399,21 @@ export const applyResize = (
   obj.setCoords()
 }
 
+// 線の太さの上限。図形では、線が内側を埋めきるまで
+const maxStrokeWidth = ({ kind, outer }: GeometrySnapshot): number =>
+  kind === 'rect' || kind === 'ellipse' || kind === 'polygon'
+    ? Math.max(0, Math.min(outer.width, outer.height) - MIN_SIZE)
+    : Infinity
+
 // 線の太さを変える。見えている大きさと位置は変えない（太らせる分は、図形の内側で吸収する）
 export const setStrokeWidth = (obj: fabric.Object, strokeWidth: number): void => {
   const center = obj.getCenterPoint()
   if (isLinearObject(obj)) setLineWidth(obj, strokeWidth)
-  else applyOwnAxes({ ...captureGeometry(obj), strokeWidth }, 1, 1, 1)
+  else {
+    const snapshot = captureGeometry(obj)
+    const width = Math.min(strokeWidth, maxStrokeWidth(snapshot))
+    applyOwnAxes({ ...snapshot, strokeWidth: width }, 1, 1, 1)
+  }
   setCenter(obj, center)
   obj.setCoords()
 }

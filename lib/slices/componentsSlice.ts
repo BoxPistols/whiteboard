@@ -223,9 +223,16 @@ export const createComponentsSlice: StateCreator<CanvasStore, [], [], Components
   },
 })
 
-// 手動リサイズ後の寸法を記録し、元コンポーネントの更新後も大きさを保つ
+// 手動リサイズ後の寸法を記録し、元コンポーネントの更新後も大きさを保つ。
+// グループや複数の選択では、中にあるインスタンスのそれぞれに記録する
 export const recordInstanceResize = (obj: fabric.Object, scaleFactor?: number): void => {
-  if (!isInstance(obj) || !obj.data) return
+  if (!isInstance(obj)) {
+    if (obj.type !== 'group' && obj.type !== 'activeSelection') return
+    const children = (obj as fabric.Group).getObjects()
+    children.forEach((child) => recordInstanceResize(child, scaleFactor))
+    return
+  }
+  if (!obj.data) return
   if (scaleFactor === undefined) {
     obj.data = { ...obj.data, size: getObjectSize(obj) }
     return

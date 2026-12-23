@@ -132,16 +132,21 @@ export function resolveTokensOnCanvas(
   theme: 'light' | 'dark'
 ): boolean {
   let changed = false
-  const resolveObject = (obj: fabric.Object): boolean => {
+  // scale は、線や文字も一緒に拡大縮小した部品の倍率。中身の大きさの値にも掛ける
+  const resolveObject = (obj: fabric.Object, scale = 1): boolean => {
+    const innerScale = scale * (obj.data?.styleScale ?? 1)
     // グループ/インスタンスの中身も対象にする（コンポーネント化してもトークン連動を保つ）
-    let updated = obj.type === 'group' && resolveChildren(obj as fabric.Group, resolveObject)
+    let updated =
+      obj.type === 'group' &&
+      resolveChildren(obj as fabric.Group, (child) => resolveObject(child, innerScale))
     const refs = obj.data?.tokenRefs
     for (const prop of BINDABLE_PROPS) {
       const tokenId = refs?.[prop]
       if (!tokenId || !isUsableFor(data, tokenId, prop)) continue
       const raw = resolveToken(data, tokenId, mode)
       if (raw === undefined) continue // orphan: 既存値を維持
-      applyResolvedValue(obj, prop, coerceForProp(raw, prop), theme)
+      const value = coerceForProp(raw, prop)
+      applyResolvedValue(obj, prop, typeof value === 'number' ? value * scale : value, theme)
       updated = true
     }
     // グループは描画キャッシュを持つため、中身が変わったら作り直させる

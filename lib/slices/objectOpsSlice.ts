@@ -11,10 +11,11 @@ import {
   readSelectionProps,
   selectedObjectsOf,
 } from '../editor/objectProps'
+import { refitSelection } from '../editor/objectGraph'
 import { getFollowers, isFrame } from '../frames/frames'
 import { getSceneBox, moveInScene } from '../geometry/absolute'
 import { isLinearObject } from '../geometry/linear'
-import { refitGroupInPlace, walkObjects } from '../geometry/resize'
+import { walkObjects } from '../geometry/resize'
 import { refitAncestors } from '../groups/containers'
 import { hasLabelStyle, markDirty, resolveLabelFill, setLabel } from '../label/shapeLabel'
 import { getActiveTarget } from '../text/editingOwner'
@@ -34,17 +35,15 @@ const canBind = (obj: fabric.Object, key: BindableProp): boolean => {
   if (kind === 'text') return key === 'textFill' || key === 'fill' || key === 'fontSize'
   if (key === 'textFill' || key === 'fontSize') return hasLabelStyle(obj)
   if (key === 'cornerRadius') return obj.type === 'rect' && kind !== 'sticky'
-  if (key === 'fill') return kind !== 'pen'
+  // 付箋の色は、専用の色から選ぶ
+  if (key === 'fill') return kind !== 'pen' && kind !== 'sticky'
   return kind !== 'sticky'
 }
 
 // グループに適用するときは、中の要素それぞれに紐付ける（インスタンスの中身は元の部品で管理する）
-const bindTargets = (obj: fabric.Object, key: BindableProp): fabric.Object[] => {
+const bindTargets = (obj: fabric.Object): fabric.Object[] => {
   if (isInstance(obj)) return []
-  if (obj.type === 'group') {
-    return (obj as fabric.Group).getObjects().flatMap((child) => bindTargets(child, key))
-  }
-  return canBind(obj, key) ? [obj] : []
+  return obj.type === 'group' ? (obj as fabric.Group).getObjects().flatMap(bindTargets) : [obj]
 }
 
 // 参照を書き込むキー。文字だけの要素の色は fill に、線は軸と矢じりの両方に持つ
@@ -76,6 +75,7 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
 ) => {
   // 変更を画面・保存・履歴・パネルの表示へ反映する
   const commit = (canvas: fabric.Canvas, active: fabric.Object) => {
+    refitSelection(canvas)
     active.setCoords()
     markDirty(active)
     canvas.requestRenderAll()
@@ -105,7 +105,6 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
         }
         refitAncestors(obj.group?.type === 'group' ? obj.group : null)
       })
-      if (active.type === 'activeSelection') refitGroupInPlace(active)
       // 最後に使ったスタイルを記憶（次回の新規作成で引き継ぎ）
       const style = Object.assign({}, ...targets.map((o) => styleToRemember(o, key, value)))
       if (Object.keys(style).length > 0) get().setStyleDefaults(style)
@@ -147,7 +146,8 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       if (!canvas || !active) return
       const raw = resolveToken(tokensData, tokenId, theme)
       selectedObjectsOf(active)
-        .flatMap((obj) => bindTargets(obj, key))
+        .flatMap(bindTargets)
+        .filter((obj) => canBind(obj, key))
         .forEach((obj) => {
           // 参照を記録し、即時解決して反映する
           const keys = refKeysFor(obj, key)
@@ -157,6 +157,7 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
           keys.forEach((k) => applyResolvedValue(obj, k, coerceForProp(raw, k), theme))
           obj.setCoords()
           markDirty(obj)
+          refitAncestors(obj.group?.type === 'group' ? obj.group : null)
         })
       commit(canvas, active)
     },
@@ -166,7 +167,8 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       if (!canvas || !active) return
       // 現在値は維持したまま参照だけ外す
       selectedObjectsOf(active)
-        .flatMap((obj) => bindTargets(obj, key))
+        .flatMap(bindTargets)
+        .filter((obj) => obj.data?.tokenRefs)
         .forEach((obj) => {
           const removed = new Set<string>(refKeysFor(obj, key))
           const refs = Object.entries(obj.data?.tokenRefs ?? {}).filter(([k]) => !removed.has(k))

@@ -3,6 +3,8 @@ import { fabric } from 'fabric'
 import { useCanvasStore } from '../store'
 import { createLayersFor } from '../editor/layerFactory'
 import { selectObjects } from '../editor/objectGraph'
+import { applyResize, captureGeometry, getObjectSize } from '../geometry/resize'
+import { recordInstanceResize } from '../slices/componentsSlice'
 import { createEmptyTokensData } from '../tokens/tokenConstants'
 
 vi.mock('../storage', () => ({
@@ -113,6 +115,32 @@ describe('コンポーネント', () => {
     const [first, instance, last] = canvas.getObjects()
     expect([first, last]).toEqual([back, front])
     expect(childrenOf(instance)).toHaveLength(3)
+  })
+
+  it.each([
+    ['大きさだけを変えた', 'resize'],
+    ['線や文字も一緒に拡大した', 'scale'],
+  ] as const)('グループの中で%s部品は、元を編集しても大きさを保つ', async (_, mode) => {
+    await registerButton()
+    const { id } = store().components[0]
+    selectObjects(canvas, [canvas.getObjects()[0], addShape('other', 300)])
+    store().groupSelection()
+    const group = canvas.getActiveObject()!
+    const origin = { point: { x: 0, y: 0 }, originX: 'left', originY: 'top' } as const
+    applyResize(captureGeometry(group), 2, 2, mode, origin)
+    recordInstanceResize(group, mode === 'scale' ? 2 : undefined)
+    const resized = getObjectSize(group)
+
+    await store().insertInstance(id)
+    await store().startComponentEdit()
+    canvas.getObjects().forEach((o) => o.type === 'rect' && o.set('fill', '#00ff00'))
+    await store().finishComponentEdit()
+
+    const updated = canvas.getObjects().find((o) => o.data?.id === group.data?.id)!
+    const instance = childrenOf(updated).find((o) => o.data?.componentId === id)!
+    expect(childrenOf(instance)[0].fill).toBe('#00ff00')
+    expect(getObjectSize(instance)).toEqual({ width: 440, height: 100 })
+    expect(getObjectSize(updated)).toEqual(resized)
   })
 
   it('切り離したインスタンスは、通常のグループとして中身ごとレイヤーに並ぶ', async () => {

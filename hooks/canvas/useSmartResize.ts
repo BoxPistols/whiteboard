@@ -11,6 +11,7 @@ import { listen, type CanvasEvent } from '@/lib/canvas/events'
 import { ACTION_CANCEL_EVENT } from '@/lib/canvas/pointerAction'
 import { isAspectLocked } from '@/lib/editor/objectProps'
 import { recordInstanceResize } from '@/lib/slices/componentsSlice'
+import { releaseScaledRefs } from '@/lib/tokens/releaseScaledRefs'
 
 const HORIZONTAL_HANDLES = ['ml', 'mr']
 const VERTICAL_HANDLES = ['mt', 'mb']
@@ -74,15 +75,11 @@ export const useSmartResize = (canvas: fabric.Canvas | null) => {
     // 保存・履歴の記録（object:modified）より先に、インスタンスの寸法を確定させる
     const handleModified = (e: CanvasEvent) => {
       if (!session || session.snapshot.obj !== e.target || !e.transform) return
-      const wasScaled = e.transform.action?.startsWith('scale')
-      const targets =
-        e.target?.type === 'activeSelection'
-          ? (e.target as fabric.ActiveSelection).getObjects()
-          : e.target
-            ? [e.target]
-            : []
-      const { isScale, factor } = session
-      if (wasScaled) targets.forEach((o) => recordInstanceResize(o, isScale ? factor : undefined))
+      const { isScale, factor, snapshot } = session
+      if (e.transform.action?.startsWith('scale')) {
+        recordInstanceResize(snapshot.obj, isScale ? factor : undefined)
+        releaseScaledRefs(snapshot)
+      }
       session = null
     }
 

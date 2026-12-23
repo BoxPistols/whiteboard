@@ -134,7 +134,9 @@ export const styleToRemember = (
   }
   if (kind !== 'shape') return {}
   if (key === 'fill') return { fill: color }
-  // 線の色を選んだときに太さが付くことがあるため、実際の太さも引き継ぐ
-  if (key === 'stroke') return { stroke: color, strokeWidth: obj.strokeWidth ?? 0 }
-  return key === 'strokeWidth' ? { strokeWidth: size } : {}
+  // 線の色を選んだときに太さが付くことや、図形に入りきらない太さが減ることがあるため、
+  // 実際の太さを引き継ぐ
+  const { strokeWidth = 0 } = obj
+  if (key === 'stroke') return { stroke: color, strokeWidth }
+  return key === 'strokeWidth' ? { strokeWidth } : {}
 }

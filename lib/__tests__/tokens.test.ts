@@ -2,8 +2,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { fabric } from 'fabric'
 import { selectObjects } from '../editor/objectGraph'
 import { getSceneBox, unionBoxes } from '../geometry/absolute'
+import { applyResize, captureGeometry, type GeometrySnapshot } from '../geometry/resize'
+import { applyCurrentStyles } from '../slices/componentHelpers'
 import { useCanvasStore } from '../store'
 import { canUseToken } from '../tokens/canUseToken'
+import { releaseScaledRefs } from '../tokens/releaseScaledRefs'
 import {
   createEmptyTokensData,
   TOKENS_STORAGE_KEY,
@@ -11,7 +14,6 @@ import {
   MODE_DARK,
 } from '../tokens/tokenConstants'
 import { usageOf } from '../tokens/tokenNames'
-import { resolveTokensOnCanvas } from '../tokens/tokenResolver'
 
 // tokensSlice の回帰テスト。合成済みストア経由で CRUD・永続化・サニタイズロードを検証。
 // localStorage は tests/setup.ts が beforeEach で Map バックのモックに差し替える。
@@ -314,8 +316,9 @@ describe('要素との結び付き', () => {
     useCanvasStore.setState({ fabricCanvas: canvas, theme: 'light' })
     // 画面と同じく、トークンが変わったらボードへ反映する
     unsubscribe = useCanvasStore.subscribe((state, previous) => {
-      if (state.tokensVersion !== previous.tokensVersion)
-        resolveTokensOnCanvas(canvas, state.tokensData, state.theme, state.theme)
+      if (state.tokensVersion !== previous.tokensVersion) {
+        applyCurrentStyles(useCanvasStore.getState, canvas)
+      }
     })
   })
   afterEach(() => {
@@ -406,6 +409,33 @@ describe('要素との結び付き', () => {
     store().exitAllGroups()
   })
 
+  it('グループの中の線に当てて太くなっても、グループの枠に収まる', () => {
+    const lines = [0, 40].map(
+      (y) => new fabric.Line([0, y, 100, y], { stroke: '#000000', strokeWidth: 2 })
+    )
+    const group = new fabric.Group(lines, { data: { id: 'group' } })
+    select(group)
+    const id = store().createToken('border')
+    store().updateToken(id, { values: { light: 30, dark: 30 } })
+    store().bindObjectProperty('strokeWidth', id)
+    expect(getSceneBox(group).height).toBeCloseTo(70)
+  })
+
+  it('付箋には、塗りのトークンを結び付けない', () => {
+    const rect = shape({ id: 'a' })
+    const note = shape({ id: 'b', type: 'sticky' })
+    select(rect, note)
+    const id = store().createToken('color')
+    store().bindObjectProperty('fill', id)
+    expect(rect.data?.tokenRefs).toEqual({ fill: id })
+    expect(note.data?.tokenRefs).toBeUndefined()
+    expect(note.fill).toBe('#111111')
+    // 以前の版で結び付いていた付箋からも、外せる
+    note.data = { ...note.data, tokenRefs: { fill: id } }
+    store().unbindObjectProperty('fill')
+    expect([rect, note].map((o) => o.data?.tokenRefs)).toEqual([{}, {}])
+  })
+
   it('種類が合わなくなったトークンは、要素の値を変えない', () => {
     const rect = shape({ id: 'a' })
     select(rect)
@@ -427,6 +457,42 @@ describe('要素との結び付き', () => {
     expect(store().selectedObjectProps?.tokenRefs).toEqual({ cornerRadius: radius })
     store().unbindObjectProperty('cornerRadius')
     expect(rects.map((rect) => rect.data?.tokenRefs?.cornerRadius)).toEqual([undefined, undefined])
+  })
+})
+
+describe('拡大縮小と、トークンとの結び付き', () => {
+  const REFS = { fill: 'color', strokeWidth: 'border', cornerRadius: 'radius' }
+  const shape = () =>
+    new fabric.Rect({ width: 100, height: 50, strokeWidth: 2, rx: 6, data: { tokenRefs: REFS } })
+  const origin = { point: { x: 0, y: 0 }, originX: 'left', originY: 'top' } as const
+  const resize = (obj: fabric.Object, mode: 'resize' | 'scale'): GeometrySnapshot => {
+    const before = captureGeometry(obj)
+    applyResize(before, 2, 2, mode, origin)
+    releaseScaledRefs(before)
+    return before
+  }
+
+  it('線や角丸も一緒に拡大したときは、値の変わった項目だけが外れる', () => {
+    const rect = shape()
+    resize(rect, 'scale')
+    expect(rect.strokeWidth).toBe(4)
+    expect(rect.data?.tokenRefs).toEqual({ fill: 'color' })
+  })
+
+  it('大きさだけを変えたときは、外れない', () => {
+    const rect = shape()
+    resize(rect, 'resize')
+    expect(rect.strokeWidth).toBe(2)
+    expect(rect.data?.tokenRefs).toEqual(REFS)
+  })
+
+  it('グループでは中の要素も外れ、部品の中身は外れない', () => {
+    const rect = shape()
+    resize(new fabric.Group([rect]), 'scale')
+    expect(rect.data?.tokenRefs).toEqual({ fill: 'color' })
+    const inner = shape()
+    resize(new fabric.Group([inner], { data: { type: 'instance' } }), 'scale')
+    expect(inner.data?.tokenRefs).toEqual(REFS)
   })
 })
 
