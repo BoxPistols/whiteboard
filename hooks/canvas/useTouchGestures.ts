@@ -3,6 +3,7 @@ import type { fabric } from 'fabric'
 import { internalsOf } from '@/lib/canvas/internals'
 import { cancelPointerAction, startMarquee } from '@/lib/canvas/pointerAction'
 import { panBy, zoomAt } from '@/lib/canvas/viewport'
+import { TOUCH_DRAG_SLOP } from '@/lib/dom/pointer'
 import { openTarget } from '@/lib/editor/openTarget'
 import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
@@ -10,8 +11,6 @@ import { getActiveEditor } from '@/lib/text/writing'
 
 const LONG_PRESS_MS = 500
 const DOUBLE_TAP_MS = 300
-// 指の揺れとみなす距離（px）
-const TAP_SLOP = 10
 const DOUBLE_TAP_SLOP = 24
 // 長押しになったことを指に伝える振動（対応している端末だけ）
 const HOLD_VIBRATION_MS = 10
@@ -35,6 +34,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
     let last: Point2D = start
     // 触れた位置（ボードの座標）
     let origin: Point2D = start
+    let isMoved = false
     let spread = 0
     let pressTimer: ReturnType<typeof setTimeout> | null = null
     let lastTap: { at: Point2D; time: number } | null = null
@@ -86,6 +86,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
       }
       start = pointOf(e.touches[0])
       last = start
+      isMoved = false
       origin = canvas.getPointer(e)
       if (useCanvasStore.getState().selectedTool === 'hand') {
         e.preventDefault()
@@ -115,13 +116,13 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
 
     const handleMove = (e: TouchEvent) => {
       const point = pointOf(e.touches[0])
-      if (gesture === 'hold' && distance(point, start) > TAP_SLOP) {
+      isMoved ||= distance(point, start) > TOUCH_DRAG_SLOP
+      if (gesture === 'hold' && isMoved) {
         startMarquee(canvas, origin)
         gesture = 'marquee'
       }
       if (gesture === 'marquee') return
       if (gesture === 'touch') {
-        const isMoved = distance(point, start) > TAP_SLOP
         if (isMoved) stopPress()
         if (!isMoved || !internalsOf(canvas)._groupSelector) {
           last = point
@@ -151,7 +152,7 @@ export const useTouchGestures = (canvas: fabric.Canvas | null) => {
         if (gesture === 'pinch') gesture = 'pan'
         return
       }
-      const isTap = gesture === 'touch' && distance(last, start) < TAP_SLOP
+      const isTap = gesture === 'touch' && !isMoved
       if (gesture === 'hold' && e.type === 'touchend') openMenu()
       gesture = 'none'
       if (!isTap || wasEditing || useCanvasStore.getState().selectedTool !== 'select') return

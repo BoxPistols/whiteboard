@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { fabric } from 'fabric'
+import { installDragStart } from '@/lib/canvas/dragStart'
 import { listen } from '@/lib/canvas/events'
 import { installInteractionPolicy } from '@/lib/canvas/interaction'
 import { installRenderHooks } from '@/lib/canvas/renderHooks'
@@ -16,6 +17,7 @@ installLabelRendering()
 installSmartWrap()
 installRenderHooks()
 installInteractionPolicy()
+installDragStart()
 
 const CANVAS_OPTIONS: fabric.ICanvasOptions = {
   enableRetinaScaling: true,

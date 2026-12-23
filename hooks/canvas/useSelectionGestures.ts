@@ -32,6 +32,8 @@ export const useSelectionGestures = (canvas: fabric.Canvas | null) => {
       const from = start
       start = null
       if (!from || isActionCancelled(canvas)) return
+      // 動かしてから元の位置の近くへ戻して離したときは、クリックとして扱わない
+      if (internalsOf(canvas)._currentTransform?.actionPerformed) return
       const point = canvas.getPointer(event.e)
       if (!isClickDistance(canvas, from, point)) return
       if (isDeep) {

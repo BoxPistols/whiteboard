@@ -9,7 +9,7 @@ import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { usePointerTracking } from '@/hooks/usePointerTracking'
 import { cancelPointerAction } from '@/lib/canvas/pointerAction'
 import { serializeCanvas } from '@/lib/canvas/serialize'
-import { applySelectionStyle } from '@/lib/editor/objectBehavior'
+import { applyObjectBehavior, applySelectionStyle } from '@/lib/editor/objectBehavior'
 import { selectObjects } from '@/lib/editor/objectGraph'
 import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { createBoxShape, createLinear, type DrawStyle } from '@/lib/editor/shapeFactory'
@@ -62,6 +62,7 @@ beforeEach(() => {
   })
   // 描画の予約が、テストの終了後に実行されないようにする
   canvas.requestRenderAll = () => canvas
+  canvas.on('object:added', ({ target }) => target && applyObjectBehavior(target))
   pointer = createPointer(canvas)
   useCanvasStore.setState({
     fabricCanvas: canvas,
