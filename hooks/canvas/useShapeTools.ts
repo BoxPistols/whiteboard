@@ -9,7 +9,6 @@ import {
   isClickDistance,
   isPrimaryDown,
   placeDrawn,
-  toPlaceableTool,
 } from '@/lib/editor/drawing'
 import {
   boxFromClick,
@@ -51,11 +50,7 @@ export const useShapeTools = (canvas: fabric.Canvas | null) => {
     const handleDown = (event: CanvasEvent) => {
       const { selectedTool } = useCanvasStore.getState()
       if (!isBoxTool(selectedTool) || !isPrimaryDown(event)) return
-      draft = {
-        tool: toPlaceableTool(selectedTool),
-        start: getDrawPoint(canvas, event.e),
-        obj: null,
-      }
+      draft = { tool: selectedTool, start: getDrawPoint(canvas, event.e), obj: null }
       setCustomAction(canvas, true)
     }
 

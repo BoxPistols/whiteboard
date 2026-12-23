@@ -6,7 +6,7 @@ import { isSticky } from '../label/shapeLabel'
 import { useCanvasStore } from '../store'
 import { startTextEditing } from '../text/inlineEditor'
 import { isTextObject } from '../text/textTypes'
-import type { BoxTool, DrawStyle } from './shapeFactory'
+import type { DrawStyle } from './shapeFactory'
 
 const PRIMARY_BUTTON = 1
 // 指やマウスが少しぶれても、クリックとして扱う距離（画面上の px）
@@ -32,10 +32,6 @@ export const toDrawPoint = ({ x, y }: Point2D): Point2D => {
 
 export const getDrawPoint = (canvas: fabric.Canvas, e: Event): Point2D =>
   toDrawPoint(canvas.getPointer(e))
-
-// 部品の中にはフレームを置けないため、ふつうの四角にする
-export const toPlaceableTool = (tool: BoxTool): BoxTool =>
-  tool === 'frame' && useCanvasStore.getState().componentEdit ? 'rectangle' : tool
 
 // 1つ描いたら選択ツールに戻る（ツールを固定しているときは、そのまま続けて描ける）
 export const finishTool = (): void => {

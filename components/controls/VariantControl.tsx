@@ -12,6 +12,7 @@ import {
   shortenName,
 } from '@/lib/components/componentConstants'
 import { focusMenuButton } from '@/lib/dom/focusReturn'
+import { PANEL_LABELS } from '@/lib/editor/labels'
 import { useCanvasStore } from '@/lib/store'
 
 const BASE_ID = 'base'
@@ -22,10 +23,12 @@ const REMOVE_ID = 'remove'
 interface VariantControlProps {
   componentId: string
   variantId?: string
+  // まとめて選んだ部品で、バリアントがそろっていない
+  isMixed?: boolean
 }
 
 // 選んでいる部品の種類（バリアント）を切り替える。追加・名前の変更・削除もここから行う
-export default function VariantControl({ componentId, variantId }: VariantControlProps) {
+export default function VariantControl({ componentId, variantId, isMixed }: VariantControlProps) {
   const definition = useCanvasStore((s) => s.components.find((c) => c.id === componentId))
   const isEditing = useCanvasStore((s) => !!s.componentEdit)
   const ref = useRef<HTMLDivElement>(null)
@@ -33,10 +36,11 @@ export default function VariantControl({ componentId, variantId }: VariantContro
   if (!definition) return null
   const variants = definition.variants ?? []
   const current = variants.find((v) => v.id === variantId)
+  const currentName = isMixed ? PANEL_LABELS.mixed : (current?.name ?? COMPONENT_LABELS.baseVariant)
 
   const getGroups = (): MenuItem[][] => [
     [
-      { id: BASE_ID, label: COMPONENT_LABELS.baseVariant, isChecked: !current },
+      { id: BASE_ID, label: COMPONENT_LABELS.baseVariant, isChecked: !isMixed && !current },
       ...variants.map(({ id, name }) => ({
         id,
         label: shortenName(name),
@@ -111,9 +115,7 @@ export default function VariantControl({ componentId, variantId }: VariantContro
           side="top"
           className="gap-1 px-2 text-sm"
         >
-          <span className="max-w-[120px] truncate">
-            {current?.name ?? COMPONENT_LABELS.baseVariant}
-          </span>
+          <span className="max-w-[120px] truncate">{currentName}</span>
           <ChevronDownIcon size={16} className="text-sub" />
         </MenuButton>
       )}

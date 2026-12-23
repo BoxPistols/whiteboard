@@ -1,5 +1,7 @@
 import type { Tool } from '@/types'
+import { hasInstanceChanges } from '../components/instanceChanges'
 import { isInstance } from '../components/nodePaths'
+import { getSameInstances } from '../components/selectedInstances'
 import { focusBoard } from '../dom/focus'
 import { copySelectionAsImage } from '../editor/exportBoard'
 import { getSelectedRoots } from '../editor/objectGraph'
@@ -56,6 +58,10 @@ const hasSelection = ({ active }: CommandContext): boolean => !!active
 const isEditingComponent = ({ state }: CommandContext): boolean => !!state.componentEdit
 const contentsOf = ({ canvas }: CommandContext) =>
   getSelectedRoots(canvas).filter((o) => !isFrame(o))
+const hasDefinition = ({ active, state }: CommandContext): boolean => {
+  const [instance] = getSameInstances(active)
+  return !!instance && state.components.some((c) => c.id === instance.data?.componentId)
+}
 
 const toolCommands: CommandTable = Object.fromEntries(
   TOOLS.map((tool): [string, Command] => [
@@ -175,9 +181,7 @@ const structureCommands: CommandTable = {
   },
   frameSelection: {
     isEnabled: (context) =>
-      contentsOf(context).length > 0 &&
-      context.state.openGroupIds.length === 0 &&
-      !isEditingComponent(context),
+      contentsOf(context).length > 0 && context.state.openGroupIds.length === 0,
     run: ({ state }) => state.frameSelection(),
   },
   // フレームなら自動配置を切り替える。ほかの要素なら、自動で並ぶフレームに入れる
@@ -193,17 +197,26 @@ const structureCommands: CommandTable = {
       useCanvasStore.getState().setFrameLayout(DEFAULT_LAYOUT)
     },
   },
+  // フレームは、1つだけ選んでいても、中身ごと部品にできる
   createComponent: {
     isEnabled: (context) =>
-      contentsOf(context).length > 0 && !isInstance(context.active) && !isEditingComponent(context),
+      getSelectedRoots(context.canvas).length > 0 &&
+      !isInstance(context.active) &&
+      !isEditingComponent(context),
     run: ({ state }) => void state.createComponentFromSelection(),
   },
+  // 部品の操作は、同じ部品ならいくつ選んでいても、まとめて行える
   editComponent: {
-    isEnabled: (context) => isInstance(context.active) && !isEditingComponent(context),
-    run: ({ state }) => state.startComponentEdit(),
+    isEnabled: (context) => hasDefinition(context) && !isEditingComponent(context),
+    run: ({ state }) => void state.startComponentEdit(),
+  },
+  resetInstance: {
+    isEnabled: (context) =>
+      getSameInstances(context.active).some(hasInstanceChanges) && hasDefinition(context),
+    run: ({ state }) => void state.resetInstance(),
   },
   detachInstance: {
-    isEnabled: ({ active }) => isInstance(active),
+    isEnabled: ({ active }) => getSameInstances(active).length > 0,
     run: ({ state }) => state.detachInstance(),
   },
 }

@@ -4,14 +4,19 @@ import type { CanvasStore } from '../store'
 import type { ComponentContent, ComponentDefinition } from '../components/componentTypes'
 import type { InstancePlacement } from '../components/componentTypes'
 import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
-import { relinkConnectors } from '../connectors/connectors'
+import { rebuildInstance } from '../components/instance'
+import { renameLayersInPage, type ComponentRename } from '../components/instanceNames'
+import { getSameInstances } from '../components/selectedInstances'
+import { isConnector, relinkConnectors } from '../connectors/connectors'
 import { adjustDefaultTextColors } from '../editor/autoTextColor'
 import { createLayersFor } from '../editor/layerFactory'
 import { refitSelection, selectObjects } from '../editor/objectGraph'
 import { applyThemeColors } from '../editor/themeColors'
 import type { Point2D } from '../geometry/linear'
-import { saveLibraryRecord } from '../storage'
+import { walkObjects } from '../geometry/resize'
+import { saveLibraryRecord, savePagesToDB } from '../storage'
 import { getDescendantIds } from '../storeHelpers'
+import { getActiveTarget } from '../text/editingOwner'
 import { resolveTokensOnCanvas } from '../tokens/tokenResolver'
 import { getDefaultBackground } from './themeSlice'
 
@@ -23,6 +28,23 @@ export const commitComponents = (set: SetStore, components: ComponentDefinition[
   set({ components })
   saveLibraryRecord(COMPONENTS_STORAGE_KEY, components).catch((e) => {
     console.error('Failed to save components:', e)
+  })
+}
+
+// 開いていないページでも、置いてあるもののレイヤーの名前を、部品の新しい名前に合わせる
+export const renameOnOtherPages = (
+  get: GetStore,
+  set: SetStore,
+  renames: ComponentRename[]
+): void => {
+  const { pages, currentPageId } = get()
+  const next = pages.map((page) =>
+    page.id === currentPageId ? page : renameLayersInPage(page, renames)
+  )
+  if (next.every((page, i) => page === pages[i])) return
+  set({ pages: next })
+  savePagesToDB(next).catch((e) => {
+    console.error('Failed to save pages:', e)
   })
 }
 
@@ -42,6 +64,24 @@ export const applyCurrentStyles = (get: GetStore, canvas: fabric.Canvas): void =
   get().settleFrames()
 }
 
+// 選んでいる部品（同じ部品なら、いくつでも）を、置き方を変えて組み直す
+export const rebuildSelected = async (
+  get: GetStore,
+  changes: Partial<InstancePlacement>,
+  isTarget: (instance: fabric.Object) => boolean
+): Promise<void> => {
+  get().commitEdits()
+  const { fabricCanvas: canvas, components } = get()
+  const active = getActiveTarget(canvas)
+  const instances = getSameInstances(active).filter(isTarget)
+  const definition = components.find((c) => c.id === instances[0]?.data?.componentId)
+  if (!canvas || !active || !definition) return
+  for (const instance of instances) await rebuildInstance(instance, definition, changes)
+  applyCurrentStyles(get, canvas)
+  canvas.requestRenderAll()
+  canvas.fire('object:modified', { target: active })
+}
+
 export const placementAt = (
   content: ComponentContent,
   center: Point2D,
@@ -59,6 +99,33 @@ export const placementAt = (
 
 const idsOf = (objects: fabric.Object[]): Set<string> =>
   new Set(objects.flatMap((o) => o.data?.id ?? []))
+
+// グループの中の要素も含めた ID。線は、グループの中の図形にもつなげる
+const idsWithin = (objects: fabric.Object[]): Set<string> => {
+  const all: fabric.Object[] = []
+  objects.forEach((root) => walkObjects(root, (o) => all.push(o)))
+  return idsOf(all)
+}
+
+// 部品の組み立てを待つ間に取り消されると、ボードの要素は別のものに入れ替わる。
+// 取り消しの方を優先し、部品とその中身が二重に残らないようにする
+export const isStillOnBoard = (get: GetStore, objects: fabric.Object[]): boolean => {
+  const { fabricCanvas: canvas, isUndoRedoAction } = get()
+  const current = new Set(canvas?.getObjects())
+  return !isUndoRedoAction && objects.every((o) => current.has(o))
+}
+
+// 両端とも roots につながっている線を加え、重なり順に並べる。
+// 選ばれなかった線も一緒に部品に含めないと、両端が同じ部品につながって、部品の上を横切ってしまう
+export const withInnerConnectors = (
+  canvas: fabric.Canvas,
+  roots: fabric.Object[]
+): fabric.Object[] => {
+  const ids = idsWithin(roots)
+  const isInner = ({ data }: fabric.Object) =>
+    ids.has(data?.connect?.start?.id ?? '') && ids.has(data?.connect?.end?.id ?? '')
+  return canvas.getObjects().filter((o) => roots.includes(o) || isInner(o))
+}
 
 // 要素を、レイヤーごと取り除く
 export const removeObjects = (
@@ -82,6 +149,13 @@ interface SwapOptions {
   index?: number
 }
 
+// 図形をつなぐ線は、離れた手前にあることが多い。それに合わせると、間にあった要素が部品に隠れるため、数に入れない
+const findStackIndex = (all: fabric.Object[], objects: fabric.Object[]): number => {
+  const frontmost = objects.filter((o) => !isConnector(o)).pop() ?? objects[objects.length - 1]
+  const below = frontmost ? all.slice(0, all.indexOf(frontmost)) : all
+  return below.filter((o) => !objects.includes(o)).length
+}
+
 // 要素の集まりを、1 つのインスタンスへ置き換える
 export const swapForInstance = (
   get: GetStore,
@@ -92,13 +166,11 @@ export const swapForInstance = (
 ): void => {
   const canvas = get().fabricCanvas
   if (!canvas) return
-  const all = canvas.getObjects()
-  const last = objects[objects.length - 1]
-  const index = savedIndex ?? (last ? all.indexOf(last) - objects.length + 1 : all.length)
+  const index = savedIndex ?? findStackIndex(canvas.getObjects(), objects)
   canvas.discardActiveObject()
   removeObjects(set, canvas, objects)
-  canvas.insertAt(instance, Math.max(0, index), false)
-  relinkConnectors(canvas, idsOf(objects), instance.data?.id)
+  canvas.insertAt(instance, index, false)
+  relinkConnectors(canvas, idsWithin(objects), instance.data?.id)
   set((s) => ({ layers: [...createLayersFor(instance, layer), ...s.layers] }))
   get().syncLayerOrder()
   applyCurrentStyles(get, canvas)

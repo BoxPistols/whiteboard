@@ -125,11 +125,9 @@ describe('描く道具を選んで Enter を押すと、1つ置ける', () => {
     expect(store().layers.find((l) => l.objectId === rect.data?.id)?.parentId).toBe(frameLayer.id)
   })
 
-  it('部品の編集中は、フレームの代わりに四角を置く', () => {
+  it('部品の編集中も、フレームを置ける', () => {
     useCanvasStore.setState({ componentEdit: {} as never })
-    const obj = drawWithEnter('frame')
-    expect(isFrame(obj)).toBe(false)
-    expect(obj.type).toBe('rect')
+    expect(isFrame(drawWithEnter('frame'))).toBe(true)
   })
 
   it.each(['select', 'hand', 'pencil', 'eraser'] as const)('%s では、何もしない', (tool) => {

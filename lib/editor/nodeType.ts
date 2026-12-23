@@ -5,7 +5,7 @@ import { isArrowObject } from '../geometry/linear'
 export const nodeTypeOf = (obj: fabric.Object): NodeType => {
   if (obj.data?.type === 'instance') return 'INSTANCE'
   if (obj.data?.type === 'sticky') return 'STICKY'
-  if (obj.data?.type === 'frame') return 'SECTION'
+  if (obj.data?.type === 'frame' || obj.data?.frame) return 'SECTION'
   if (isArrowObject(obj)) return obj.data?.heads === 'none' ? 'LINE' : 'ARROW'
   switch (obj.type) {
     case 'rect':

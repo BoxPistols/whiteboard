@@ -9,11 +9,12 @@ import {
   refitGroupInPlace,
   resizeObjectTo,
 } from '../geometry/resize'
-import { isArrowObject } from '../geometry/linear'
+import { isLinearObject } from '../geometry/linear'
 import { refitAncestors } from '../groups/containers'
 import { canHaveLabel, markDirty, setLabel } from '../label/shapeLabel'
 import { fitTextWidth } from '../text/textObject'
 import { isTextObject } from '../text/textTypes'
+import { dropTokenRefs } from '../tokens/refKeys'
 import type {
   ComponentContent,
   ComponentDefinition,
@@ -21,6 +22,8 @@ import type {
   InstancePlacement,
   NodeOverride,
 } from './componentTypes'
+import { layoutGroup } from './instanceLayout'
+import { foldLegacyKeys } from './legacyOverrides'
 import { findNode, isInstance, normalizeNodes } from './nodePaths'
 
 const THUMBNAIL_SIZE = 192
@@ -75,31 +78,36 @@ const setNodeText = (obj: fabric.IText, text: string, siblings: fabric.Object[])
   }
 }
 
+// 上書きした色は、トークンの反映でも明暗の切り替えでも変えない
+const paintNode = (target: fabric.Object, { fill, stroke, textFill }: NodeOverride): void => {
+  const lineColor = stroke ?? fill
+  // 線と矢印は、軸と矢じりを同じ色に保つ
+  const colors = isLinearObject(target) ? { fill: lineColor, stroke: lineColor } : { fill, stroke }
+  Object.entries(colors).forEach(([key, color]) => {
+    if (color === undefined) return
+    target.set({ [key]: color })
+    dropTokenRefs(target, key)
+    if (target.data) target.data = { ...target.data, baseTheme: undefined }
+  })
+  const label = target.data?.label
+  if (textFill === undefined || !label) return
+  target.data = {
+    ...target.data,
+    label: { ...label, fill: textFill, baseFill: textFill, baseTheme: undefined },
+  }
+  dropTokenRefs(target, 'textFill')
+}
+
 const applyNodeOverride = (group: fabric.Object, key: string, override: NodeOverride): void => {
   const target = findNode(group, key)
   if (!target) return
-  const { text, fill, stroke } = override
+  const { text } = override
   const parent = (target.group ?? group) as fabric.Group
   if (text !== undefined) {
     if (isTextObject(target)) setNodeText(target, text, parent.getObjects())
     else if (canHaveLabel(target)) setLabel(target, { text })
   }
-  const refs = { ...target.data?.tokenRefs }
-  if (fill !== undefined) {
-    target.set({ fill })
-    delete refs.fill
-    if (isArrowObject(target)) target.set({ stroke: fill })
-  }
-  if (stroke !== undefined) {
-    target.set({ stroke })
-    delete refs.stroke
-  }
-  // 上書きした色が、トークンの再解決で元に戻らないよう参照を外す
-  if (target.data) {
-    const hasColor = fill !== undefined || stroke !== undefined
-    // 上書きした色はテーマ切替の自動変換も受けない
-    target.data = { ...target.data, tokenRefs: refs, ...(hasColor && { baseTheme: undefined }) }
-  }
+  paintNode(target, override)
   markDirty(target)
   // 文字がはみ出した場合も、外側のグループの描画範囲に収める
   if (text !== undefined) refitAncestors(parent)
@@ -122,8 +130,8 @@ export const buildInstance = async (
 ): Promise<fabric.Object> => {
   const content = resolveVariant(definition, placement.variantId)
   const [group] = await enliven([content.node])
-  const { left, top, angle, opacity, flipX, flipY, overrides, size, styleScale, lockAspect } =
-    placement
+  const { left, top, angle, opacity, flipX, flipY, size, styleScale, lockAspect } = placement
+  const overrides = placement.overrides && foldLegacyKeys(group, placement.overrides)
   group.set({
     data: {
       id: placement.id,
@@ -147,6 +155,7 @@ export const buildInstance = async (
       originY: 'top',
     })
   }
+  layoutGroup(group, styleScale)
   if (size) resizeObjectTo(group, size)
   group.set({ angle, opacity, flipX, flipY })
   group.setPositionByOrigin(new fabric.Point(left, top), 'left', 'top')
@@ -172,39 +181,54 @@ export const readPlacement = (obj: fabric.Object): InstancePlacement => {
   }
 }
 
-const LOCK_PROPS = [
-  'visible',
-  'selectable',
-  'evented',
-  'hasControls',
-  'lockMovementX',
-  'lockMovementY',
-  'lockRotation',
-  'lockScalingX',
-  'lockScalingY',
-] as const
+interface GroupInternals {
+  _objects: fabric.Object[]
+  _set: (key: string, value: unknown) => void
+}
 
-const copyLockState = (from: fabric.Object, to: fabric.Object): void =>
-  LOCK_PROPS.forEach((key) => to.set({ [key]: from[key] }))
+// 組み直した中身を、いまのインスタンスに移す
+const takeContent = (instance: fabric.Object, next: fabric.Object): void => {
+  const { x, y } = instance.translateToOriginPoint(instance.getCenterPoint(), 'left', 'top')
+  const { id, nodeId, name } = instance.data ?? {}
+  const { id: _id, ...data } = next.data ?? {}
+  const internals = instance as unknown as GroupInternals
+  internals._objects = (next as fabric.Group).getObjects()
+  internals._objects.forEach((child) => {
+    child.group = instance as fabric.Group
+  })
+  internals._set('canvas', instance.canvas)
+  instance.data = {
+    ...data,
+    ...(id && { id }),
+    ...(nodeId && { nodeId }),
+    ...(name && { name }),
+  }
+  const { width, height, scaleX, scaleY } = next
+  instance.set({ width, height, scaleX, scaleY })
+  instance.setPositionByOrigin(new fabric.Point(x, y), 'left', 'top')
+  instance.setCoords()
+  markDirty(instance)
+}
 
-// canvas 上の既存インスタンスを、重なり順・配置・表示/ロック状態を保って最新の定義へ差し替える
-export const replaceInstance = async (
-  canvas: fabric.Canvas,
-  current: fabric.Object,
+// 置いてあるインスタンスを、最新の定義で組み直す。中身だけを入れ替えて要素そのものは替えないため、
+// 位置・重なり順・選択・ロックと、開いているグループの内か外かが、そのまま残る
+export const rebuildInstance = async (
+  instance: fabric.Object,
   definition: ComponentDefinition,
-  placement: InstancePlacement = readPlacement(current)
-): Promise<fabric.Object | null> => {
-  const next = await buildInstance(definition, placement)
-  const index = canvas.getObjects().indexOf(current)
-  // 待っている間に削除・ページ切替された場合は何もしない
-  if (index < 0) return null
-  copyLockState(current, next)
-  const wasActive = canvas.getActiveObject() === current
-  if (wasActive) canvas.discardActiveObject()
-  canvas.remove(current)
-  canvas.insertAt(next, index, false)
-  if (wasActive) canvas.setActiveObject(next)
-  return next
+  changes: Partial<InstancePlacement> = {}
+): Promise<void> => {
+  const { data } = instance
+  const next = await buildInstance(definition, { ...readPlacement(instance), ...changes })
+  if (instance.data === data) {
+    takeContent(instance, next)
+    return
+  }
+  // 画像の読み込みを待つ間に別の所が変わったら、それも残るように、変わった後のものから組み直す。
+  // 切り離されたものと、もっと新しい定義で組み直されたものには触らない
+  const { componentId, componentVersion = 0 } = instance.data ?? {}
+  if (componentId === definition.id && componentVersion <= definition.version) {
+    await rebuildInstance(instance, definition, changes)
+  }
 }
 
 type DefinitionIndex = Map<string, ComponentDefinition>
@@ -226,7 +250,7 @@ export const refreshInGroup = async (
   index: DefinitionIndex
 ): Promise<boolean> => {
   let isChanged = false
-  for (const child of [...group.getObjects()]) {
+  for (const child of group.getObjects()) {
     if (child.type !== 'group') continue
     if (!isInstance(child)) {
       if (await refreshInGroup(child as fabric.Group, index)) isChanged = true
@@ -234,17 +258,7 @@ export const refreshInGroup = async (
     }
     const definition = outdatedDefinition(child, index)
     if (!definition) continue
-    const next = await buildInstance(definition, readPlacement(child))
-    const siblings = (group as unknown as { _objects: fabric.Object[] })._objects
-    const at = siblings.indexOf(child)
-    if (at < 0) continue
-    copyLockState(child, next)
-    const { nodeId } = child.data ?? {}
-    next.data = { ...next.data, ...(nodeId && { nodeId }) }
-    if (!child.data?.id) delete next.data.id
-    delete child.group
-    next.group = group
-    siblings[at] = next
+    await rebuildInstance(child, definition)
     isChanged = true
   }
   if (isChanged) {
@@ -260,14 +274,14 @@ export const syncInstances = async (
   components: ComponentDefinition[]
 ): Promise<void> => {
   const index = indexDefinitions(components)
-  for (const obj of [...canvas.getObjects()]) {
+  for (const obj of canvas.getObjects()) {
     if (obj.type !== 'group') continue
     if (!isInstance(obj)) {
       if (await refreshInGroup(obj as fabric.Group, index)) obj.setCoords()
       continue
     }
     const definition = outdatedDefinition(obj, index)
-    if (definition) await replaceInstance(canvas, obj, definition)
+    if (definition) await rebuildInstance(obj, definition)
   }
   canvas.requestRenderAll()
 }

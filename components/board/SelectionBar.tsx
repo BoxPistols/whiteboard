@@ -10,7 +10,7 @@ import { useFloating } from '@/hooks/useFloating'
 import { getViewBounds, type AnchorRect } from '@/lib/dom/placement'
 import { handleToolbarKeys } from '@/lib/dom/toolbarKeys'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
-import { revealSelection } from '@/lib/editor/reveal'
+import { getClearArea, revealSelection } from '@/lib/editor/reveal'
 import { SELECTION_BAR_ID } from '@/lib/editor/selectionBar'
 import { toClientRect } from '@/lib/editor/selectionRect'
 import { hasValue } from '@/lib/editor/selectionValues'
@@ -55,7 +55,9 @@ function FloatingBar({ canvas, getTarget, kind, isTouchOnly, children }: Floatin
   const ref = useRef<HTMLDivElement>(null)
   const getBounds = (): AnchorRect => {
     const { left, right, top, bottom } = canvas.getElement().getBoundingClientRect()
-    return { left, right, top: top + TOP_INSET, bottom: bottom - BOTTOM_INSET }
+    // 部品の編集中は、上に出ている帯の「完了」も隠さない
+    const inset = Math.max(TOP_INSET, getClearArea(canvas).top)
+    return { left, right, top: top + inset, bottom: bottom - BOTTOM_INSET }
   }
   const style = useFloating(ref, getTarget, {
     side: 'top',

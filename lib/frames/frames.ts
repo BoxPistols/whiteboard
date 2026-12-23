@@ -14,6 +14,7 @@ import type { Point2D } from '../geometry/linear'
 import { isConnector } from '../connectors/connectors'
 import { FRAME_FILL, FRAME_STROKE, type Theme } from '../editor/palette'
 import { getOpenContents } from '../groups/groupEditing'
+import { arrange, isShifted, sortAlong } from './frameLayout'
 import type { FrameLayout } from './frameTypes'
 
 export const DEFAULT_LAYOUT: FrameLayout = {
@@ -23,7 +24,6 @@ export const DEFAULT_LAYOUT: FrameLayout = {
   align: 'start',
 }
 const FRAME_RADIUS = 2
-const LAYOUT_EPSILON = 0.01
 
 export const isFrame = (obj: fabric.Object | null | undefined): obj is fabric.Rect =>
   obj?.data?.type === 'frame'
@@ -59,17 +59,23 @@ const collectObjectIds = (layers: Layer[], parentId: string, into: Set<string>):
   return into
 }
 
-// フレームに属する要素（背面から順）。所属はレイヤーの親子関係で決まる
-export const getFrameMembers = (
-  canvas: fabric.StaticCanvas,
+// objects のうち、フレームに属する要素（背面から順）。所属はレイヤーの親子関係で決まる
+export const pickFrameMembers = (
+  objects: fabric.Object[],
   layers: Layer[],
   frame: fabric.Object
 ): fabric.Object[] => {
   const layer = layers.find((l) => l.objectId === frame.data?.id)
   if (!layer) return []
   const ids = collectObjectIds(layers, layer.id, new Set())
-  return canvas.getObjects().filter((o) => !!o.data?.id && ids.has(o.data.id))
+  return objects.filter((o) => !!o.data?.id && ids.has(o.data.id))
 }
+
+export const getFrameMembers = (
+  canvas: fabric.StaticCanvas,
+  layers: Layer[],
+  frame: fabric.Object
+): fabric.Object[] => pickFrameMembers(canvas.getObjects(), layers, frame)
 
 // 選択にフレームが含まれるとき、その中身も合わせて返す（複製・コピー・削除・重なり順に使う）
 export const withFrameMembers = (
@@ -102,13 +108,22 @@ export const getFrameIndex = (
   return Math.max(-1, ...beneath.map((o) => objects.indexOf(o))) + 1
 }
 
+// 対象にするフレームの絞り込み（部品の編集中は、編集のために広げたものだけにする）
+type FrameFilter = (frame: fabric.Object) => boolean
+const anyFrame: FrameFilter = () => true
+
 // 指定した位置にある、いちばん手前のフレーム
-export const frameAt = (canvas: fabric.StaticCanvas, point: Point2D): fabric.Rect | null => {
+export const frameAt = (
+  canvas: fabric.StaticCanvas,
+  point: Point2D,
+  isTarget = anyFrame
+): fabric.Rect | null => {
   const frames = canvas.getObjects().filter(isFrame)
   return (
     [...frames]
       .reverse()
-      .find((f) => f.visible !== false && boxContainsPoint(getSceneBox(f), point)) ?? null
+      .find((f) => f.visible !== false && isTarget(f) && boxContainsPoint(getSceneBox(f), point)) ??
+    null
   )
 }
 
@@ -116,11 +131,12 @@ export const frameAt = (canvas: fabric.StaticCanvas, point: Point2D): fabric.Rec
 export const frameLayerIdFor = (
   canvas: fabric.StaticCanvas,
   layers: Layer[],
-  obj: fabric.Object
+  obj: fabric.Object,
+  isTarget = anyFrame
 ): string | null => {
   if (isFrame(obj)) return null
   const box = getSceneBox(obj)
-  const frame = frameAt(canvas, boxCenter(box))
+  const frame = frameAt(canvas, boxCenter(box), isTarget)
   if (!frame) return null
   // フレームより大きな要素（背景など）は、上に重なっていても中には入れない
   const area = getSceneBox(frame)
@@ -188,6 +204,21 @@ const getLayoutItems = (canvas: fabric.StaticCanvas, members: fabric.Object[]): 
   return items
 }
 
+// 枠の大きさ（線の太さも含む）を変える。左上は動かさない。変わったら true
+export const setFrameSize = (
+  frame: fabric.Object,
+  size: { width: number; height: number }
+): boolean => {
+  const stroke = frame.strokeWidth ?? 0
+  const width = size.width - stroke
+  const height = size.height - stroke
+  const change = { x: width - (frame.width ?? 0), y: height - (frame.height ?? 0) }
+  if (!isShifted(change)) return false
+  frame.set({ width, height, scaleX: 1, scaleY: 1 })
+  frame.setCoords()
+  return true
+}
+
 // フレームの設定に従って中身を並べ、枠の大きさを中身に合わせる。動いたら true
 export const applyFrameLayout = (
   canvas: fabric.StaticCanvas,
@@ -196,47 +227,31 @@ export const applyFrameLayout = (
 ): boolean => {
   const layout = frame.data?.layout
   if (!layout) return false
-  const isRow = layout.direction === 'row'
-  const items = getLayoutItems(canvas, getFrameMembers(canvas, layers, frame))
-  if (items.length === 0) return false
-  const along = (b: SceneBox) => (isRow ? b.left + b.width / 2 : b.top + b.height / 2)
-  items.sort((a, b) => along(a.box) - along(b.box))
-
-  const outer = getSceneBox(frame)
-  const cross = Math.max(...items.map(({ box }) => (isRow ? box.height : box.width)))
-  let isChanged = false
-  let cursor = (isRow ? outer.left : outer.top) + layout.padding
-  items.forEach(({ objects, box }) => {
-    const slack = cross - (isRow ? box.height : box.width)
-    const shift = { start: 0, center: slack / 2, end: slack }[layout.align]
-    const across = (isRow ? outer.top : outer.left) + layout.padding + shift
-    const dx = (isRow ? cursor : across) - box.left
-    const dy = (isRow ? across : cursor) - box.top
-    if (Math.abs(dx) > LAYOUT_EPSILON || Math.abs(dy) > LAYOUT_EPSILON) {
-      objects.forEach((o) => moveInScene(o, dx, dy))
-      isChanged = true
-    }
-    cursor += (isRow ? box.width : box.height) + layout.gap
+  const members = getLayoutItems(canvas, getFrameMembers(canvas, layers, frame))
+  if (members.length === 0) return false
+  const items = sortAlong(layout, members, ({ box }) => box)
+  const { shifts, ...size } = arrange(
+    layout,
+    getSceneBox(frame),
+    items.map(({ box }) => box)
+  )
+  let isMoved = false
+  items.forEach(({ objects }, i) => {
+    const shift = shifts[i]
+    if (!isShifted(shift)) return
+    objects.forEach((o) => moveInScene(o, shift.x, shift.y))
+    isMoved = true
   })
-  const length = cursor - layout.gap + layout.padding - (isRow ? outer.left : outer.top)
-  const breadth = cross + layout.padding * 2
-  const stroke = frame.strokeWidth ?? 0
-  const width = (isRow ? length : breadth) - stroke
-  const height = (isRow ? breadth : length) - stroke
-  if (
-    Math.abs((frame.width ?? 0) - width) > LAYOUT_EPSILON ||
-    Math.abs((frame.height ?? 0) - height) > LAYOUT_EPSILON
-  ) {
-    frame.set({ width, height, scaleX: 1, scaleY: 1 })
-    frame.setCoords()
-    isChanged = true
-  }
-  return isChanged
+  return setFrameSize(frame, size) || isMoved
 }
 
-export const applyAllFrameLayouts = (canvas: fabric.StaticCanvas, layers: Layer[]): boolean =>
+export const applyAllFrameLayouts = (
+  canvas: fabric.StaticCanvas,
+  layers: Layer[],
+  isTarget = anyFrame
+): boolean =>
   canvas
     .getObjects()
-    .filter((o) => isFrame(o) && !!o.data?.layout)
+    .filter((o) => isFrame(o) && !!o.data?.layout && isTarget(o))
     .map((frame) => applyFrameLayout(canvas, layers, frame))
     .some(Boolean)

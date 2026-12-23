@@ -19,12 +19,13 @@ export const UNLOCK_ID = 'unlock'
 const LABELS: Record<string, string> = {
   connectSelection: EDITOR_LABELS.connect,
   editComponent: COMPONENT_LABELS.editLong,
+  resetInstance: COMPONENT_LABELS.reset,
   detachInstance: COMPONENT_LABELS.detachLong,
 }
 
 const SELECTION_GROUPS = [
   ['cut', 'copy', 'copyAsImage', 'paste', 'duplicate'],
-  ['editComponent', 'detachInstance', 'createComponent'],
+  ['editComponent', 'resetInstance', 'detachInstance', 'createComponent'],
   ['connectSelection', 'group', 'ungroup', 'frameSelection', 'autoLayout'],
   ['bringToFront', 'bringForward', 'sendBackward', 'sendToBack'],
   ['lock', 'hide'],

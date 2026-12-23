@@ -4,24 +4,31 @@ import { ComponentIcon } from '@/components/icons'
 import Button from '@/components/ui/Button'
 import { canRunCommand, runCommand } from '@/lib/commands/commands'
 import { COMPONENT_LABELS } from '@/lib/components/componentConstants'
-import { useCanvasStore } from '@/lib/store'
+import { useCanvasStore, type CanvasStore } from '@/lib/store'
 
 interface CreateComponentButtonProps {
   onCreate: () => void
 }
 
-// 選んだ要素を部品にするボタン。すでに部品であるものを1つだけ選んでいるときは押せない
+// 押せない理由。押せるときは undefined
+const getBlockedReason = ({
+  componentEdit,
+  selectedObjectProps: props,
+}: CanvasStore): string | undefined => {
+  if (componentEdit) return COMPONENT_LABELS.createNeedsFinish
+  if (props?.componentId && (props.count ?? 1) === 1) return COMPONENT_LABELS.alreadyComponent
+  const canCreate = !!props && canRunCommand('createComponent')
+  return canCreate ? undefined : COMPONENT_LABELS.createNeedsSelection
+}
+
+// 選んだ要素を部品にするボタン
 export default function CreateComponentButton({ onCreate }: CreateComponentButtonProps) {
-  const canCreate = useCanvasStore(
-    (s) =>
-      !!s.selectedObjectProps &&
-      !s.selectedObjectProps.componentId &&
-      canRunCommand('createComponent')
-  )
+  const blockedReason = useCanvasStore(getBlockedReason)
   return (
     <Button
       className="w-full"
-      disabled={!canCreate}
+      disabled={!!blockedReason}
+      title={blockedReason}
       onClick={() => {
         if (runCommand('createComponent')) onCreate()
       }}

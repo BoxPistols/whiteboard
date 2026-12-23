@@ -5,7 +5,7 @@ import { isFrame } from '../frames/frames'
 import { boxCenter, getSceneBox, type SceneBox } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
 import { createTextAt } from '../text/createText'
-import { getDrawStyle, placeDrawn, toDrawPoint, toPlaceableTool } from './drawing'
+import { getDrawStyle, placeDrawn, toDrawPoint } from './drawing'
 import {
   boxFromClick,
   createBoxShape,
@@ -32,8 +32,7 @@ const createAt = (tool: StarterTool, { x, y }: Point2D): fabric.Object => {
     const half = LINE_LENGTH / 2
     return createLinear(tool, { x: x - half, y }, { x: x + half, y }, getDrawStyle())
   }
-  const boxTool = toPlaceableTool(tool)
-  return createBoxShape(boxTool, boxFromClick(boxTool, { x, y }), getDrawStyle())
+  return createBoxShape(tool, boxFromClick(tool, { x, y }), getDrawStyle())
 }
 
 // 付箋や文字は、書くと右や下へ伸びて中心がずれるため、左上の位置でも比べる

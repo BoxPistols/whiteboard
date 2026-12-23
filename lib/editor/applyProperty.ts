@@ -7,6 +7,7 @@ import { refitGroupInPlace, resizeObjectTo, setStrokeWidth } from '../geometry/r
 import { isSticky, markDirty } from '../label/shapeLabel'
 import { writeTextStyle, type TextStyle } from '../text/textStyle'
 import { isTextObject } from '../text/textTypes'
+import { dropTokenRefs } from '../tokens/refKeys'
 import type { LineHeads } from '../canvasUtils'
 import { dashFor } from './dash'
 import { getDisplayPosition, isAspectLocked, kindOfObject } from './objectProps'
@@ -25,15 +26,6 @@ const STYLE_KEYS = new Set<PropertyKey>([
   'cornerRadius',
   'heads',
 ])
-
-// 生の値で編集したら、そのプロパティのトークン参照は解除する（文字だけの要素の色は fill に持つ）
-const dropTokenRef = (obj: fabric.Object, key: PropertyKey): void => {
-  const ref = key === 'textFill' && isTextObject(obj) ? 'fill' : key
-  const refs = obj.data?.tokenRefs as Record<string, string> | undefined
-  if (!refs?.[ref]) return
-  const { [ref]: _removed, ...rest } = refs
-  obj.data = { ...obj.data, tokenRefs: rest }
-}
 
 const setColor = (obj: fabric.Object, key: 'fill' | 'stroke', color: string, theme: Theme) => {
   if (isTextObject(obj)) return
@@ -88,7 +80,8 @@ export const applyProperty = (
     refitGroupInPlace(obj)
     return
   }
-  dropTokenRef(obj, key)
+  // 文字だけの要素は「塗り」では色が変わらないため、結び付きも残す
+  if (key !== 'fill' || !isTextObject(obj)) dropTokenRefs(obj, key)
   if (DETACHING_KEYS.has(key)) disconnect(obj)
   if (TEXT_KEYS.has(key)) writeTextStyle(obj, { [key]: value } as TextStyle, theme)
   else if (key === 'fill' || key === 'stroke') setColor(obj, key, value as string, theme)
