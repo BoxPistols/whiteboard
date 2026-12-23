@@ -2,12 +2,14 @@
 
 import { useRef, useState, type ReactNode } from 'react'
 import type { fabric } from 'fabric'
+import { PopoverScope } from '@/components/ui/PopoverScope'
 import { FLOATING_CLASS } from '@/components/ui/styles'
 import { useIsWriting } from '@/hooks/canvas/useIsWriting'
 import { useSelectionAnchor } from '@/hooks/canvas/useSelectionAnchor'
 import { useFloating } from '@/hooks/useFloating'
-import type { AnchorRect } from '@/lib/dom/placement'
+import { getViewBounds, type AnchorRect } from '@/lib/dom/placement'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
+import { revealSelection } from '@/lib/editor/reveal'
 import { hasValue } from '@/lib/editor/selectionValues'
 import type { SceneBox } from '@/lib/geometry/absolute'
 import { useCanvasStore, type SelectionKind } from '@/lib/store'
@@ -24,38 +26,33 @@ const BELOW_GAP = 44
 const TOP_INSET = 48
 const BOTTOM_INSET = 56
 
-interface FloatingBarProps {
-  canvas: fabric.Canvas
-  // 選択中の要素の範囲（キャンバスの左上から測った画面上の位置）
-  box: SceneBox
-  kind: SelectionKind
-  // 中身が「完了」だけのとき。Esc の無い、指で操作する端末でだけ出す
-  isTouchOnly?: boolean
+interface BarProps {
+  // 選択中の要素が、画面のどこに見えているか
+  getTarget: () => AnchorRect
   children: ReactNode
 }
 
-function FloatingBar({ canvas, box, kind, isTouchOnly, children }: FloatingBarProps) {
+interface FloatingBarProps extends BarProps {
+  canvas: fabric.Canvas
+  kind: SelectionKind
+  // 中身が「完了」だけのとき。Esc の無い、指で操作する端末でだけ出す
+  isTouchOnly?: boolean
+}
+
+// 要素のそばに浮かせるバー
+function FloatingBar({ canvas, getTarget, kind, isTouchOnly, children }: FloatingBarProps) {
   const ref = useRef<HTMLDivElement>(null)
   const getBounds = (): AnchorRect => {
     const { left, right, top, bottom } = canvas.getElement().getBoundingClientRect()
     return { left, right, top: top + TOP_INSET, bottom: bottom - BOTTOM_INSET }
   }
-  const getAnchor = (): AnchorRect => {
-    const { left, top } = canvas.getElement().getBoundingClientRect()
-    return {
-      left: left + box.left,
-      right: left + box.left + box.width,
-      top: top + box.top,
-      bottom: top + box.top + box.height,
-    }
-  }
-  const placement = {
+  const { style } = useFloating(ref, getTarget, {
     side: 'top',
     align: 'center',
     gap: kind === 'frame' ? FRAME_GAP : GAP,
     flipGap: BELOW_GAP,
-  } as const
-  const style = useFloating(ref, getAnchor, placement, getBounds)
+    getBounds,
+  })
 
   return (
     <div
@@ -65,7 +62,30 @@ function FloatingBar({ canvas, box, kind, isTouchOnly, children }: FloatingBarPr
       style={style}
       className={`fixed z-20 ${BAR_CLASS} ${isTouchOnly ? 'hidden touch:flex' : ''}`}
     >
-      {children}
+      {/* 描くたびに新しい値を渡し、バーが動いたら、開いている小窓も位置を合わせ直すようにする */}
+      <PopoverScope.Provider value={{ getAvoid: getTarget }}>{children}</PopoverScope.Provider>
+    </div>
+  )
+}
+
+// 狭い画面で、ツールバーの上に固定するバー。
+// 小窓がよけきれないことが多いため、ボードの方も動かす。下のツールバーには重ねない
+function DockedBar({ getTarget, children }: BarProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const getBounds = (): AnchorRect => {
+    const view = getViewBounds()
+    return { ...view, bottom: ref.current?.getBoundingClientRect().bottom ?? view.bottom }
+  }
+  return (
+    <div
+      ref={ref}
+      role="toolbar"
+      aria-label={EDITOR_LABELS.selectionBar}
+      className={`${BAR_CLASS} max-w-full`}
+    >
+      <PopoverScope.Provider value={{ getAvoid: getTarget, getBounds, reveal: revealSelection }}>
+        {children}
+      </PopoverScope.Provider>
     </div>
   )
 }
@@ -84,26 +104,21 @@ export default function SelectionBar({ isFloating }: SelectionBarProps) {
   useSelectionAnchor(canvas, setBox)
   if (!canvas || !box || !props?.kind) return null
 
-  const actions = <SelectionActions props={props} isWriting={isWriting} isDocked={!isFloating} />
-  if (isFloating) {
-    return (
-      <FloatingBar
-        canvas={canvas}
-        box={box}
-        kind={props.kind}
-        isTouchOnly={isWriting && !hasValue(props, 'fontSize')}
-      >
-        {actions}
-      </FloatingBar>
-    )
+  const getTarget = (): AnchorRect => {
+    const board = canvas.getElement().getBoundingClientRect()
+    const [left, top] = [board.left + box.left, board.top + box.top]
+    return { left, top, right: left + box.width, bottom: top + box.height }
   }
+  const actions = <SelectionActions props={props} isWriting={isWriting} isDocked={!isFloating} />
+  if (!isFloating) return <DockedBar getTarget={getTarget}>{actions}</DockedBar>
   return (
-    <div
-      role="toolbar"
-      aria-label={EDITOR_LABELS.selectionBar}
-      className={`${BAR_CLASS} max-w-full`}
+    <FloatingBar
+      canvas={canvas}
+      getTarget={getTarget}
+      kind={props.kind}
+      isTouchOnly={isWriting && !hasValue(props, 'fontSize')}
     >
       {actions}
-    </div>
+    </FloatingBar>
   )
 }

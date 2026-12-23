@@ -5,6 +5,7 @@ import Dialog from '../Dialog'
 import MenuButton from '../MenuButton'
 import NumberInput from '../NumberInput'
 import PopoverButton from '../PopoverButton'
+import { PopoverScope } from '../PopoverScope'
 
 const popover = (name: string) => screen.queryByRole('dialog', { name })
 const button = (name: string) => screen.getByRole('button', { name })
@@ -172,5 +173,35 @@ describe('Popover（小窓）', () => {
     await user.click(button('線'))
     expect(popover('線')).toBeInTheDocument()
     expect(editing).toHaveFocus()
+  })
+
+  describe('変えている要素を隠さない', () => {
+    const showIn = (reveal?: () => void) =>
+      render(
+        <PopoverScope.Provider value={{ getAvoid: () => new DOMRect(0, 0, 100, 100), reveal }}>
+          <PopoverButton label="線" face="線">
+            中身
+          </PopoverButton>
+        </PopoverScope.Provider>
+      )
+
+    it('ボードを動かす画面では、置く位置が決まってから、要素を見える所へ出す', async () => {
+      const user = userEvent.setup()
+      const reveal = vi.fn(() => {
+        // 位置が決まる前に動かすと、画面の左上にあるものとして動かしてしまう
+        expect(popover('線')?.style.opacity).toBe('')
+        expect(popover('線')).toHaveAttribute('data-overlay', 'float')
+      })
+      showIn(reveal)
+      await user.click(button('線'))
+      expect(reveal).toHaveBeenCalledTimes(1)
+    })
+
+    it('ほかの画面では、小窓をボードを隠すものとして数えない', async () => {
+      const user = userEvent.setup()
+      showIn()
+      await user.click(button('線'))
+      expect(popover('線')).not.toHaveAttribute('data-overlay')
+    })
   })
 })

@@ -49,7 +49,7 @@ export default function Menu({
 }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   const opener = at instanceof HTMLElement ? at : null
-  const style = useFloating(ref, () => rectOf(at), { side, align, gap: opener ? 6 : 0 })
+  const { style } = useFloating(ref, () => rectOf(at), { side, align, gap: opener ? 6 : 0 })
   useDismiss(ref, onClose, opener)
   const hasChecks = groups.flat().some((item) => item.isChecked !== undefined)
 

@@ -1,11 +1,10 @@
 'use client'
 
-import { useEffect } from 'react'
 import { XIcon } from '@/components/icons'
 import IconButton from '@/components/ui/IconButton'
+import { useRevealOnOpen } from '@/hooks/useRevealOnOpen'
 import { PANEL_LABELS } from '@/lib/editor/labels'
 import { togglePanel, type PanelSide } from '@/lib/editor/panels'
-import { revealSelection } from '@/lib/editor/reveal'
 import LeftPanel from './LeftPanel'
 import PropertiesPanel from './PropertiesPanel'
 
@@ -15,13 +14,7 @@ interface MobileSheetProps {
 
 // 狭い画面で、パネルを下から出す。上半分にボードを残し、変化を見ながら操作できるようにする
 export default function MobileSheet({ side }: MobileSheetProps) {
-  // ボードの高さが変わったあとに、選択中の要素を見える位置へ動かす
-  useEffect(() => {
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(revealSelection)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [side])
+  useRevealOnOpen(side)
 
   return (
     <section

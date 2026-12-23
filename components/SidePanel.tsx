@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { useRevealOnOpen } from '@/hooks/useRevealOnOpen'
 import type { PanelSide } from '@/lib/editor/panels'
 import { PANEL_LABELS } from '@/lib/editor/labels'
 
@@ -15,6 +16,7 @@ interface SidePanelProps {
 // ボードの左右に並べるパネル。境目をつまむと幅が変わる
 export default function SidePanel({ side, label, width, onResize, children }: SidePanelProps) {
   const isLeft = side === 'left'
+  useRevealOnOpen(side)
 
   const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return

@@ -13,7 +13,7 @@ const reveal = (box: SceneBox) => {
 }
 
 // jsdom は配置を計算しないため、画面上の位置を決めておく
-const addOverlay = (edge: 'top' | 'bottom', rect: [number, number, number, number]) => {
+const addOverlay = (edge: 'top' | 'bottom' | 'float', rect: [number, number, number, number]) => {
   const el = document.createElement('div')
   el.dataset.overlay = edge
   vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(...rect))
@@ -81,5 +81,36 @@ describe('revealBox（隠れている範囲を見える所へ動かす）', () =
     )
     addOverlay('top', [8, 8, 224, 40])
     expect(getClearArea(canvas).top).toBe(0)
+  })
+
+  describe('小窓が開いているとき', () => {
+    const small = { left: 300, top: 400, width: 100, height: 60 }
+
+    it('小窓の上へ出す', () => {
+      addOverlay('top', [0, 0, 800, 48])
+      addOverlay('float', [0, 350, 800, 200])
+      expect(reveal(small)).toEqual([0, -126])
+    })
+
+    it('上に入りきらなければ、近い方の横へ出す', () => {
+      addOverlay('float', [150, 20, 200, 500])
+      expect(reveal(small)).toEqual([66, 0])
+    })
+
+    it('もう横に見えていれば、動かさない', () => {
+      addOverlay('float', [0, 20, 290, 500])
+      expect(reveal(small)).toEqual([0, 0])
+    })
+
+    it('小窓の中から開いた小窓も、合わせてよける', () => {
+      addOverlay('float', [280, 450, 300, 60])
+      addOverlay('float', [280, 200, 300, 240])
+      expect(reveal(small)).toEqual([-136, 0])
+    })
+
+    it('どこにも入らない大きさのものは、動かさない', () => {
+      addOverlay('float', [100, 200, 600, 300])
+      expect(reveal({ left: 50, top: 150, width: 700, height: 400 })).toEqual([0, 0])
+    })
   })
 })
