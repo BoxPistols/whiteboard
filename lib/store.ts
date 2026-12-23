@@ -123,12 +123,15 @@ export interface CanvasStore
   // true の間は、1つ描いても選択ツールへ戻らず続けて描ける
   isToolLocked: boolean
   selectedObjectId: string | null
+  // カーソルの下にある要素。ボードでもレイヤー一覧でも、同じものを目立たせる
+  hoveredObjectId: string | null
   fabricCanvas: fabric.Canvas | null
   selectedObjectProps: ObjectProperties | null
   // true の間はリサイズで線幅・文字・矢じりも比例させる（Figma の K ツール）
   scaleMode: boolean
   setSelectedTool: (tool: Tool, options?: { isLocked?: boolean }) => void
   setSelectedObjectId: (id: string | null) => void
+  setHoveredObjectId: (id: string | null) => void
   setFabricCanvas: (canvas: fabric.Canvas | null) => void
   setSelectedObjectProps: (props: ObjectProperties | null) => void
   setScaleMode: (on: boolean) => void
@@ -185,6 +188,7 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
   selectedTool: 'select',
   isToolLocked: false,
   selectedObjectId: null,
+  hoveredObjectId: null,
   fabricCanvas: null,
   selectedObjectProps: null,
   scaleMode: false,
@@ -192,6 +196,7 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
     set({ selectedTool: tool, isToolLocked: isLocked, scaleMode: false }),
   setScaleMode: (on) => set({ scaleMode: on, ...(on && { selectedTool: 'select' }) }),
   setSelectedObjectId: (id) => set({ selectedObjectId: id }),
+  setHoveredObjectId: (id) => set({ hoveredObjectId: id }),
   setFabricCanvas: (canvas) => set({ fabricCanvas: canvas }),
   setSelectedObjectProps: (props) => set({ selectedObjectProps: props }),
   resetAll: () => {

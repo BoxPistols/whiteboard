@@ -9,6 +9,7 @@ import { useEraser } from './useEraser'
 import { useFrames } from './useFrames'
 import { useGrid } from './useGrid'
 import { useGroupEditing } from './useGroupEditing'
+import { useHoverOutline } from './useHoverOutline'
 import { useInlineText } from './useInlineText'
 import { useInteractionRules } from './useInteractionRules'
 import { useKeyboardReveal } from './useKeyboardReveal'
@@ -42,6 +43,7 @@ export const useBoard = (canvas: fabric.Canvas | null) => {
   useGroupEditing(canvas)
   useComponentEditScope(canvas)
   useSelectionGestures(canvas)
+  useHoverOutline(canvas)
   useInlineText(canvas)
   useKeyboardReveal(canvas)
 

@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { strokePoints } from '../canvas/paint'
 import { toScreen } from '../canvas/viewport'
 import { SELECTION_COLOR } from '../editor/uiColors'
 import { isFrame } from '../frames/frames'
@@ -71,13 +72,6 @@ export const showConnection = (canvas: fabric.Canvas, connection: Connection | n
   if (connection) hints.set(canvas, connection)
   else hints.delete(canvas)
   canvas.requestRenderAll()
-}
-
-const strokePoints = (ctx: CanvasRenderingContext2D, points: Point2D[]): void => {
-  ctx.beginPath()
-  points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)))
-  ctx.closePath()
-  ctx.stroke()
 }
 
 export const drawConnection = (canvas: fabric.Canvas, ctx: CanvasRenderingContext2D): void => {
