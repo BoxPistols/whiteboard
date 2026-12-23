@@ -474,8 +474,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
         targets,
         (o) => isUngroupable(o) && (!isFrame(o) || roots.includes(o))
       )
-      // フレームと中身を一緒に選んでいることがある
-      selectObjects(canvas, [...new Set(released)])
+      selectObjects(canvas, released)
       canvas.requestRenderAll()
       get().saveHistory()
     },
