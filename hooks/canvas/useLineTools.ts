@@ -9,6 +9,7 @@ import {
   showConnection,
   type Connection,
 } from '@/lib/connectors/connecting'
+import { stretchLine } from '@/lib/connectors/elbowConnector'
 import { addDraft, releaseDraft } from '@/lib/editor/drafts'
 import {
   finishTool,
@@ -26,7 +27,7 @@ import {
 import { createLinear, isLineTool } from '@/lib/editor/shapeFactory'
 import { showSnapGuides } from '@/lib/editor/snapGuides'
 import { boxOfPoints } from '@/lib/geometry/absolute'
-import { setLinearEndpoints, type Point2D } from '@/lib/geometry/linear'
+import type { Point2D } from '@/lib/geometry/linear'
 import { useCanvasStore } from '@/lib/store'
 
 interface Draft {
@@ -73,7 +74,7 @@ export const useLineTools = (canvas: fabric.Canvas | null) => {
       applyConnections(line, { start: settled.start, end: to })
       const free = to ? null : snapLineEnd(canvas, snap, e as MouseEvent, start, end)
       const point = free?.point ?? end
-      setLinearEndpoints(line, start, point)
+      stretchLine(line, start, point)
       showSnapGuides(canvas, free && { lines: free.guidesFor(boxOfPoints([start, point])) })
       draft.released = pointer
       showConnection(canvas, to)

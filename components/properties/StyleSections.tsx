@@ -2,7 +2,7 @@
 
 import ColorButton from '@/components/color/ColorButton'
 import { HEAD_OPTIONS } from '@/components/controls/HeadsControl'
-import { DASH_OPTIONS } from '@/components/controls/StrokeControl'
+import { DASH_OPTIONS, LINE_SHAPE_OPTIONS } from '@/components/controls/StrokeControl'
 import {
   MAX_FONT_SIZE,
   MIN_FONT_SIZE,
@@ -79,6 +79,14 @@ export function StrokeSection({ props }: SectionProps) {
           value={isDashed === undefined ? undefined : isDashed ? 'dashed' : 'solid'}
           onChange={(next) => update('isDashed', next === 'dashed')}
         />
+        {hasValue(props, 'lineShape') && (
+          <Segmented
+            label={STYLE_LABELS.lineShape}
+            options={LINE_SHAPE_OPTIONS}
+            value={sharedValue(props, 'lineShape')}
+            onChange={(shape) => update('lineShape', shape)}
+          />
+        )}
         {hasValue(props, 'heads') && (
           <Segmented
             label={STYLE_LABELS.heads}

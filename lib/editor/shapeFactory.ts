@@ -120,6 +120,7 @@ export const createLinear = (
       id: crypto.randomUUID(),
       type: 'arrow',
       heads,
+      ...(defaults.lineShape === 'elbow' && { elbow: { points: [] } }),
       baseFill: stroke,
       baseStroke: stroke,
       baseTheme: theme,

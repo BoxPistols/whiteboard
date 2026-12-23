@@ -1,7 +1,7 @@
 import type { fabric } from 'fabric'
 import { parseColor } from '../colorUtils'
 import { getOutline, getOutlinePoints } from '../connectors/connectorGeometry'
-import { getSceneEndpoints } from '../connectors/connectors'
+import { getScenePoints } from '../connectors/connectors'
 import { isLinearObject, type Point2D } from '../geometry/linear'
 import { getPathLines } from '../geometry/polyline'
 import { getLineLabelCorners } from '../label/lineLabel'
@@ -20,7 +20,7 @@ const close = (points: Point2D[]): Point2D[] => [...points, ...points.slice(0, 1
 
 // 線として見えている所。図形の縁・ペンの線・矢印（上の文字の範囲も含む）を、ボードの座標の折れ線で返す
 export const getVisibleLines = (obj: fabric.Object): Point2D[][] => {
-  if (isLinearObject(obj)) return [getSceneEndpoints(obj), close(getLineLabelCorners(obj))]
+  if (isLinearObject(obj)) return [getScenePoints(obj), close(getLineLabelCorners(obj))]
   if (obj.type === 'path') return getPathLines(obj)
   return [close(getOutlinePoints(getOutline(obj)))]
 }

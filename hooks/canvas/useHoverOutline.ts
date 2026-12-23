@@ -6,8 +6,9 @@ import { isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { toScreen } from '@/lib/canvas/viewport'
 import { isInstance } from '@/lib/components/nodePaths'
 import { getOutline, getOutlinePoints } from '@/lib/connectors/connectorGeometry'
-import { getSceneEndpoints } from '@/lib/connectors/connectors'
+import { getScenePoints } from '@/lib/connectors/connectors'
 import { COMPONENT_COLOR, SELECTION_COLOR } from '@/lib/editor/uiColors'
+import { roundCorners } from '@/lib/geometry/elbowPath'
 import { isLinearObject } from '@/lib/geometry/linear'
 import { getLineLabelCorners } from '@/lib/label/lineLabel'
 import { useCanvasStore } from '@/lib/store'
@@ -18,7 +19,9 @@ const LINE_WIDTH = 2
 
 const draw = (canvas: fabric.Canvas, target: fabric.Object): void => {
   const isLinear = isLinearObject(target)
-  const points = isLinear ? getSceneEndpoints(target) : getOutlinePoints(getOutline(target))
+  const points = isLinear
+    ? roundCorners(getScenePoints(target), target.data?.headScale)
+    : getOutlinePoints(getOutline(target))
   const label = isLinear ? getLineLabelCorners(target).map((p) => toScreen(canvas, p)) : []
   const ctx = canvas.getContext()
   ctx.save()

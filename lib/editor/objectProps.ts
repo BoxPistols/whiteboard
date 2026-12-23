@@ -1,7 +1,8 @@
 import type { fabric } from 'fabric'
 import type { ObjectProperties, SelectionKind } from '../store'
 import { getObjectSize, walkObjects } from '../geometry/resize'
-import { getLinearEndpoints, isLinearObject } from '../geometry/linear'
+import { boxOfPoints } from '../geometry/absolute'
+import { getLinearPoints, isArrowObject, isElbow, isLinearObject } from '../geometry/linear'
 import { hasLabelText, isSticky, resolveLabelFill } from '../label/shapeLabel'
 import { readTextStyle } from '../text/textStyle'
 import { isTextObject } from '../text/textTypes'
@@ -60,14 +61,12 @@ const readGroupColors = (group: fabric.Object): string[] => {
   return [...colors]
 }
 
-// 画面に表示する X/Y。グループ内なら親の左上から、線/矢印なら端点の左上から測る
+// 画面に表示する X/Y。グループ内なら親の左上から、線/矢印なら通り道の左上から測る
 // （fabric の left/top は、グループ内では親の中心、矢印では自身の中心が基準になっている）
 export const getDisplayPosition = (obj: fabric.Object): { left: number; top: number } => {
   let { left = 0, top = 0 } = obj
   if (isLinearObject(obj)) {
-    const [a, b] = getLinearEndpoints(obj)
-    left = Math.min(a.x, b.x)
-    top = Math.min(a.y, b.y)
+    ;({ left, top } = boxOfPoints(getLinearPoints(obj)))
   }
   const { group } = obj
   if (group?.type !== 'group') return { left, top }
@@ -95,6 +94,7 @@ const readStyle = (obj: fabric.Object, kind: SelectionKind): ObjectProperties =>
       obj.type === 'rect' && kind !== 'sticky' ? ((obj as fabric.Rect).rx ?? 0) : undefined,
     ...(kind !== 'frame' && readTextStyle(obj)),
     ...(kind === 'linear' && { heads: obj.type === 'line' ? 'none' : (obj.data?.heads ?? 'end') }),
+    ...(isArrowObject(obj) && { lineShape: isElbow(obj) ? 'elbow' : 'straight' }),
     ...(kind === 'frame' && { layout: obj.data?.layout ?? null }),
     tokenRefs,
   }
@@ -108,9 +108,10 @@ export const readObjectProps = (obj: fabric.Object): ObjectProperties => {
     kind,
     ...readStyle(obj, kind),
     ...getDisplayPosition(obj),
-    width: size.width,
+    // かぎ形の線は、折れ方が決まっていて、長さや向きを数値では決められない
+    width: isElbow(obj) ? undefined : size.width,
     height: kind === 'linear' ? undefined : size.height,
-    angle: obj.angle,
+    angle: isElbow(obj) ? undefined : obj.angle,
     opacity: obj.opacity,
     lockAspect: isAspectLocked(obj),
     isArrow: obj.data?.type === 'arrow',
@@ -135,6 +136,7 @@ const SHARED_KEYS = [
   'textAlign',
   'bold',
   'heads',
+  'lineShape',
   'opacity',
 ] as const
 

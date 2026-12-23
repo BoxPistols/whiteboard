@@ -1,11 +1,12 @@
 import { fabric } from 'fabric'
 import {
-  getLinearEndpoints,
   getLinearLength,
+  getLinearPoints,
   isArrowObject,
+  isElbow,
   isLinearObject,
-  setLinearEndpoints,
   setLinearLength,
+  setLinearPoints,
   type Point2D,
 } from './linear'
 import { createDial, fitFactors, MAX_FIT_STEPS, type Dial } from './fitFactors'
@@ -45,7 +46,8 @@ export interface GeometrySnapshot {
   labelFontSize: number
   minHeight?: number
   isTight?: boolean
-  endpoints?: [Point2D, Point2D]
+  // 線の通り道（まっすぐな線では両端だけ）
+  points?: Point2D[]
   children: GeometrySnapshot[]
   // 文字を囲む図形
   containerIndex: number
@@ -154,7 +156,7 @@ export const captureGeometry = (obj: fabric.Object): GeometrySnapshot => {
     labelFontSize: obj.data?.label?.fontSize ?? 0,
     minHeight: obj.data?.minHeight,
     isTight: obj.data?.isTight,
-    endpoints: kind === 'linear' ? getLinearEndpoints(obj) : undefined,
+    points: kind === 'linear' ? getLinearPoints(obj) : undefined,
     children,
     containerIndex: -1,
     frameIndex: -1,
@@ -361,6 +363,24 @@ const applyInFrame = (
   child.obj.setCoords()
 }
 
+// 線の通り道を (sx, sy) 倍に広げる。傾いたかぎ形の線は、折れる角度が崩れないよう、
+// 自身の軸方向の伸び率に置き換える
+const scaleLine = (points: Point2D[], sx: number, sy: number, angle: number): Point2D[] => {
+  const rad = (angle * Math.PI) / 180
+  const [cos, sin] = [Math.cos(rad), Math.sin(rad)]
+  const [ax, ay] = [Math.hypot(sx * cos, sy * sin), Math.hypot(sx * sin, sy * cos)]
+  const [first] = points
+  return points.map(({ x, y }) => {
+    const [dx, dy] = [x - first.x, y - first.y]
+    const along = (dx * cos + dy * sin) * ax
+    const across = (dy * cos - dx * sin) * ay
+    return {
+      x: first.x * sx + along * cos - across * sin,
+      y: first.y * sy + along * sin + across * cos,
+    }
+  })
+}
+
 const applyInGroup = (
   child: GeometrySnapshot,
   parent: GeometrySnapshot,
@@ -374,10 +394,9 @@ const applyInGroup = (
     applyInFrame(child, frame, parent, sx, sy)
     return
   }
-  if (child.kind === 'linear' && child.endpoints) {
+  if (child.kind === 'linear' && child.points) {
     scaleLineStyle(child, styleScale)
-    const [a, b] = child.endpoints
-    setLinearEndpoints(obj, { x: a.x * sx, y: a.y * sy }, { x: b.x * sx, y: b.y * sy })
+    setLinearPoints(obj, scaleLine(child.points, sx, sy, isElbow(obj) ? child.angle : 0))
     return
   }
 
@@ -438,11 +457,11 @@ export const applyResize = (
   const uniform = mode === 'scale' || isText
   const factor = Math.max(Math.abs(fx), 0.001)
   const factorY = uniform ? factor : Math.max(Math.abs(fy), 0.001)
-  if (snap.kind === 'linear' && snap.endpoints) {
+  if (snap.kind === 'linear' && snap.points) {
     if (mode === 'scale') scaleLineStyle(snap, factor)
-    const [a, b] = snap.endpoints
-    setLinearEndpoints(obj, a, b)
-    setLinearLength(obj, Math.hypot(b.x - a.x, b.y - a.y) * factor)
+    const [a] = snap.points
+    const grow = (p: Point2D) => ({ x: a.x + (p.x - a.x) * factor, y: a.y + (p.y - a.y) * factor })
+    setLinearPoints(obj, snap.points.map(grow))
   } else {
     applyOwnAxes(snap, factor, factorY, uniform ? factor : 1)
   }

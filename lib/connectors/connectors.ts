@@ -1,15 +1,19 @@
 import type { fabric } from 'fabric'
 import {
   getLinearEndpoints,
+  getLinearPoints,
   isArrowObject,
+  isElbow,
   isLinearObject,
   setLinearEndpoints,
+  setLinearPoints,
   type Point2D,
 } from '../geometry/linear'
 import { toParentPoint, toScenePoint } from '../geometry/absolute'
 import { internalsOf } from '../canvas/internals'
 import { parentGroupOf, refitAncestors } from '../groups/containers'
 import { getClosedFrames, getOpenGroupIds } from '../groups/groupEditing'
+import { rerouteElbow, type ConnectedTargets } from './elbowConnector'
 import type { ConnectorEnd, ConnectorEnds } from './connectorTypes'
 import { isTextObject } from '../text/textTypes'
 import {
@@ -96,6 +100,10 @@ export const getSceneEndpoints = (obj: fabric.Object): [Point2D, Point2D] => {
   return [toScenePoint(obj, a), toScenePoint(obj, b)]
 }
 
+// 線の通り道（ボードの座標）
+export const getScenePoints = (obj: fabric.Object): Point2D[] =>
+  getLinearPoints(obj).map((p) => toScenePoint(obj, p))
+
 export const setSceneEndpoints = (obj: fabric.Object, start: Point2D, end: Point2D): void =>
   setLinearEndpoints(obj, toParentPoint(obj, start), toParentPoint(obj, end))
 
@@ -111,7 +119,7 @@ const fixedPoint = (o: Outline, end: ConnectorEnd | undefined, gap = 0): Point2D
 export const routeEndpoints = (
   ends: ConnectorEnds,
   free: [Point2D, Point2D],
-  targets: { start: fabric.Object | null; end: fabric.Object | null },
+  targets: ConnectedTargets,
   heads: { start: boolean; end: boolean }
 ): [Point2D, Point2D] => {
   const from = targets.start && getOutline(targets.start)
@@ -140,6 +148,32 @@ export const headsOf = (obj: fabric.Object): { start: boolean; end: boolean } =>
   end: isArrowObject(obj) && obj.data?.heads !== 'none',
 })
 
+const redrawStraight = (
+  obj: fabric.Object,
+  ends: ConnectorEnds,
+  targets: ConnectedTargets
+): boolean => {
+  const current = getSceneEndpoints(obj)
+  const next = routeEndpoints(ends, current, targets, headsOf(obj))
+  if (distance(current[0], next[0]) < MOVE_EPSILON && distance(current[1], next[1]) < MOVE_EPSILON)
+    return false
+  setSceneEndpoints(obj, ...next)
+  return true
+}
+
+const redrawElbow = (
+  obj: fabric.Object,
+  ends: ConnectorEnds,
+  targets: ConnectedTargets
+): boolean => {
+  const heads = headsOf(obj)
+  const gaps = { start: heads.start ? HEAD_GAP : 0, end: heads.end ? HEAD_GAP : 0 }
+  const route = rerouteElbow(obj, ends, targets, gaps)
+  if (!route) return false
+  setLinearPoints(obj, route.points, route)
+  return true
+}
+
 // 線・矢印を、つながっている相手の現在位置に合わせて引き直す。変化があれば true
 export const rerouteConnector = (obj: fabric.Object, index: TargetIndex): boolean => {
   const ends = obj.data?.connect
@@ -149,11 +183,9 @@ export const rerouteConnector = (obj: fabric.Object, index: TargetIndex): boolea
     end: resolveTarget(obj, ends.end, index),
   }
   if (!targets.start && !targets.end) return false
-  const current = getSceneEndpoints(obj)
-  const next = routeEndpoints(ends, current, targets, headsOf(obj))
-  if (distance(current[0], next[0]) < MOVE_EPSILON && distance(current[1], next[1]) < MOVE_EPSILON)
+  if (!(isElbow(obj) ? redrawElbow(obj, ends, targets) : redrawStraight(obj, ends, targets))) {
     return false
-  setSceneEndpoints(obj, ...next)
+  }
   let parent = obj.group
   while (parent) {
     parent.dirty = true

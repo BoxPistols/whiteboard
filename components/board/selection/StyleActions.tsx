@@ -73,6 +73,9 @@ export default function StyleActions({ props, isWriting, isCompact }: StyleActio
           onChange={(width) => update('strokeWidth', width)}
           isDashed={sharedValue(props, 'isDashed')}
           onDashedChange={(isDashed) => update('isDashed', isDashed)}
+          hasShape={hasValue(props, 'lineShape')}
+          shape={sharedValue(props, 'lineShape')}
+          onShapeChange={(shape) => update('lineShape', shape)}
         />
       )}
       {!isWriting && hasValue(props, 'heads') && (

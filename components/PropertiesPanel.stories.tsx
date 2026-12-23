@@ -189,6 +189,7 @@ export const Arrow: Story = {
     height: undefined,
     ...STROKE,
     heads: 'end',
+    lineShape: 'straight',
   }),
 }
 

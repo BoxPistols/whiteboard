@@ -8,8 +8,9 @@ import {
   type Connection,
 } from '../connectors/connecting'
 import { setConnectorEnd } from '../connectors/connectors'
+import { stretchLine } from '../connectors/elbowConnector'
 import { boxOfPoints } from '../geometry/absolute'
-import { getLinearEndpoints, setLinearEndpoints, type Point2D } from '../geometry/linear'
+import { getLinearEndpoints, type Point2D } from '../geometry/linear'
 import { placeLineHandle } from './handles'
 import { createPointSnapper, getLineEnd, snapLineEnd, type PointSnapper } from './pointSnap'
 import { showSnapGuides } from './snapGuides'
@@ -61,7 +62,7 @@ export const createLineEndControl = (index: 0 | 1): fabric.Control =>
       const free = connection ? null : snapLineEnd(canvas, fixed.snap, e, fixed.point, end)
       const point = free?.point ?? end
       showSnapGuides(canvas, free && { lines: free.guidesFor(boxOfPoints([fixed.point, point])) })
-      setLinearEndpoints(obj, index === 0 ? point : fixed.point, index === 0 ? fixed.point : point)
+      stretchLine(obj, index === 0 ? point : fixed.point, index === 0 ? fixed.point : point)
       canvas.fire(ENDPOINT_MOVE_EVENT, { target: obj })
       return true
     },

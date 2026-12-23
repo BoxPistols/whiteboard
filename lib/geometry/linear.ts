@@ -1,9 +1,23 @@
 import { fabric } from 'fabric'
 import { createArrowPathData } from '../canvasUtils'
+import { routeFree, type Direction } from '../connectors/elbowRoute'
+import type { SceneBox } from './absolute'
+import { createElbowPathData } from './elbowPath'
 
 export interface Point2D {
   x: number
   y: number
+}
+
+// 両端から、線が出ていく向き
+interface ElbowDirections {
+  start?: Direction
+  end?: Direction
+}
+
+// かぎ形の線の道筋。points は、曲がる所を順に並べたもの（始点からの位置で、パスと同じ座標）
+export interface ElbowLine extends ElbowDirections {
+  points: Point2D[]
 }
 
 const MIN_LINEAR_LENGTH = 1
@@ -15,6 +29,7 @@ type PathCommand = [string, ...number[]]
 // fabric の型定義に無い内部 API を型付きで扱うためのビュー
 interface PathInternals {
   path: PathCommand[]
+  pathOffset: Point2D
   _setPath: (path: string, options: { left: number; top: number }) => void
 }
 
@@ -40,8 +55,34 @@ const rotate = (p: Point2D, degrees: number): Point2D => {
   }
 }
 
+// 線の形。elbow は、縦と横だけで折れるかぎ形
+export type LineShape = 'straight' | 'elbow'
+
+export const isElbow = (obj: fabric.Object): boolean => !!obj.data?.elbow?.points
+
+// 始点から終点までの、線の通り道（まっすぐな線では両端だけ）を、
+// オブジェクトの left/top と同じ座標系で返す
+export const getLinearPoints = (obj: fabric.Object): Point2D[] => {
+  const points = obj.data?.elbow?.points
+  if (!points) return getLinearEndpoints(obj)
+  const center = obj.getCenterPoint()
+  const { pathOffset } = pathOf(obj)
+  return points.map(({ x, y }) => {
+    const local = {
+      x: (x - pathOffset.x) * (obj.scaleX ?? 1) * (obj.flipX ? -1 : 1),
+      y: (y - pathOffset.y) * (obj.scaleY ?? 1) * (obj.flipY ? -1 : 1),
+    }
+    const r = rotate(local, obj.angle ?? 0)
+    return { x: center.x + r.x, y: center.y + r.y }
+  })
+}
+
 // 始点・終点を、オブジェクトの left/top と同じ座標系で返す
 export const getLinearEndpoints = (obj: fabric.Object): [Point2D, Point2D] => {
+  if (isElbow(obj)) {
+    const points = getLinearPoints(obj)
+    return [points[0], points[points.length - 1]]
+  }
   const center = obj.getCenterPoint()
   let start: Point2D
   let end: Point2D
@@ -68,12 +109,66 @@ export const getLinearEndpoints = (obj: fabric.Object): [Point2D, Point2D] => {
   return [toParent(start), toParent(end)]
 }
 
-// 始点・終点から線/矢印を組み直す。拡大率ではなく形状を更新するので線幅と矢じりは変形しない
-export const setLinearEndpoints = (obj: fabric.Object, start: Point2D, end: Point2D): void => {
+const RESET_TRANSFORM = { scaleX: 1, scaleY: 1, flipX: false, flipY: false, skewX: 0, skewY: 0 }
+
+// 線を、通り道の点から組み直す。まっすぐな線では、両端だけを使う。
+// かぎ形の線は、自身の傾きを保つ（傾いたグループを開いても、道筋が変わらないように）
+export const setLinearPoints = (
+  obj: fabric.Object,
+  points: Point2D[],
+  directions?: ElbowDirections
+): void => {
+  const [start] = points
+  if (!isElbow(obj)) {
+    setLinearEndpoints(obj, start, points[points.length - 1])
+    return
+  }
+  const { headScale = 1, heads, elbow } = obj.data ?? {}
+  const angle = obj.angle ?? 0
+  const local = points.map((p) => rotate({ x: p.x - start.x, y: p.y - start.y }, -angle))
+  const { start: startDirection, end: endDirection } = directions ?? elbow ?? {}
+  obj.data = {
+    ...obj.data,
+    elbow: {
+      points: local,
+      ...(startDirection && endDirection && { start: startDirection, end: endDirection }),
+    },
+  }
+  obj.set(RESET_TRANSFORM)
+  pathOf(obj)._setPath(createElbowPathData(local, headScale, heads), { left: 0, top: 0 })
+  const offset = rotate(pathOf(obj).pathOffset, angle)
+  obj.setPositionByOrigin(
+    new fabric.Point(start.x + offset.x, start.y + offset.y),
+    'center',
+    'center'
+  )
+  obj.dirty = true
+  obj.setCoords()
+}
+
+// 始点・終点から線/矢印を組み直す。拡大率ではなく形状を更新するので線幅と矢じりは変形しない。
+// かぎ形の線では、others をなるべく横切らない道筋を選び直す
+export const setLinearEndpoints = (
+  obj: fabric.Object,
+  start: Point2D,
+  end: Point2D,
+  others?: SceneBox[]
+): void => {
+  if (isElbow(obj)) {
+    const angle = obj.angle ?? 0
+    const [from, to] = [start, end].map((p) => rotate(p, -angle))
+    // 端の向きは、つながった図形に合わせて決め直す
+    obj.data = { ...obj.data, elbow: { points: [] } }
+    setLinearPoints(
+      obj,
+      routeFree(from, to, angle === 0 ? others : []).map((p) => rotate(p, angle))
+    )
+    return
+  }
   const dx = end.x - start.x
   const dy = end.y - start.y
   const center = new fabric.Point((start.x + end.x) / 2, (start.y + end.y) / 2)
-  obj.set({ scaleX: 1, scaleY: 1, flipX: false, flipY: false, skewX: 0, skewY: 0 })
+  obj.set(RESET_TRANSFORM)
   if (obj.type === 'line') {
     ;(obj as fabric.Line).set({ x1: start.x, y1: start.y, x2: end.x, y2: end.y, angle: 0 })
   } else {
@@ -120,4 +215,15 @@ export const setLinearLength = (obj: fabric.Object, length: number): void => {
   const current = Math.hypot(b.x - a.x, b.y - a.y)
   const dir = current > 0 ? { x: (b.x - a.x) / current, y: (b.y - a.y) / current } : { x: 1, y: 0 }
   setLinearEndpoints(obj, a, { x: a.x + dir.x * length, y: a.y + dir.y * length })
+}
+
+// 線の形を変える。両端の位置は変えない
+export const setLineShape = (obj: fabric.Object, shape: LineShape, others?: SceneBox[]): void => {
+  if (!isArrowObject(obj) || isElbow(obj) === (shape === 'elbow')) return
+  const [start, end] = getLinearEndpoints(obj)
+  const { elbow: _elbow, ...data } = obj.data ?? {}
+  // 古いデータの矢印はパスの形で見分けているため、形が変わっても矢印と分かるようにする
+  obj.data = { ...data, type: 'arrow', ...(shape === 'elbow' && { elbow: { points: [] } }) }
+  if (shape === 'elbow') obj.set({ angle: 0 })
+  setLinearEndpoints(obj, start, end, others)
 }

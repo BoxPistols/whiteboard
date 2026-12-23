@@ -3,7 +3,16 @@ import type { ObjectProperties } from '../store'
 import { recordInstanceResize } from '../components/instanceChanges'
 import type { StyleDefaults } from '../slices/styleDefaultsSlice'
 import { disconnect } from '../connectors/connectors'
-import { getLinearEndpoints, isLinearObject, setLinearEndpoints } from '../geometry/linear'
+import { getOtherBoxes } from '../connectors/elbowConnector'
+import {
+  getLinearEndpoints,
+  getLinearPoints,
+  isArrowObject,
+  isLinearObject,
+  setLinearPoints,
+  setLineShape,
+  type LineShape,
+} from '../geometry/linear'
 import {
   captureGeometry,
   refitGroupInPlace,
@@ -33,6 +42,7 @@ const STYLE_KEYS = new Set<PropertyKey>([
   'isDashed',
   'cornerRadius',
   'heads',
+  'lineShape',
 ])
 
 const setColor = (obj: fabric.Object, key: 'fill' | 'stroke', color: string, theme: Theme) => {
@@ -67,7 +77,13 @@ const setDashed = (obj: fabric.Object, isDashed: boolean): void => {
 const setHeads = (obj: fabric.Object, heads: LineHeads): void => {
   if (obj.data?.type !== 'arrow') return
   obj.data = { ...obj.data, heads }
-  setLinearEndpoints(obj, ...getLinearEndpoints(obj))
+  setLinearPoints(obj, getLinearPoints(obj))
+}
+
+const setShape = (obj: fabric.Object, shape: LineShape): void => {
+  if (isArrowObject(obj)) {
+    setLineShape(obj, shape, getOtherBoxes(obj, ...getLinearEndpoints(obj)))
+  }
 }
 
 // 幅か高さを変える。つまみを引いたときと同じく、線の太さや文字は変えない。
@@ -117,6 +133,7 @@ export const applyProperty = (
     if (!hasNoOutline(obj)) setStrokeWidth(obj, value as number)
   } else if (key === 'isDashed') setDashed(obj, value as boolean)
   else if (key === 'heads') setHeads(obj, value as LineHeads)
+  else if (key === 'lineShape') setShape(obj, value as LineShape)
   else if (key === 'cornerRadius') {
     if (obj.type === 'rect') (obj as fabric.Rect).set({ rx: Number(value), ry: Number(value) })
   } else if (key === 'width' || key === 'height') setSize(obj, key, value as number, isScale)
@@ -146,6 +163,7 @@ export const styleToRemember = (
   }
   if (kind === 'linear') {
     if (key === 'stroke' || key === 'fill') return { lineStroke: color }
+    if (key === 'lineShape') return { lineShape: value as LineShape }
     return key === 'strokeWidth' ? { lineWidth: size } : {}
   }
   if (kind === 'pen') {
