@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { getDimming } from '../canvas/renderHooks'
 import { boxToScreen } from '../canvas/viewport'
 import { SELECTION_TEXT_ON_DARK, SELECTION_TEXT_ON_LIGHT } from '../editor/uiColors'
 import { getSceneBox, type SceneBox } from '../geometry/absolute'
@@ -73,7 +74,7 @@ export const drawFrameTitles = (canvas: fabric.Canvas, ctx: CanvasRenderingConte
       ctx.save()
       ctx.font = TITLE_FONT
       ctx.fillStyle = isSelected ? selectedColor : color
-      ctx.globalAlpha = isSelected ? 1 : TITLE_OPACITY
+      ctx.globalAlpha = (isSelected ? 1 : TITLE_OPACITY) * getDimming(frame)
       ctx.fillText(
         fitTitle(ctx, frame.data?.name ?? '', Math.max(box.width, 1) + 0.5),
         box.left,

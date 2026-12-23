@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { FIRST_TOOLS, rememberTool, type ToolGroupId } from './editor/toolGroups'
 import type { Tool } from '@/types'
 import type { fabric } from 'fabric'
 import type { LineHeads } from './canvasUtils'
@@ -126,6 +127,8 @@ export interface CanvasStore
     ComponentsSlice,
     ComponentEditSlice {
   selectedTool: Tool
+  // まとめたボタン（図形・線）ごとの、最後に使ったツール
+  lastTools: Record<ToolGroupId, Tool>
   // true の間は、1つ描いても選択ツールへ戻らず続けて描ける
   isToolLocked: boolean
   selectedObjectId: string | null
@@ -186,6 +189,7 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
   ...createComponentsSlice(set, get, store),
   ...createComponentEditSlice(set, get, store),
   selectedTool: 'select',
+  lastTools: FIRST_TOOLS,
   isToolLocked: false,
   selectedObjectId: null,
   hoveredObjectId: null,
@@ -193,7 +197,12 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
   selectedObjectProps: null,
   scaleMode: false,
   setSelectedTool: (tool, { isLocked = false } = {}) =>
-    set({ selectedTool: tool, isToolLocked: isLocked, scaleMode: false }),
+    set((s) => ({
+      selectedTool: tool,
+      lastTools: rememberTool(s.lastTools, tool),
+      isToolLocked: isLocked,
+      scaleMode: false,
+    })),
   setScaleMode: (on) => set({ scaleMode: on, ...(on && { selectedTool: 'select' }) }),
   setSelectedObjectId: (id) => set({ selectedObjectId: id }),
   setHoveredObjectId: (id) => set({ hoveredObjectId: id }),

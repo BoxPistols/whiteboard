@@ -14,7 +14,8 @@ interface MobileSheetProps {
   side: PanelSide
 }
 
-// 狭い画面で、パネルを下から出す。上半分にボードを残し、変化を見ながら操作できるようにする
+// 狭い画面で、パネルを下から出す。上半分にボードを残し、変化を見ながら操作できるようにする。
+// 横にしたスマートフォンのように低い画面では、中身が見えるように少し高くする
 export default function MobileSheet({ side }: MobileSheetProps) {
   const ref = useRef<HTMLElement>(null)
   useRevealOnOpen(side)
@@ -24,7 +25,7 @@ export default function MobileSheet({ side }: MobileSheetProps) {
     <aside
       ref={ref}
       aria-label={side === 'left' ? PANEL_LABELS.leftPanel : PANEL_LABELS.properties}
-      className="relative h-[45dvh] flex-shrink-0 touch-pan-y border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
+      className="relative h-[45dvh] [@media(max-height:30rem)]:h-[60dvh] flex-shrink-0 touch-pan-y border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
     >
       {side === 'left' ? <LeftPanel /> : <PropertiesPanel />}
       <div className="absolute right-1 top-1 z-10">

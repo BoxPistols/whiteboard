@@ -2,12 +2,11 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { isInNestedFloating } from '@/lib/dom/floating'
 import { isPointerHeld } from '@/lib/canvas/pointerAction'
 import { isTypingTarget } from '@/lib/dom/focus'
+import { RENAME_KEY } from '@/lib/dom/keys'
 import { isExpanded, type LayerRowData } from '@/lib/editor/layerTree'
 import { isModalOpen } from '@/lib/editor/modals'
 import { useCanvasStore } from '@/lib/store'
 import { findRowElement, layerIdAt } from './layerElements'
-
-export const RENAME_KEY = 'F2'
 
 interface LayerKeysOptions {
   listRef: RefObject<HTMLElement | null>
@@ -44,7 +43,8 @@ export const useLayerKeys = ({ listRef, rows, onPick, onRename }: LayerKeysOptio
   // マウスで選んだ行にはフォーカスを残さないため、名前を変えるキーは一覧の外でも受け取る
   useEffect(() => {
     const handleRenameKey = (e: KeyboardEvent) => {
-      if (e.key !== RENAME_KEY || isTypingTarget(e.target) || isModalOpen()) return
+      if (e.defaultPrevented || e.key !== RENAME_KEY || isTypingTarget(e.target) || isModalOpen())
+        return
       const focused = layerIdAt(document.activeElement)
       const id = focused ?? (selectedLayerIds.length === 1 ? selectedLayerIds[0] : null)
       if (!id || !rows.some((r) => r.layer.id === id)) return

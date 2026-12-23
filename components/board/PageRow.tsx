@@ -8,12 +8,12 @@ import TextInput from '@/components/ui/TextInput'
 import { PAGE_GRIP_ATTRIBUTE, PAGE_ROW_ATTRIBUTE } from '@/hooks/pages/usePageDrag'
 import { useRenaming } from '@/hooks/useRenaming'
 import { isTypingTarget, keepBoardFocus } from '@/lib/dom/focus'
+import { RENAME_KEY } from '@/lib/dom/keys'
 import { focusNeighbor } from '@/lib/dom/focusReturn'
 import { PAGE_LABELS } from '@/lib/editor/labels'
 import { useCanvasStore } from '@/lib/store'
 
 const REMOVE_KEYS = new Set(['Delete', 'Backspace'])
-const RENAME_KEY = 'F2'
 const MOVE_STEPS: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 }
 const KEY_SHORTCUTS = 'Alt+ArrowUp Alt+ArrowDown F2 Delete'
 

@@ -1,11 +1,20 @@
 'use client'
 
+import { useState } from 'react'
 import { TokenIcon } from '@/components/icons'
 import type { MenuItem } from '@/components/ui/Menu'
 import MenuButton from '@/components/ui/MenuButton'
+import NameInput from '@/components/tokens/NameInput'
 import { getBoardTone } from '@/lib/editor/boardTone'
+import { EDITOR_LABELS } from '@/lib/editor/labels'
 import { useCanvasStore } from '@/lib/store'
-import { PROP_ALLOWED_TYPES, TOKEN_LABELS, type BindableProp } from '@/lib/tokens/tokenConstants'
+import {
+  BINDABLE_PROP_LABELS,
+  describeToken,
+  PROP_ALLOWED_TYPES,
+  TOKEN_LABELS,
+  type BindableProp,
+} from '@/lib/tokens/tokenConstants'
 import { resolveToken } from '@/lib/tokens/tokenResolver'
 import { readTokenPlaces } from '@/lib/tokens/tokenPlaces'
 import { withoutRemoved } from '@/lib/tokens/visibleTokens'
@@ -28,6 +37,27 @@ export default function TokenButton({ prop }: TokenButtonProps) {
     withoutRemoved(s.tokensData).tokens.find((t) => t.id === tokenId)
   )
   const isMissing = !!tokenId && !token
+  // 作った直後のトークン。後で見分けられるよう、その場で名前を付けられるようにする
+  const [namingId, setNamingId] = useState<string | null>(null)
+
+  if (token && token.id === namingId) {
+    const endNaming = () => setNamingId(null)
+    return (
+      <div className="w-[8.75rem] flex-shrink">
+        <NameInput
+          label={TOKEN_LABELS.name}
+          value={token.name}
+          isNaming
+          onRename={(name) => {
+            useCanvasStore.getState().updateToken(token.id, { name })
+            endNaming()
+          }}
+          onCancel={endNaming}
+          className="!h-7 !px-1.5 !text-xs"
+        />
+      </div>
+    )
+  }
 
   const getGroups = (): MenuItem[][] => {
     const state = useCanvasStore.getState()
@@ -39,7 +69,7 @@ export default function TokenButton({ prop }: TokenButtonProps) {
       .map((t) => ({
         id: t.id,
         label: t.name,
-        detail: places.get(t.id),
+        detail: places.get(t.id) ?? describeToken(t.name),
         isChecked: t.id === tokenId,
         color: t.type === 'color' ? String(resolveToken(tokensData, t.id, tone)) : undefined,
       }))
@@ -51,7 +81,7 @@ export default function TokenButton({ prop }: TokenButtonProps) {
   const select = (id: string) => {
     const { bindObjectProperty, unbindObjectProperty, createTokenFromSelection } =
       useCanvasStore.getState()
-    if (id === SAVE_ID) createTokenFromSelection(prop)
+    if (id === SAVE_ID) setNamingId(createTokenFromSelection(prop) ?? null)
     else if (id === UNBIND_ID) unbindObjectProperty(prop)
     else bindObjectProperty(prop, id)
   }
@@ -59,7 +89,9 @@ export default function TokenButton({ prop }: TokenButtonProps) {
   return (
     <MenuButton
       label={isMissing ? TOKEN_LABELS.missingToken : TOKEN_LABELS.bindToToken}
-      value={token?.name}
+      value={[BINDABLE_PROP_LABELS[prop], ...(token ? [token.name] : [])].join(
+        EDITOR_LABELS.separator
+      )}
       getGroups={getGroups}
       note={isMissing ? TOKEN_LABELS.missingToken : undefined}
       onSelect={select}

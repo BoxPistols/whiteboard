@@ -9,7 +9,7 @@ import { findStepPlace, getLayerTree, pickOutermost, type LayerPlace } from '@/l
 import { getShortcutLabel } from '@/lib/shortcuts'
 import { useCanvasStore } from '@/lib/store'
 import { findRowElement, layerIdAt, releaseFocus } from './layerElements'
-import { RENAME_KEY } from './useLayerKeys'
+import { RENAME_KEY } from '@/lib/dom/keys'
 import { selectFromList } from './useRevealSelection'
 
 // ボードと同じ操作は、ボードと同じ呼び方・同じ処理にする

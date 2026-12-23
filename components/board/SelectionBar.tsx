@@ -8,6 +8,7 @@ import { useIsWriting } from '@/hooks/canvas/useIsWriting'
 import { useSelectionAnchor } from '@/hooks/canvas/useSelectionAnchor'
 import { useElementWidth } from '@/hooks/useElementWidth'
 import { useFloating } from '@/hooks/useFloating'
+import { useHeldKey } from '@/hooks/useHeldKey'
 import { getViewBounds, type AnchorRect } from '@/lib/dom/placement'
 import { handleToolbarKeys } from '@/lib/dom/toolbarKeys'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
@@ -49,27 +50,41 @@ interface BarProps {
 interface FloatingBarProps extends BarProps {
   canvas: fabric.Canvas
   kind: SelectionKind
+  isWriting: boolean
   // 中身が「完了」だけのとき。Esc の無い、指で操作する端末でだけ出す
   isTouchOnly?: boolean
 }
 
 // 要素のそばに浮かせるバー
-function FloatingBar({ canvas, getTarget, kind, isTouchOnly, children }: FloatingBarProps) {
+function FloatingBar({
+  canvas,
+  getTarget,
+  kind,
+  isWriting,
+  isTouchOnly,
+  children,
+}: FloatingBarProps) {
   const ref = useRef<HTMLDivElement>(null)
   const boardWidth = useElementWidth(canvas.getElement())
   const getBounds = (): AnchorRect => {
     const { left, right, top, bottom } = canvas.getElement().getBoundingClientRect()
     // 部品の編集中は、上に出ている帯の「完了」も隠さない
     const area = getClearArea(canvas)
+    const limit = top + Math.max(TOP_INSET, area.top)
+    const target = getTarget()
+    // 上に入りきらないフレームでは、名前に重ねず、枠の中に出す
+    const isTight = target.top - FRAME_GAP - (ref.current?.offsetHeight ?? 0) < limit + MARGIN
     return {
       left,
       right,
-      top: top + Math.max(TOP_INSET, area.top),
+      top: kind === 'frame' && isTight ? Math.max(limit, target.top) : limit,
       // 下の道具が2段のときも、重ねない
       bottom: Math.min(bottom - BOTTOM_INSET, top + area.bottom),
     }
   }
   const isEditing = useCanvasStore((s) => !!s.componentEdit)
+  // Shift を押しながら選び足すときに、バーの下にある要素も押せるようにする
+  const isPassing = useHeldKey('Shift') && !isWriting
   const getClearBounds = (): AnchorRect => {
     const view = getViewBounds()
     const boardTop = canvas.getElement().getBoundingClientRect().top
@@ -89,7 +104,9 @@ function FloatingBar({ canvas, getTarget, kind, isTouchOnly, children }: Floatin
       {...BAR_PROPS}
       // ボードの幅に入りきらない分は、中で横に送る
       style={{ ...style, maxWidth: boardWidth - MARGIN * 2 }}
-      className={`fixed z-20 w-max ${BAR_CLASS} ${isTouchOnly ? 'hidden touch:flex' : ''}`}
+      className={`fixed z-20 w-max ${BAR_CLASS} ${isTouchOnly ? 'hidden touch:flex' : ''} ${
+        isPassing ? '!pointer-events-none !opacity-30 [&_*]:!pointer-events-none' : ''
+      }`}
     >
       {/* 部品の編集中は、上に出ている帯の「完了」を小窓で隠さない。
           描くたびに新しい値を渡し、バーが動いたら、開いている小窓も位置を合わせ直すようにする */}
@@ -128,6 +145,7 @@ interface SelectionBarProps {
 export default function SelectionBar({ isFloating }: SelectionBarProps) {
   const canvas = useCanvasStore((s) => s.fabricCanvas)
   const props = useCanvasStore((s) => s.selectedObjectProps)
+  const isRenaming = useCanvasStore((s) => s.isRenamingFrame)
   const [box, setBox] = useState<SceneBox | null>(null)
   const isWriting = useIsWriting(canvas)
   useSelectionAnchor(canvas, setBox)
@@ -137,12 +155,14 @@ export default function SelectionBar({ isFloating }: SelectionBarProps) {
   const actions = (
     <SelectionActions canvas={canvas} props={props} isWriting={isWriting} isDocked={!isFloating} />
   )
+  if (isFloating && isRenaming) return null
   if (!isFloating) return <DockedBar getTarget={getTarget}>{actions}</DockedBar>
   return (
     <FloatingBar
       canvas={canvas}
       getTarget={getTarget}
       kind={props.kind}
+      isWriting={isWriting}
       isTouchOnly={isWriting && !hasValue(props, 'fontSize')}
     >
       {actions}

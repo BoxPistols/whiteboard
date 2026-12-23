@@ -101,3 +101,24 @@ describe('SelectionBar（選んだ要素の操作バー）のキー操作', () =
     expect(document.body).toHaveFocus()
   })
 })
+
+describe('SelectionBar が、ほかの操作のじゃまをしない', () => {
+  it('Shift を押している間は、下にある要素を押せる', async () => {
+    const user = userEvent.setup()
+    render(<Board />)
+    draw(100)
+    await user.keyboard('{Shift>}')
+    expect(bar()).toHaveClass('!pointer-events-none')
+    await user.keyboard('{/Shift}')
+    expect(bar()).not.toHaveClass('!pointer-events-none')
+  })
+
+  it('フレームの名前を変えている間は出さない', () => {
+    render(<Board />)
+    draw(100)
+    act(() => useCanvasStore.getState().setIsRenamingFrame(true))
+    expect(screen.queryByRole('toolbar')).toBeNull()
+    act(() => useCanvasStore.getState().setIsRenamingFrame(false))
+    expect(bar()).toBeInTheDocument()
+  })
+})

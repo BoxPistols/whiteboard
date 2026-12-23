@@ -28,7 +28,7 @@ export const EDITOR_LABELS = {
   saveAsImage: 'PNG で保存',
   table: '表',
   connect: '矢印でつなぐ',
-  addToSelection: '選択に加える',
+  addToSelection: '選択に足す',
   removeFromSelection: '選択から外す',
   stopAutoLayout: '自動で並べるのをやめる',
   dissolveFrame: 'フレームを外す',
@@ -85,7 +85,7 @@ export const PANEL_LABELS = {
   notesHint: 'このページのメモ',
   behavior: '操作',
   nudge: 'Shift+矢印キーで動く幅',
-  autoTextColor: '背景に合わせて文字色を変える',
+  autoTextColor: '背景に合わせて文字の色を変える',
 } as const
 
 // レイヤーの一覧

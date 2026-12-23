@@ -30,6 +30,7 @@ import { focusBoard } from '@/lib/dom/focus'
 import { handleToolbarKeys } from '@/lib/dom/toolbarKeys'
 import { EDITOR_LABELS } from '@/lib/editor/labels'
 import { isStarterTool } from '@/lib/editor/starters'
+import { TOOL_GROUPS, type ToolGroupId } from '@/lib/editor/toolGroups'
 import { useCanvasStore } from '@/lib/store'
 import type { Tool } from '@/types'
 
@@ -38,19 +39,18 @@ interface ToolItem {
   Icon: ComponentType<IconProps>
 }
 
-const SHAPES: ToolItem[] = [
-  { tool: 'rectangle', Icon: RectangleIcon },
-  { tool: 'circle', Icon: CircleIcon },
-  { tool: 'diamond', Icon: DiamondIcon },
-  { tool: 'triangle', Icon: TriangleIcon },
-]
-const LINES: ToolItem[] = [
-  { tool: 'arrow', Icon: ArrowIcon },
-  { tool: 'line', Icon: LineIcon },
-]
+const GROUP_ICONS: Partial<Record<Tool, ComponentType<IconProps>>> = {
+  rectangle: RectangleIcon,
+  circle: CircleIcon,
+  diamond: DiamondIcon,
+  triangle: TriangleIcon,
+  arrow: ArrowIcon,
+  line: LineIcon,
+}
 
 // 狭い画面でも1列に収まるよう、ボタンの幅は縮められるようにする
-const TOOL_CLASS = 'touch:!min-w-0 touch:w-11 touch:!flex-shrink'
+const TOOL_CLASS =
+  'touch:!min-w-0 touch:w-11 touch:!flex-shrink [@media(pointer:fine)]:[@container_(max-width:22rem)]:w-10 [@container_(max-width:22rem)]:!min-w-0 [@container_(max-width:22rem)]:!flex-shrink'
 
 // ツールを固定していることを示す印
 const LockBadge = () => <LockIcon size={10} className="absolute right-1 top-1" />
@@ -91,29 +91,25 @@ function ToolButton({ tool, Icon }: ToolItem) {
 }
 
 interface ToolGroupProps {
-  label: string
-  items: ToolItem[]
+  group: ToolGroupId
 }
 
 // 似たツールをまとめたボタン。押すと前回使ったものを選び、ほかの候補を上に出す
-function ToolGroup({ label, items }: ToolGroupProps) {
+function ToolGroup({ group }: ToolGroupProps) {
+  const label = EDITOR_LABELS[group]
+  const tools: readonly Tool[] = TOOL_GROUPS[group]
   const selectedTool = useSelectedTool()
   const isLocked = useCanvasStore((s) => s.isToolLocked)
   const setSelectedTool = useCanvasStore((s) => s.setSelectedTool)
   const textOf = useShortcutText()
-  const [last, setLast] = useState(items[0])
+  const last = useCanvasStore((s) => s.lastTools[group])
   const [opener, setOpener] = useState<HTMLElement | null>(null)
-  const active = items.find((item) => item.tool === selectedTool)
-  const { tool: shownTool, Icon } = active ?? last
+  const isActive = !!selectedTool && tools.includes(selectedTool)
+  const Icon = GROUP_ICONS[last] ?? RectangleIcon
   const value = [
-    textOf(`setTool:${shownTool}`).label,
-    ...(active && isLocked ? [EDITOR_LABELS.lockTool] : []),
+    textOf(`setTool:${last}`).label,
+    ...(isActive && isLocked ? [EDITOR_LABELS.lockTool] : []),
   ].join(EDITOR_LABELS.separator)
-
-  // キーで選んだときも、次に押したときに同じツールが出るようにする
-  useEffect(() => {
-    if (active) setLast(active)
-  }, [active])
 
   // 小窓を開いたまま、キーなどでほかのツールに変えたら閉じる
   const openedTool = useRef<Tool | null>(null)
@@ -130,8 +126,8 @@ function ToolGroup({ label, items }: ToolGroupProps) {
   }, [opener, selectedTool])
 
   const toggle = (e: MouseEvent<HTMLElement>) => {
-    openedTool.current = shownTool
-    if (!active) setSelectedTool(last.tool)
+    openedTool.current = last
+    if (!isActive) setSelectedTool(last)
     setOpener(opener ? null : e.currentTarget)
   }
   const choose = (tool: Tool) => {
@@ -148,7 +144,7 @@ function ToolGroup({ label, items }: ToolGroupProps) {
         value={value}
         size="lg"
         tone="solid"
-        isActive={!!active}
+        isActive={isActive}
         aria-haspopup="dialog"
         aria-expanded={!!opener}
         hasTip={!opener}
@@ -157,7 +153,7 @@ function ToolGroup({ label, items }: ToolGroupProps) {
       >
         <Icon />
         <ChevronDownIcon size={10} className="absolute bottom-0.5 right-0.5 rotate-180" />
-        {active && isLocked && <LockBadge />}
+        {isActive && isLocked && <LockBadge />}
       </IconButton>
       {opener && (
         <Popover
@@ -168,24 +164,27 @@ function ToolGroup({ label, items }: ToolGroupProps) {
           onClose={() => setOpener(null)}
           className="flex items-center gap-0.5 !p-1"
         >
-          {items.map(({ tool, Icon: ItemIcon }) => (
-            <IconButton
-              key={tool}
-              label={textOf(`setTool:${tool}`).label}
-              shortcut={textOf(`setTool:${tool}`).keys}
-              size="lg"
-              isActive={tool === selectedTool}
-              onClick={() => choose(tool)}
-            >
-              <ItemIcon />
-            </IconButton>
-          ))}
+          {tools.map((tool) => {
+            const ItemIcon = GROUP_ICONS[tool] ?? RectangleIcon
+            return (
+              <IconButton
+                key={tool}
+                label={textOf(`setTool:${tool}`).label}
+                shortcut={textOf(`setTool:${tool}`).keys}
+                size="lg"
+                isActive={tool === selectedTool}
+                onClick={() => choose(tool)}
+              >
+                <ItemIcon />
+              </IconButton>
+            )
+          })}
           <span className="mx-0.5 h-6 w-px bg-line" />
           <IconButton
             label={EDITOR_LABELS.lockTool}
             size="lg"
             isActive={isLocked}
-            onClick={() => setSelectedTool((active ?? last).tool, { isLocked: !isLocked })}
+            onClick={() => setSelectedTool(last, { isLocked: !isLocked })}
           >
             <LockIcon size={18} />
           </IconButton>
@@ -243,8 +242,8 @@ export default function Toolbar({ isRoomy = true }: ToolbarProps) {
       )}
       <Divider />
       <ToolButton tool="sticky" Icon={StickyIcon} />
-      <ToolGroup label={EDITOR_LABELS.shapes} items={SHAPES} />
-      <ToolGroup label={EDITOR_LABELS.lines} items={LINES} />
+      <ToolGroup group="shapes" />
+      <ToolGroup group="lines" />
       <ToolButton tool="text" Icon={TextIcon} />
       <ToolButton tool="pencil" Icon={PencilIcon} />
       <ToolButton tool="eraser" Icon={EraserIcon} />

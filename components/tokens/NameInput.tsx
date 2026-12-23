@@ -9,6 +9,8 @@ interface NameInputProps {
   // 作った直後は、名前をすぐ打てるようにする
   isNaming?: boolean
   onRename: (name: string) => void
+  // 変えずに終えたとき
+  onCancel?: () => void
   className?: string
 }
 
@@ -18,6 +20,7 @@ export default function NameInput({
   value,
   isNaming = false,
   onRename,
+  onCancel,
   className,
 }: NameInputProps) {
   const ref = useRef<HTMLDivElement>(null)
@@ -36,6 +39,7 @@ export default function NameInput({
         value={value}
         isAutoFocus={isNaming}
         onCommit={onRename}
+        onCancel={onCancel}
         className={className}
       />
     </div>

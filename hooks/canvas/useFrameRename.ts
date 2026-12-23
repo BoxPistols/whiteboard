@@ -3,6 +3,7 @@ import type { fabric } from 'fabric'
 import { FRAME_RENAME_EVENT, isScreenRender, listen } from '@/lib/canvas/events'
 import { getTitleBox } from '@/lib/frames/frameTitle'
 import type { SceneBox } from '@/lib/geometry/absolute'
+import { useCanvasStore } from '@/lib/store'
 
 interface RenamingFrame {
   frame: fabric.Object
@@ -18,6 +19,15 @@ export const useFrameRename = (canvas: fabric.Canvas | null) => {
   const [renaming, setRenaming] = useState<RenamingFrame | null>(null)
   const close = useCallback(() => setRenaming(null), [])
   const frame = renaming?.frame
+  const isRenaming = !!renaming
+
+  // 入力欄に、操作バーが重ならないようにする
+  useEffect(() => {
+    if (!isRenaming) return
+    const { setIsRenamingFrame } = useCanvasStore.getState()
+    setIsRenamingFrame(true)
+    return () => setIsRenamingFrame(false)
+  }, [isRenaming])
 
   useEffect(() => {
     if (!canvas) return

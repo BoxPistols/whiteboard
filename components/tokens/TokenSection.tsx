@@ -59,6 +59,7 @@ export default function TokenSection({ usage, tokens, newId, onNewIdChange }: To
           {usage && (
             <IconButton
               label={target ? TOKEN_LABELS.createFromSelection : TOKEN_LABELS.addToken}
+              value={usage.label}
               size="sm"
               tipSide="bottom"
               tipAlign="end"

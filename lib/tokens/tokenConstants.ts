@@ -46,7 +46,7 @@ export const TOKEN_TYPE_LABELS: Record<TokenType, string> = {
 export const TOKEN_LABELS = {
   panelTitle: 'デザイントークン',
   // パネル
-  empty: '色や大きさに名前を付けて使う',
+  empty: '色や大きさに名前を付け、使っている所をまとめて変える',
   addStarter: '基本セットを追加',
   manage: '一覧を編集',
   // 案内。折り返すと行の位置がずれるため、いちばん狭いパネルでも1行に収まる長さにする
@@ -105,7 +105,7 @@ export const MODE_LABELS: Partial<Record<ModeId, string>> = {
 export const BINDABLE_PROP_LABELS: Record<BindableProp, string> = {
   fill: '塗り',
   stroke: '線',
-  textFill: '文字色',
+  textFill: '文字の色',
   strokeWidth: '線の太さ',
   fontSize: '文字の大きさ',
   cornerRadius: '角丸',
@@ -169,27 +169,39 @@ export const TOKEN_USAGES: readonly TokenUsageSpec[] = [
 // 用途の決まっていない大きさのトークンを、当てられる項目
 export const SIZE_PROPS: readonly BindableProp[] = ['cornerRadius', 'strokeWidth', 'fontSize']
 
-type StarterToken = { name: string; type: TokenType; light: string | number; dark?: string }
+interface StarterToken {
+  name: string
+  // 何に使うものか。名前は、ほかのデザインツールと受け渡しやすい英語のままにして、一覧で添える
+  label: string
+  type: TokenType
+  light: string | number
+  dark?: string
+}
 
 // すぐ使い始めるための最小セット
 export const STARTER_TOKENS: StarterToken[] = [
-  { name: 'color/primary', type: 'color', light: '#2563eb', dark: '#60a5fa' },
-  { name: 'color/surface', type: 'color', light: '#f3f4f6', dark: '#1f2937' },
-  { name: 'color/border', type: 'color', light: '#9ca3af', dark: '#6b7280' },
-  { name: 'color/text', type: 'color', light: '#111827', dark: '#f9fafb' },
-  { name: 'color/success', type: 'color', light: '#15803d', dark: '#4ade80' },
-  { name: 'color/warning', type: 'color', light: '#b45309', dark: '#fbbf24' },
-  { name: 'color/danger', type: 'color', light: '#b91c1c', dark: '#f87171' },
-  { name: 'radius/sm', type: 'dimension', light: 4 },
-  { name: 'radius/md', type: 'dimension', light: 8 },
-  { name: 'radius/lg', type: 'dimension', light: 16 },
-  { name: 'border/thin', type: 'dimension', light: 1 },
-  { name: 'border/regular', type: 'dimension', light: 2 },
-  { name: 'border/bold', type: 'dimension', light: 4 },
-  { name: 'font/body', type: 'dimension', light: 16 },
-  { name: 'font/title', type: 'dimension', light: 24 },
-  { name: 'font/heading', type: 'dimension', light: 40 },
+  { name: 'color/primary', label: 'おもな色', type: 'color', light: '#2563eb', dark: '#60a5fa' },
+  { name: 'color/surface', label: '面', type: 'color', light: '#f3f4f6', dark: '#1f2937' },
+  { name: 'color/border', label: '枠線', type: 'color', light: '#9ca3af', dark: '#6b7280' },
+  { name: 'color/text', label: '文字', type: 'color', light: '#111827', dark: '#f9fafb' },
+  { name: 'color/success', label: '成功', type: 'color', light: '#15803d', dark: '#4ade80' },
+  { name: 'color/warning', label: '注意', type: 'color', light: '#b45309', dark: '#fbbf24' },
+  { name: 'color/danger', label: '危険', type: 'color', light: '#b91c1c', dark: '#f87171' },
+  { name: 'radius/sm', label: '小さめ', type: 'dimension', light: 4 },
+  { name: 'radius/md', label: 'ふつう', type: 'dimension', light: 8 },
+  { name: 'radius/lg', label: '大きめ', type: 'dimension', light: 16 },
+  { name: 'border/thin', label: '細い', type: 'dimension', light: 1 },
+  { name: 'border/regular', label: 'ふつう', type: 'dimension', light: 2 },
+  { name: 'border/bold', label: '太い', type: 'dimension', light: 4 },
+  { name: 'font/body', label: '本文', type: 'dimension', light: 16 },
+  { name: 'font/title', label: '小見出し', type: 'dimension', light: 24 },
+  { name: 'font/heading', label: '見出し', type: 'dimension', light: 40 },
 ]
+
+const STARTER_LABELS = new Map(STARTER_TOKENS.map(({ name, label }) => [name, label]))
+
+// 基本セットのトークンが、何に使うものか
+export const describeToken = (name: string): string | undefined => STARTER_LABELS.get(name)
 
 // 既定の各型のデフォルト値（新規トークン作成時の初期値）
 export const TOKEN_TYPE_DEFAULT_VALUE: Record<TokenType, string | number> = {

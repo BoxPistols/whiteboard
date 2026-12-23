@@ -109,7 +109,7 @@ describe('TokensPanel', () => {
     expect(row('color/primary')).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('色は、塗り・線・文字色のどこに当てるかを選べる', async () => {
+  it('色は、塗り・線・文字の色のどこに当てるかを選べる', async () => {
     const user = userEvent.setup()
     store().addStarterTokens()
     const rect = addRect()
@@ -180,7 +180,7 @@ describe('TokensPanel', () => {
     const rect = addRect()
     render(<TokensPanel />)
     await user.click(
-      section('角丸').getByRole('button', { name: TOKEN_LABELS.createFromSelection })
+      section('角丸').getByRole('button', { name: `${TOKEN_LABELS.createFromSelection}: 角丸` })
     )
     const token = tokenNamed('radius/custom-1')
     expect(token?.values).toEqual({ light: 6, dark: 6 })
@@ -196,7 +196,9 @@ describe('TokensPanel', () => {
     const user = userEvent.setup()
     store().addStarterTokens()
     render(<TokensPanel />)
-    await user.click(section('線の太さ').getByRole('button', { name: TOKEN_LABELS.addToken }))
+    await user.click(
+      section('線の太さ').getByRole('button', { name: `${TOKEN_LABELS.addToken}: 線の太さ` })
+    )
     expect(tokenNamed('border/custom-1')?.values).toEqual({ light: 2, dark: 2 })
     const name = () => within(editor()!).getByRole('textbox', { name: TOKEN_LABELS.name })
     await user.clear(name())
@@ -213,7 +215,9 @@ describe('TokensPanel', () => {
     store().addStarterTokens()
     render(<TokensPanel />)
     const before = store().tokensData
-    await user.click(section('角丸').getByRole('button', { name: TOKEN_LABELS.addToken }))
+    await user.click(
+      section('角丸').getByRole('button', { name: `${TOKEN_LABELS.addToken}: 角丸` })
+    )
     const after = store().tokensData
     expect(editor()).toBeInTheDocument()
 
@@ -228,7 +232,7 @@ describe('TokensPanel', () => {
     const user = userEvent.setup()
     store().addStarterTokens()
     render(<TokensPanel />)
-    const add = section('角丸').getByRole('button', { name: TOKEN_LABELS.addToken })
+    const add = section('角丸').getByRole('button', { name: `${TOKEN_LABELS.addToken}: 角丸` })
     act(() => add.focus())
     await user.keyboard('{Enter}')
     expect(within(editor()!).getByRole('textbox', { name: TOKEN_LABELS.name })).toHaveFocus()
@@ -258,7 +262,7 @@ describe('TokensPanel', () => {
     await user.keyboard('{Enter}')
     expect(tokenNamed('color/only')).toBeUndefined()
     expect(
-      section('色').getByRole('button', { name: TOKEN_LABELS.createFromSelection })
+      section('色').getByRole('button', { name: `${TOKEN_LABELS.createFromSelection}: 色` })
     ).toHaveFocus()
   })
 

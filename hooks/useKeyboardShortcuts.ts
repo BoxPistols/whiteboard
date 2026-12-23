@@ -3,6 +3,7 @@ import type { fabric } from 'fabric'
 import { isPointerActionActive, isPointerHeld } from '@/lib/canvas/pointerAction'
 import { runCommand } from '@/lib/commands/commands'
 import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
+import { MODIFIER_KEYS } from '@/lib/dom/keys'
 import { isInPanelByKey } from '@/lib/dom/focusReturn'
 import { isImeKey } from '@/lib/dom/ime'
 import { isModalOpen } from '@/lib/editor/modals'
@@ -18,7 +19,6 @@ const TYPING_ACTIONS = new Set(['zoomIn', 'zoomOut', 'resetZoom'])
 const WRITING_ACTIONS = new Set([...TYPING_ACTIONS, 'undo', 'redo', 'toggleBold'])
 // ボタンなどにフォーカスがあるときは、その部品の操作に使うキー
 const CONTROL_KEYS = new Set(['Enter', ' ', 'Tab'])
-const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'])
 const FUNCTION_KEY = /^F\d+$/
 // 押し続けたときに、繰り返してよい操作
 const REPEATABLE = /^(nudge:|undo$|redo$|zoomIn$|zoomOut$|selectNext$|selectPrevious$)/
@@ -45,7 +45,7 @@ const getTypingActions = (
 
 // 書いている文字へキーを渡す。文字は入力欄へそのまま入り、矢印や Esc は fabric が処理する
 const passToEditor = (editor: fabric.IText, e: KeyboardEvent): void => {
-  if (e.repeat || MODIFIER_KEYS.has(e.key) || isControlKey(e)) return
+  if (e.repeat || MODIFIER_KEYS.has(e.key) || e.key === 'CapsLock' || isControlKey(e)) return
   focusEditor(editor)
   editor.onKeyDown(e)
 }

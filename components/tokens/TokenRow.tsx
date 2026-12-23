@@ -8,7 +8,12 @@ import { keepBoardFocus } from '@/lib/dom/focus'
 import { focusNeighbor } from '@/lib/dom/focusReturn'
 import { getBoardTone } from '@/lib/editor/boardTone'
 import { useCanvasStore } from '@/lib/store'
-import { TOKEN_LABELS, type BindableProp, type TokenUsageSpec } from '@/lib/tokens/tokenConstants'
+import {
+  describeToken,
+  TOKEN_LABELS,
+  type BindableProp,
+  type TokenUsageSpec,
+} from '@/lib/tokens/tokenConstants'
 import { splitTokenName } from '@/lib/tokens/tokenNames'
 import { readTokenPlaces } from '@/lib/tokens/tokenPlaces'
 import type { DesignToken } from '@/lib/tokens/tokenTypes'
@@ -49,8 +54,9 @@ function TokenRow({ token, usage, target, isNew, onNewIdChange }: TokenRowProps)
   const isApplied = useCanvasStore(
     (s) => !!target && s.selectedObjectProps?.tokenRefs?.[target] === token.id
   )
-  // 同じ名前が並ぶときだけ、コレクションの名前を添える
+  // 同じ名前が並ぶときは分類の名前を、基本セットのものには用途を添える
   const place = useCanvasStore((s) => readTokenPlaces(s.tokensData).get(token.id))
+  const detail = place ?? describeToken(token.name)
   const { bindObjectProperty, unbindObjectProperty, removeToken } = useCanvasStore.getState()
   const [editing, setEditing] = useState<Editing | null>(null)
   const editRef = useRef<HTMLButtonElement>(null)
@@ -113,8 +119,8 @@ function TokenRow({ token, usage, target, isNew, onNewIdChange }: TokenRowProps)
         {usage && <TokenSample usage={usage.id} value={value} />}
         {/* 見出しで分かる先頭（color/ など）は省き、違いのある部分を見せる */}
         <span className="min-w-0 flex-1 truncate text-sm">{isPrefixKnown ? rest : token.name}</span>
-        {place && (
-          <span className="max-w-[40%] flex-shrink-0 truncate text-xs text-sub">{place}</span>
+        {detail && (
+          <span className="max-w-[40%] flex-shrink-0 truncate text-xs text-sub">{detail}</span>
         )}
         {isApplied && <CheckIcon size={14} className="flex-shrink-0 text-accent-ink" />}
         <span className="flex-shrink-0 text-xs tabular-nums text-sub">

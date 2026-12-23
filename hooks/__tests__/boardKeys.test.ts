@@ -1,6 +1,7 @@
 import { fireEvent, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fabric } from 'fabric'
+import { FLOATING_ATTRIBUTE } from '@/lib/dom/floating'
 import { createBoxShape, type DrawStyle } from '@/lib/editor/shapeFactory'
 import { useCanvasStore } from '@/lib/store'
 import { setupCanvasContext } from '@/tests/canvasContext'
@@ -100,6 +101,19 @@ describe('パネルの中にフォーカスがあるときのキー', () => {
     fireEvent.keyDown(row, { key: 'ArrowRight' })
     expect(canvas.getObjects()).toEqual([obj])
     expect(obj.left).toBe(100)
+  })
+
+  it('パネルから開いた小窓の中でも、ボードの要素には効かない', () => {
+    mockFocusVisible(true)
+    const obj = addShape(100)
+    const popover = document.body.appendChild(document.createElement('div'))
+    popover.setAttribute(FLOATING_ATTRIBUTE, '')
+    const button = popover.appendChild(document.createElement('button'))
+    button.focus()
+    fireEvent.keyDown(button, { key: 'Delete' })
+    fireEvent.keyDown(button, { key: 'ArrowDown' })
+    expect(canvas.getObjects()).toEqual([obj])
+    expect(obj.top).toBe(100)
   })
 
   it('レイヤーの行の上では、Delete で消せる', () => {

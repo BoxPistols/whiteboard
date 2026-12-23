@@ -29,6 +29,9 @@ const dropLooseMark = (obj: fabric.Object): void => {
 
 // フレーム（中の要素と一緒に動く枠）と、中身の自動配置を扱うスライス。
 export interface FramesSlice {
+  // 見出しの上で、フレームの名前を変えている途中か
+  isRenamingFrame: boolean
+  setIsRenamingFrame: (isRenaming: boolean) => void
   // 描いたフレームを加える。完全に囲まれた要素は、その中身になる
   addFrame: (frame: fabric.Object) => void
   // 選択中の要素を囲むフレームを作る。layout を渡すと、中を自動で並べる
@@ -45,6 +48,8 @@ export interface FramesSlice {
 }
 
 export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> = (set, get) => ({
+  isRenamingFrame: false,
+  setIsRenamingFrame: (isRenaming) => set({ isRenamingFrame: isRenaming }),
   addFrame: (frame) => {
     const { fabricCanvas: canvas } = get()
     if (!canvas) return

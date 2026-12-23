@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
+import { MODIFIER_KEYS } from '@/lib/dom/keys'
 import { refreshPointerAction } from '@/lib/canvas/pointerAction'
-
-const MODIFIER_KEYS = new Set(['Shift', 'Alt', 'Control', 'Meta'])
 
 // 引いている・描いている途中に Shift・Alt・⌘ を押したり離したりしたら、手を動かさなくても形に表す
 export const useModifierKeys = (canvas: fabric.Canvas | null) => {

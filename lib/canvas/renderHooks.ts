@@ -25,6 +25,9 @@ export const setDimmer = (canvas: fabric.StaticCanvas, predicate: Predicate | nu
 const isDimmed = (obj: fabric.Object): boolean =>
   faded.has(obj) || (!!obj.canvas && !obj.group && !!dimmers.get(obj.canvas)?.(obj))
 
+// 画面でだけ薄く見せる分の濃さ（薄くしないときは 1）
+export const getDimming = (obj: fabric.Object): number => (isDimmed(obj) ? FADED_OPACITY : 1)
+
 // 書き出し用の画像など、薄表示を含めたくない描画に使う
 export const withoutDimming = <T>(canvas: fabric.StaticCanvas, run: () => T): T => {
   const current = dimmers.get(canvas)

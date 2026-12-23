@@ -86,6 +86,7 @@ function StructureActions({ props }: StructureActionsProps) {
       <>
         <InstanceActions props={props} />
         <Section>
+          <CommandButton id="group" Icon={GroupIcon} />
           <PopoverButton
             label={STYLE_LABELS.arrange}
             side="top"
@@ -97,7 +98,6 @@ function StructureActions({ props }: StructureActionsProps) {
               onAlign={(mode) => runCommand(`align:${mode}`)}
             />
           </PopoverButton>
-          <CommandButton id="group" Icon={GroupIcon} />
           {/* 同じ部品だけを選んでいるときは、「部品にする」を「編集」と取り違えないよう「その他」に任せる */}
           {!isEditing && !componentId && (
             <CommandButton id="createComponent" Icon={ComponentIcon} />

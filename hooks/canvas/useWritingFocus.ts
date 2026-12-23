@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { isInFloating } from '@/lib/dom/floating'
+import { MODIFIER_KEYS } from '@/lib/dom/keys'
 import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
 import { isModalOpen } from '@/lib/editor/modals'
 import { useCanvasStore } from '@/lib/store'
@@ -8,7 +9,6 @@ import { focusEditor, getActiveEditor } from '@/lib/text/writing'
 
 // 押してから、そのためにフォーカスが動くまでの時間の目安
 const PRESS_EFFECT_MS = 700
-const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta'])
 
 const isTouchDevice = (): boolean => window.matchMedia('(pointer: coarse)').matches
 

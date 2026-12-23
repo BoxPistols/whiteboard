@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom'
+import { isInFloating } from './floating'
 import { getFocusables } from './focus'
 
 // キーで操作していた部品が消えると、続けて押す Tab や Delete がボードの操作になり、
@@ -7,11 +8,11 @@ import { getFocusables } from './focus'
 // キーで操作しているか。マウスや指で押しただけのフォーカスは含めない
 export const isKeyboardFocus = (): boolean => !!document.activeElement?.matches(':focus-visible')
 
-// パネルの中をキーで操作しているか。レイヤーの行は、ボードの要素そのものを指すため含めない
+// パネルや、開いた小窓の中をキーで操作しているか。レイヤーの行は、ボードの要素そのものを指すため含めない
 export const isInPanelByKey = (target: EventTarget | null): boolean =>
   isKeyboardFocus() &&
   target instanceof Element &&
-  !!target.closest('aside') &&
+  (!!target.closest('aside') || isInFloating(target)) &&
   !target.closest('[role="treeitem"]')
 
 // メニューを開くボタン。操作がメニューにまとまっている行の戻り先

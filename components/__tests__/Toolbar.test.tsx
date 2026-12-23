@@ -3,6 +3,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { named } from '@/tests/buttonName'
 import Toolbar from '../Toolbar'
+import { FIRST_TOOLS } from '@/lib/editor/toolGroups'
 import { useCanvasStore } from '@/lib/store'
 
 const button = (name: string) => screen.getByRole('button', { name: named(name) })
@@ -14,6 +15,7 @@ describe('Toolbar', () => {
       isToolLocked: false,
       scaleMode: false,
       fabricCanvas: null,
+      lastTools: FIRST_TOOLS,
     })
   })
 
@@ -145,5 +147,18 @@ describe('Toolbar', () => {
     act(() => useCanvasStore.getState().setSelectedTool('text'))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.body).toHaveFocus()
+  })
+
+  it('隠れてから出し直しても、最後に使った図形と線を覚えている', () => {
+    act(() => {
+      useCanvasStore.getState().setSelectedTool('circle')
+      useCanvasStore.getState().setSelectedTool('line')
+      useCanvasStore.getState().setSelectedTool('select')
+    })
+    const { unmount } = render(<Toolbar />)
+    unmount()
+    render(<Toolbar />)
+    expect(screen.getByRole('button', { name: '図形: 丸' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '線・矢印: 線' })).toBeInTheDocument()
   })
 })
