@@ -16,10 +16,19 @@ import {
   STARTER_TOKENS,
   TOKEN_USAGES,
   MODE_DARK,
+  MODE_LIGHT,
   type BindableProp,
   type TokenUsage,
 } from '../tokens/tokenConstants'
-import { readSelectionProps } from '../editor/objectProps'
+import { getBoardColor, getBoardTone } from '../editor/boardTone'
+import {
+  canBindToken,
+  listTokenTargets,
+  readObjectProps,
+  readSelectionProps,
+  selectedObjectsOf,
+} from '../editor/objectProps'
+import { readOtherToneColor } from '../editor/themeColors'
 import { getActiveTarget } from '../text/editingOwner'
 import { mergeTokensData, type TokenMerge } from '../tokens/mergeTokens'
 import { normalizeTokensData, readTokensData } from '../tokens/normalizeTokens'
@@ -57,7 +66,8 @@ export interface TokensSlice {
   // 用途に合った名前と値でトークンを作り、ID を返す
   createToken: (
     usage: TokenUsage,
-    options?: { value?: TokenValue; collectionId?: string }
+    // value は、いまのボードの明るさでの値。otherValue は、もう片方の明るさでの値（省くと同じ値）
+    options?: { value?: TokenValue; otherValue?: TokenValue; collectionId?: string }
   ) => string
   // 基本セットを追加する（同名のトークンは上書きしない）
   addStarterTokens: () => void
@@ -200,11 +210,12 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
       commit({ ...tokensData, tokens: [...tokensData.tokens, token] })
       return token.id
     },
-    createToken: (usage, { value, collectionId } = {}) => {
+    createToken: (usage, { value, otherValue, collectionId } = {}) => {
       const data = withCollection(get().tokensData)
       if (data !== get().tokensData) commit(data)
       const { type, initialValue } = TOKEN_USAGES.find((u) => u.id === usage) ?? TOKEN_USAGES[0]
       const { tokens, collections } = withoutRemoved(data)
+      const otherTone = getBoardTone(get()) === MODE_DARK ? MODE_LIGHT : MODE_DARK
       const names = new Set(tokens.map((t) => t.name))
       let n = 1
       while (names.has(`${usage}/custom-${n}`)) n += 1
@@ -212,7 +223,10 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
         name: `${usage}/custom-${n}`,
         collectionId: collectionId ?? collections[0].id,
         type,
-        values: valuesForAll(data, roundValue(value ?? initialValue)),
+        values: {
+          ...valuesForAll(data, roundValue(value ?? initialValue)),
+          ...(otherValue !== undefined && { [otherTone]: otherValue }),
+        },
       })
     },
     addStarterTokens: () => {
@@ -235,11 +249,23 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
     },
     createTokenFromSelection: (prop) => {
       // 画面に出している値は、明暗を切り替えた後などに古いことがあるため、ボードから読む
-      const active = getActiveTarget(get().fabricCanvas)
-      const value = active ? readSelectionProps(active)[prop] : undefined
+      const canvas = get().fabricCanvas
+      const active = getActiveTarget(canvas)
+      const source =
+        active &&
+        selectedObjectsOf(active)
+          .flatMap(listTokenTargets)
+          .find((obj) => canBindToken(obj, prop))
       const usage = TOKEN_USAGES.find((u) => u.props.includes(prop))
-      if (value === undefined || !usage) return undefined
-      const id = get().createToken(usage.id, { value })
+      if (!canvas || !source || !usage) return undefined
+      const value = readObjectProps(source)[prop]
+      if (value === undefined) return undefined
+      // もう片方の明るさには、トークンを使わないときに見えるのと同じ色を入れる
+      const isColor = prop === 'fill' || prop === 'stroke' || prop === 'textFill'
+      const otherValue = isColor
+        ? readOtherToneColor(canvas, source, prop, getBoardColor(get()))
+        : undefined
+      const id = get().createToken(usage.id, { value, otherValue })
       get().bindObjectProperty(prop, id)
       return id
     },

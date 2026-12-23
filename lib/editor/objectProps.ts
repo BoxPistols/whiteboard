@@ -6,7 +6,7 @@ import { hasLabelStyle, hasLabelText, isSticky, resolveLabelFill } from '../labe
 import { readTextStyle } from '../text/textStyle'
 import { isTextObject } from '../text/textTypes'
 import { isFrame } from '../frames/frames'
-import { BINDABLE_PROPS } from '../tokens/tokenConstants'
+import { BINDABLE_PROPS, type BindableProp } from '../tokens/tokenConstants'
 
 // 複数の要素を選んでいるときの選択ID
 export const MULTI_SELECTION_ID = '__multi_selection__'
@@ -64,6 +64,17 @@ export const holdsProperty = (obj: fabric.Object, key: keyof ObjectProperties): 
   }
 }
 
+// トークンを当てられるか。付箋の色は、専用の色から選ぶ
+export const canBindToken = (obj: fabric.Object, key: BindableProp): boolean =>
+  holdsProperty(obj, key) && !(key === 'fill' && isSticky(obj))
+
+// トークンを当てる先。グループは中の要素の1つずつで、部品の中身は元の部品で変える
+export const listTokenTargets = (obj: fabric.Object): fabric.Object[] => {
+  const kind = kindOfObject(obj)
+  if (kind === 'instance') return []
+  return kind === 'group' ? (obj as fabric.Group).getObjects().flatMap(listTokenTargets) : [obj]
+}
+
 const isVisibleColor = (v: unknown): v is string =>
   typeof v === 'string' && v !== '' && v !== 'transparent'
 
@@ -103,14 +114,9 @@ export const getDisplayPosition = (obj: fabric.Object): { left: number; top: num
 const readStyle = (obj: fabric.Object, kind: SelectionKind): ObjectProperties => {
   const isContainer = kind === 'group' || kind === 'instance'
   if (isContainer) return kind === 'group' ? { groupColors: readGroupColors(obj) } : {}
-  const { tokenRefs } = obj.data ?? {}
   const held = <T>(key: keyof ObjectProperties, value: T): T | undefined =>
     holdsProperty(obj, key) ? value : undefined
-  if (kind === 'text') {
-    // 文字の色は、図形の中の文字と同じ「文字色」として扱う
-    const { fill, ...refs } = tokenRefs ?? {}
-    return { ...readTextStyle(obj), tokenRefs: tokenRefs && { ...refs, textFill: fill } }
-  }
+  if (kind === 'text') return readTextStyle(obj) ?? {}
   if (kind === 'image') return {}
   return {
     fill: held('fill', asColorString(obj.fill)),
@@ -121,8 +127,27 @@ const readStyle = (obj: fabric.Object, kind: SelectionKind): ObjectProperties =>
     ...(kind !== 'frame' && readTextStyle(obj)),
     ...(kind === 'linear' && { heads: obj.type === 'line' ? 'none' : (obj.data?.heads ?? 'end') }),
     ...(kind === 'frame' && { layout: obj.data?.layout ?? null }),
-    tokenRefs,
   }
+}
+
+// 文字だけの要素の色は、図形の中の文字と同じ「文字色」として扱う
+const readTokenRef = (obj: fabric.Object, key: BindableProp): string | undefined =>
+  obj.data?.tokenRefs?.[isTextObject(obj) && key === 'textFill' ? 'fill' : key]
+
+// トークンを当てられる項目と、その項目を持つ要素がすべて同じトークンを使っているときの、そのトークン
+const readTokenUse = (
+  objects: fabric.Object[]
+): Pick<ObjectProperties, 'bindable' | 'tokenRefs'> => {
+  const targets = objects.flatMap(listTokenTargets)
+  const bindable = BINDABLE_PROPS.filter((key) => targets.some((o) => canBindToken(o, key)))
+  const tokenRefs = Object.fromEntries(
+    bindable.flatMap((key) => {
+      const holders = targets.filter((o) => canBindToken(o, key))
+      const [ref, ...rest] = new Set(holders.map((o) => readTokenRef(o, key)))
+      return ref && rest.length === 0 ? [[key, ref]] : []
+    })
+  )
+  return { bindable, tokenRefs }
 }
 
 // 選択中オブジェクトから、プロパティパネルが表示する値を読み取る
@@ -132,6 +157,7 @@ export const readObjectProps = (obj: fabric.Object): ObjectProperties => {
   return {
     kind,
     ...readStyle(obj, kind),
+    ...readTokenUse([obj]),
     ...getDisplayPosition(obj),
     width: size.width,
     height: kind === 'linear' ? undefined : size.height,
@@ -163,17 +189,6 @@ const SHARED_KEYS = [
   'opacity',
 ] as const
 
-// その項目を持つ要素が、すべて同じトークンを使っているものだけを返す
-const readSharedRefs = (all: ObjectProperties[]): ObjectProperties['tokenRefs'] =>
-  Object.fromEntries(
-    BINDABLE_PROPS.flatMap((key) => {
-      const [ref, ...rest] = new Set(
-        all.filter((p) => p[key] !== undefined).map((p) => p.tokenRefs?.[key])
-      )
-      return ref && rest.length === 0 ? [[key, ref]] : []
-    })
-  )
-
 // すべて同じ部品なら、1つのときと同じ操作ができるよう、その部品として扱う
 const readSharedComponent = ([first, ...rest]: ObjectProperties[]): ObjectProperties => {
   const isSame = !!first?.componentId && rest.every((p) => p.componentId === first.componentId)
@@ -199,7 +214,7 @@ export const readSharedProps = (objects: fabric.Object[]): ObjectProperties => {
     result[key] = values[0]
     if (values.some((v) => v !== values[0])) mixed.push(key)
   })
-  return { ...component, ...result, mixed, tokenRefs: readSharedRefs(all) } as ObjectProperties
+  return { ...component, ...result, mixed, ...readTokenUse(objects) } as ObjectProperties
 }
 
 // 選択全体の値。単体・複数のどちらでも、画面にそのまま出せる形で返す

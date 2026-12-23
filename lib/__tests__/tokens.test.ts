@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { fabric } from 'fabric'
 import { selectObjects } from '../editor/objectGraph'
+import { readSelectionProps } from '../editor/objectProps'
 import { getSceneBox, unionBoxes } from '../geometry/absolute'
 import { applyResize, captureGeometry, type GeometrySnapshot } from '../geometry/resize'
 import { applyCurrentStyles } from '../slices/componentHelpers'
@@ -9,6 +10,7 @@ import { useCanvasStore } from '../store'
 import { canUseToken } from '../tokens/canUseToken'
 import { releaseScaledRefs } from '../tokens/releaseScaledRefs'
 import {
+  BINDABLE_PROPS,
   createEmptyTokensData,
   TOKENS_STORAGE_KEY,
   MODE_LIGHT,
@@ -504,12 +506,13 @@ describe('拡大縮小と、トークンとの結び付き', () => {
 
 describe('canUseToken', () => {
   it('その項目を持つ要素にだけ使え、部品と付箋の色には使えない', () => {
-    const props = { fill: '#ffffff', strokeWidth: 2 }
+    const usable = (obj: fabric.Object) =>
+      BINDABLE_PROPS.filter((prop) => canUseToken(readSelectionProps(obj), prop))
+    const rect = (type?: string) => new fabric.Rect({ data: { id: 'a', type } })
     expect(canUseToken(null, 'fill')).toBe(false)
-    expect(canUseToken(props, 'fill')).toBe(true)
-    expect(canUseToken(props, 'cornerRadius')).toBe(false)
-    expect(canUseToken({ ...props, componentId: 'c' }, 'fill')).toBe(false)
-    expect(canUseToken({ ...props, kind: 'sticky' }, 'fill')).toBe(false)
-    expect(canUseToken({ ...props, kind: 'sticky', textFill: '#000000' }, 'textFill')).toBe(true)
+    expect(usable(rect())).toEqual([...BINDABLE_PROPS])
+    expect(usable(rect('sticky'))).toEqual(['textFill', 'fontSize'])
+    expect(usable(new fabric.Group([rect()], { data: { type: 'instance' } }))).toEqual([])
+    expect(usable(new fabric.Group([rect('sticky')]))).toEqual(['textFill', 'fontSize'])
   })
 })

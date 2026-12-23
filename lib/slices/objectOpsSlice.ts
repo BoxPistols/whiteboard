@@ -7,7 +7,9 @@ import { readItem, writeItem } from '../dom/safeStorage'
 import { applyProperty, styleToRemember, type PropertyChange } from '../editor/applyProperty'
 import {
   getPaintedColorKeys,
+  canBindToken,
   holdsProperty,
+  listTokenTargets,
   readSelectionProps,
   selectedObjectsOf,
 } from '../editor/objectProps'
@@ -28,16 +30,6 @@ import { needsRelayout, relayoutInstances, settleColors } from './componentHelpe
 
 const AUTO_INVERT_KEY = 'twb-auto-invert-text'
 const DIRECTIONS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const
-
-// トークンを当てられるか。付箋の色は、専用の色から選ぶ
-const canBind = (obj: fabric.Object, key: BindableProp): boolean =>
-  holdsProperty(obj, key) && !(key === 'fill' && isSticky(obj))
-
-// グループに適用するときは、中の要素それぞれに紐付ける（インスタンスの中身は元の部品で管理する）
-const bindTargets = (obj: fabric.Object): fabric.Object[] => {
-  if (isInstance(obj)) return []
-  return obj.type === 'group' ? (obj as fabric.Group).getObjects().flatMap(bindTargets) : [obj]
-}
 
 // 選択オブジェクトへの操作（プロパティ編集 / ナッジ移動 / トークン参照 / テキスト自動反転）のスライス。
 export interface ObjectOpsSlice {
@@ -152,8 +144,8 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       if (!canvas || !active) return
       const raw = resolveToken(tokensData, tokenId, tone)
       selectedObjectsOf(active)
-        .flatMap(bindTargets)
-        .filter((obj) => canBind(obj, key))
+        .flatMap(listTokenTargets)
+        .filter((obj) => canBindToken(obj, key))
         .forEach((obj) => {
           // 参照を記録し、即時解決して反映する
           const keys = refKeysFor(obj, key)
@@ -173,7 +165,9 @@ export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSl
       if (!canvas || !active) return
       // 現在値は維持したまま参照だけ外す
       selectedObjectsOf(active)
-        .flatMap(bindTargets)
+        .flatMap(listTokenTargets)
+        // 以前の版で結び付いていた付箋の塗りからも、外せるようにする
+        .filter((obj) => holdsProperty(obj, key))
         .forEach((obj) => dropTokenRefs(obj, key))
       commit(canvas, active)
     },

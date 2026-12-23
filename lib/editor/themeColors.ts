@@ -1,8 +1,8 @@
 import type { fabric } from 'fabric'
-import { mixOver, readRgba, type Rgba } from '../colorUtils'
+import { formatRgba, mixOver, readRgba, type Rgba } from '../colorUtils'
 import { boxContainsBox } from '../geometry/absolute'
 import { isLinearObject } from '../geometry/linear'
-import { isFrameShape, isSticky, markDirty } from '../label/shapeLabel'
+import { isFrameShape, isSticky, markDirty, pickReadableTextColor } from '../label/shapeLabel'
 import { getDefaultBackground } from '../slices/themeSlice'
 import { isTextObject } from '../text/textTypes'
 import { hasAutoColor } from './autoTextColor'
@@ -45,7 +45,14 @@ const fillIn = (obj: fabric.Object, tone: Theme, { colors }: Board): string | nu
   )
 }
 
-const paint = (obj: fabric.Object, colors: { fill?: string; stroke?: string }): boolean => {
+// いま見せる色。変えなくてよいものは undefined
+interface ShownColors {
+  fill?: string
+  stroke?: string
+  label?: string
+}
+
+const paint = (obj: fabric.Object, colors: Omit<ShownColors, 'label'>): boolean => {
   const isChanged = (['fill', 'stroke'] as const).some(
     (key) => colors[key] !== undefined && colors[key] !== obj[key]
   )
@@ -58,8 +65,13 @@ const paint = (obj: fabric.Object, colors: { fill?: string; stroke?: string }): 
 const hasColor = (color: unknown): boolean =>
   typeof color === 'string' && color !== '' && color !== 'transparent'
 
-// いまのボードの明るさに合わせて、選んだ色から、いま見せる色を決める。後ろにあるものから順に決める
-const paintObject = (scene: Scene, index: number, board: Board, isAutoText: boolean): boolean => {
+// ボードの明るさに合わせて、選んだ色から、見せる色を決める
+const decideColors = (
+  scene: Scene,
+  index: number,
+  board: Board,
+  isAutoText: boolean
+): ShownColors => {
   const obj = scene.objects[index]
   // 付箋の色は、どちらの明るさでも同じ
   const isPaper = isSticky(obj)
@@ -99,7 +111,7 @@ const paintObject = (scene: Scene, index: number, board: Board, isAutoText: bool
     return adaptInk(color, before, after)
   }
 
-  const next: { fill?: string; stroke?: string } = {}
+  const next: ShownColors = {}
   if (fillChoice && !isAuto) {
     if (isText) next.fill = inkIn(fillChoice.color, fillChoice.tone, behind)
     else next.fill = isOnPhoto ? fillChoice.color : (fillIn(obj, board.tone, board) ?? undefined)
@@ -116,16 +128,41 @@ const paintObject = (scene: Scene, index: number, board: Board, isAutoText: bool
     // 矢印は、軸と矢じりを同じ色に保つ
     if (isLine) next.fill = next.stroke
   }
-  let isChanged = paint(obj, next)
   if (label?.fill && labelTone) {
-    const fill = inkIn(label.baseFill ?? label.fill, labelTone, isLine ? behind : obj)
-    if (fill !== label.fill) {
-      obj.data = { ...obj.data, label: { ...label, fill } }
-      markDirty(obj)
-      isChanged = true
-    }
+    next.label = inkIn(label.baseFill ?? label.fill, labelTone, isLine ? behind : obj)
   }
-  return isChanged
+  return next
+}
+
+const paintObject = (scene: Scene, index: number, board: Board, isAutoText: boolean): boolean => {
+  const obj = scene.objects[index]
+  const { label: labelFill, ...colors } = decideColors(scene, index, board, isAutoText)
+  const isPainted = paint(obj, colors)
+  const label = obj.data?.label
+  if (!label || !labelFill || labelFill === label.fill) return isPainted
+  obj.data = { ...obj.data, label: { ...label, fill: labelFill } }
+  markDirty(obj)
+  return true
+}
+
+// 要素の色が、もう片方の明るさのボードではどう見えるか。色を持たなければ undefined
+export const readOtherToneColor = (
+  canvas: fabric.StaticCanvas,
+  obj: fabric.Object,
+  key: ColorKey | 'textFill',
+  background: string
+): string | undefined => {
+  const { tone, colors } = readBoardColors(background)
+  const board: Board = { tone: tone === 'dark' ? 'light' : 'dark', colors }
+  const scene = readScene(canvas.getObjects())
+  const index = scene.objects.indexOf(obj)
+  if (index < 0) return undefined
+  const { fill, stroke, label } = decideColors(scene, index, board, false)
+  if (key !== 'textFill') return key === 'fill' ? fill : stroke
+  if (isTextObject(obj) || label) return label ?? fill
+  // 色を選んでいない図形の中の文字は、塗りに合わせて白か黒になる
+  const surface = isLinearObject(obj) ? null : (fill ?? obj.fill)
+  return pickReadableTextColor(surface, formatRgba(colors[board.tone]))
 }
 
 // ペンで描いている間の線の色。描き終えるまでは要素が無いため、色だけを合わせる
@@ -141,7 +178,7 @@ export const fitToBoard = (obj: fabric.Object, background: string): void => {
   paintObject(readScene([obj]), 0, readBoardColors(background), false)
 }
 
-// すべての要素の色を、グループや部品の中身まで含めて、いまのボードの明るさに合わせる。
+// すべての要素の色を、後ろにあるものから順に、グループや部品の中身まで含めて、いまのボードの明るさに合わせる。
 // 変わったものがあれば true。isAutoText なら、白・黒の文字は adjustDefaultTextColors に任せる
 export const applyThemeColors = (
   canvas: fabric.StaticCanvas,
