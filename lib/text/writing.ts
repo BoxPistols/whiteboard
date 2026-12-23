@@ -38,7 +38,7 @@ export const listenWriting = (
   canvas: fabric.Canvas,
   onChange: (isWriting: boolean) => void
 ): (() => void) => {
-  let isWriting = false
+  let isWriting = !!getActiveEditor(canvas)
   const update = () => {
     const next = !!getActiveEditor(canvas)
     if (next === isWriting) return

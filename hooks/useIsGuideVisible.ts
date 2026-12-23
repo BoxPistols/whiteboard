@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useCanvasStore } from '@/lib/store'
+import { useReleaseTimer } from './useReleaseTimer'
 
 // 要素が無くなってから、案内を出すまでの間。
 // 空の文字を閉じたクリックの続きが、現れたばかりの案内のボタンに当たらないようにする
@@ -16,38 +17,17 @@ export const useIsGuideVisible = (): boolean => {
   const [isReady, setIsReady] = useState(false)
   // 開いてから、もう案内を隠したページ
   const usedPageId = useRef<string | null | undefined>(undefined)
-  const isPressed = useRef(false)
+  const releaseTimer = useReleaseTimer(APPEAR_DELAY_MS)
 
   useEffect(() => {
+    const timer = releaseTimer.current
     const isUsed = usedPageId.current === openedPageId
     if (!isEmpty) usedPageId.current = openedPageId
     else if (!isUsed) usedPageId.current = undefined
     setIsReady(isEmpty && !isUsed)
-
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const wait = () => {
-      clearTimeout(timer)
-      if (isEmpty && !isPressed.current) timer = setTimeout(() => setIsReady(true), APPEAR_DELAY_MS)
-    }
-    const handleDown = () => {
-      isPressed.current = true
-      wait()
-    }
-    const handleUp = () => {
-      isPressed.current = false
-      wait()
-    }
-    wait()
-    window.addEventListener('pointerdown', handleDown, true)
-    window.addEventListener('pointerup', handleUp, true)
-    window.addEventListener('pointercancel', handleUp, true)
-    return () => {
-      clearTimeout(timer)
-      window.removeEventListener('pointerdown', handleDown, true)
-      window.removeEventListener('pointerup', handleUp, true)
-      window.removeEventListener('pointercancel', handleUp, true)
-    }
-  }, [isEmpty, openedPageId])
+    if (isEmpty) timer?.start(() => setIsReady(true))
+    return () => timer?.cancel()
+  }, [isEmpty, openedPageId, releaseTimer])
 
   return isEmpty && isReady
 }

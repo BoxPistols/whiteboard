@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Layer } from '@/types'
 import { useIsGuideVisible } from '@/hooks/useIsGuideVisible'
@@ -24,6 +24,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  cleanup()
   vi.useRealTimers()
   useCanvasStore.setState({ pagesInitialized: false, loadedPageId: null, layers: [] })
 })

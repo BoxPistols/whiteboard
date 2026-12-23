@@ -12,17 +12,31 @@ export const isPanelOpen = (side: PanelSide): boolean => {
   return side === 'left' ? showLeftPanel : showRightPanel
 }
 
-// パネルを開閉する。狭い画面では、開くのは左右のどちらか1つだけにする
+// 狭い画面で下から出すパネル。開くのは、左右のどちらか1つだけ
+export const getOpenSheet = (): PanelSide | null =>
+  isPanelOpen('right') ? 'right' : isPanelOpen('left') ? 'left' : null
+
+export const setOpenSheet = (side: PanelSide | null): void =>
+  useCanvasStore.setState({ showLeftPanel: side === 'left', showRightPanel: side === 'right' })
+
+// 狭い画面では、パネルが文字の操作バーを隠すため、書いている文字を確定してから開く
+const finishWriting = (): void => useCanvasStore.getState().commitEdits()
+
 export const togglePanel = (side: PanelSide): void => {
   const isOpening = !isPanelOpen(side)
-  const key = side === 'left' ? 'showLeftPanel' : 'showRightPanel'
-  const others = isWideScreen() ? {} : { showLeftPanel: false, showRightPanel: false }
-  useCanvasStore.setState({ ...others, [key]: isOpening })
+  if (isWideScreen()) {
+    const key = side === 'left' ? 'showLeftPanel' : 'showRightPanel'
+    useCanvasStore.setState({ [key]: isOpening })
+    return
+  }
+  if (isOpening) finishWriting()
+  setOpenSheet(isOpening ? side : null)
 }
 
 // 開いているパネルをすべて閉じる。1つも開いていなければ、開ける分だけ開く
 export const toggleAllPanels = (): void => {
   const isOpening = !isPanelOpen('left') && !isPanelOpen('right')
+  if (isOpening && !isWideScreen()) finishWriting()
   useCanvasStore.setState({
     showLeftPanel: isOpening && isWideScreen(),
     showRightPanel: isOpening,

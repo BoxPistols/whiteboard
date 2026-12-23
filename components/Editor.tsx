@@ -17,6 +17,7 @@ import { useKeyboardInset } from '@/hooks/useKeyboardInset'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useSavedSettings } from '@/hooks/useSavedSettings'
+import { useSheetFolding } from '@/hooks/useSheetFolding'
 import { PANEL_LABELS } from '@/lib/editor/labels'
 import { WIDE_QUERY } from '@/lib/editor/panels'
 import { useCanvasStore } from '@/lib/store'
@@ -28,6 +29,7 @@ export default function Editor() {
   useKeyboardShortcuts()
   useKeyboardInset()
   const isWide = useMediaQuery(WIDE_QUERY)
+  useSheetFolding(isWide)
   const isLeftOpen = useCanvasStore((s) => s.showLeftPanel)
   const isRightOpen = useCanvasStore((s) => s.showRightPanel)
   const leftPanelWidth = useCanvasStore((s) => s.leftPanelWidth)
