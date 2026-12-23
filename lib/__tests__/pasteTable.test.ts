@@ -79,6 +79,15 @@ describe('HTML の表を読む', () => {
     expect(readTable(html, '')).toBeNull()
   })
 
+  it('空の列（プログラムの差分の行番号など）と本文だけの表は、1列とみなす', () => {
+    const html =
+      '<table><tr><td data-line="1"></td><td>if (a) {</td></tr><tr><td data-line="2"></td><td>}</td></tr></table>'
+    expect(isPlaceable(readTable(html, 'if (a) {\n}')!)).toBe(false)
+    expect(
+      gridOf('<table><tr><td>a</td><td></td></tr><tr><td>b</td><td></td></tr></table>')
+    ).toEqual(['a|', 'b|'])
+  })
+
   it('1列だけ、500 セル超は、読めても表として置かない', () => {
     const rows = (count: number, row: string) => `<table>${row.repeat(count)}</table>`
     const wide = '<tr><td>a</td><td>b</td></tr>'

@@ -172,9 +172,13 @@ const readHtmlTable = (html: string): TableData | null => {
   const tables = doc.querySelectorAll('table')
   if (tables.length !== 1) return null
   const table = readRows(tables[0], readBoldSelectors(doc))
-  if (!table.cells.some((cell) => cell.text)) return null
+  const written = table.cells.filter((cell) => cell.text)
+  if (written.length === 0) return null
   tables[0].remove()
-  return readText(doc.body) ? null : table
+  if (readText(doc.body)) return null
+  // プログラムの差分などは、文字の無い行番号の列と、本文の列でできた表になっている。1列の表と同じに扱う
+  const isLastOnly = table.cols > 1 && written.every((cell) => cell.col === table.cols - 1)
+  return isLastOnly ? { ...table, cols: 1, cells: written.map((c) => ({ ...c, col: 0 })) } : table
 }
 
 // 「"」で囲んだ中の改行やタブは、セルの中の文字として読む（表計算ソフトの書き方）
