@@ -92,7 +92,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       getState().setLoadedPageId(LOADING_PAGE_ID)
       canvas.discardActiveObject()
       dropGroupSessions(canvas)
-      setState({ openGroupIds: [] })
+      setState({ openGroupIds: [], selectedLayerIds: [] })
       getState().setLayers(page.layers ?? [])
       const brokenCount = await showPage(canvas, content)
       if (isDisposed) return

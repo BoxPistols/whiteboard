@@ -117,6 +117,7 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       swapForInstance(get, set, edited, instance, {
         name: session.layerName,
         parentId: session.layerParentId,
+        index: session.index,
       })
     }
     setEditSession(null)
@@ -175,6 +176,7 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
         componentId: definition.id,
         pageId: currentPageId,
         baselineIds,
+        index,
         instance: placement,
         layerName: layer?.name ?? definition.name,
         layerParentId: layer?.parentId,

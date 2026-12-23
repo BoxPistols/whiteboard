@@ -37,6 +37,8 @@ export interface ComponentEditSession {
   pageId: string
   // 編集開始前から canvas にあった要素。完了時に取り込まないよう区別する
   baselineIds: string[]
+  // 編集を始めた部品の重なり順。描き足した後も、終わったらここへ戻す
+  index?: number
   instance: InstancePlacement
   layerName: string
   layerParentId?: string | null

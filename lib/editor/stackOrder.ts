@@ -4,16 +4,16 @@ import { getFrameMembers, isFrame, withFrameMembers } from '../frames/frames'
 
 export type StackMode = 'front' | 'back' | 'forward' | 'backward'
 
-// 選んだものの重なり順を変えた後の、すべての要素の並び（背面から順）。
+// 選んだものの重なり順を変えた後の、all の並び（背面から順）。
 // フレームは中身ごと動き、ほかのフレームは中身ごと越える。
 // フレームの中の要素は、隠れて見えなくならないよう、そのフレームより奥へは送らない
 export const restack = (
   canvas: fabric.StaticCanvas,
   layers: Layer[],
   roots: fabric.Object[],
-  mode: StackMode
+  mode: StackMode,
+  all: fabric.Object[] = canvas.getObjects()
 ): fabric.Object[] => {
-  const all = canvas.getObjects()
   const moving = withFrameMembers(canvas, layers, roots)
   const rest = all.filter((o) => !moving.includes(o))
   const frameOf = new Map<fabric.Object, fabric.Object>()

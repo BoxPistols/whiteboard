@@ -12,7 +12,7 @@ import {
   raiseIntoFrames,
 } from '../frames/frames'
 import { boxContainsBox, getSceneBox, unionBoxes } from '../geometry/absolute'
-import { nextTypeName, typeNameOf } from '../editor/layerNames'
+import { autoLayerName } from '../editor/layerNames'
 import { getActiveTarget } from '../text/editingOwner'
 import { getSelectedRoots, takeSelectedRoots } from '../editor/objectGraph'
 
@@ -48,11 +48,10 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
           placed.has(o.data?.id ?? '') &&
           boxContainsBox(box, getSceneBox(o))
       )
-    const name = nextTypeName(typeNameOf(frame), layers)
-    frame.data = { ...frame.data, name }
+    frame.data = { ...frame.data, name: autoLayerName(frame, layers) }
     canvas.remove(frame)
     canvas.insertAt(frame, getFrameIndex(canvas, layers, frame, members), false)
-    get().insertObjects([frame], { name, parentId: null, members })
+    get().insertObjects([frame], { parentId: null, members })
   },
   frameSelection: () => {
     const { fabricCanvas: canvas, layers, theme, openGroupIds } = get()
@@ -70,10 +69,9 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
       '',
       theme
     )
-    const name = nextTypeName(typeNameOf(frame), layers)
-    frame.data = { ...frame.data, name }
+    frame.data = { ...frame.data, name: autoLayerName(frame, layers) }
     canvas.insertAt(frame, canvas.getObjects().indexOf(roots[0]), false)
-    get().insertObjects([frame], { name, parentId: null, members: roots })
+    get().insertObjects([frame], { parentId: null, members: roots })
   },
   setFrameLayout: (patch) => {
     const canvas = get().fabricCanvas

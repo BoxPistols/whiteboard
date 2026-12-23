@@ -1,6 +1,6 @@
 // キャンバス編集まわりの i18n 対象文言
 export const EDITOR_LABELS = {
-  copySuffix: ' copy',
+  copySuffix: 'のコピー',
   group: 'Group',
   text: 'text',
   unlock: 'ロックを解除',

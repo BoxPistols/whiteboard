@@ -15,6 +15,7 @@ import {
   type ClipboardData,
 } from '../editor/objectGraph'
 import { createLayersFor } from '../editor/layerFactory'
+import { childrenOf, getLayerTree } from '../editor/layerTree'
 import { autoLayerName, nextTypeName, typeNameOf } from '../editor/layerNames'
 import { EDITOR_LABELS } from '../editor/labels'
 import { restack, type StackMode } from '../editor/stackOrder'
@@ -24,6 +25,7 @@ import type { Point2D } from '../geometry/linear'
 import { getViewCenter, getVisibleBox } from '../canvas/viewport'
 import { getFrameMembers, isFrame, moveWithMembers, withFrameMembers } from '../frames/frames'
 import { isConnector } from '../connectors/connectors'
+import { isInOpenGroup } from '../groups/groupEditing'
 import { isInstance, releaseInstance } from '../components/nodePaths'
 import { parentIdFor } from './groupEditSlice'
 
@@ -60,7 +62,8 @@ interface InsertOptions {
 interface CopyOptions {
   keepParent?: boolean
   select?: boolean
-  index?: number
+  // 何番目かの複製を差し込む重なり順。省くといちばん手前に置く
+  getIndex?: (order: number) => number
   record?: boolean
 }
 
@@ -154,8 +157,8 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     copies.forEach((obj, i) => {
       obj.set({ left: (obj.left ?? 0) + offset.x, top: (obj.top ?? 0) + offset.y })
       obj.setCoords()
-      if (options.index === undefined) canvas.add(obj)
-      else canvas.insertAt(obj, options.index + i, false)
+      if (options.getIndex) canvas.insertAt(obj, options.getIndex(i), false)
+      else canvas.add(obj)
     })
     const copied = settleCopiedLayers(cloneLayers(data.layers, idMap), copies, !!options.keepParent)
     set((s) => ({ layers: [...copied, ...s.layers] }))
@@ -230,8 +233,10 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     cutSelection: () => {
       const clipboard = get().copySelection()
       if (!clipboard) return null
-      // 一覧でだけ選んでいるものは写せていないため、消さずに残す
-      get().setSelectedLayerIds([])
+      // 空のフォルダは写せていないため、消さずに残す
+      const { layers, selectedLayerIds, setSelectedLayerIds } = get()
+      const tree = getLayerTree(layers)
+      setSelectedLayerIds(selectedLayerIds.filter((id) => childrenOf(tree, id).length > 0))
       get().deleteSelection()
       return clipboard
     },
@@ -271,16 +276,28 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
         isRepeat && lastDuplicate
           ? { x: data.center.x - lastDuplicate.from.x, y: data.center.y - lastDuplicate.from.y }
           : { x: COPY_OFFSET, y: COPY_OFFSET }
-      const index = canvas.getObjects().indexOf(roots[roots.length - 1]) + 1
+      const top = withFrameMembers(canvas, get().layers, roots).at(-1) as fabric.Object
       canvas.discardActiveObject()
-      const { idMap } = await insertCopies(data, offset, { keepParent: true, index })
+      const { idMap } = await insertCopies(data, offset, {
+        keepParent: true,
+        getIndex: (order) => canvas.getObjects().indexOf(top) + 1 + order,
+      })
       lastDuplicate = { ids: ids.flatMap((id) => idMap.get(id) ?? []), from: data.center }
     },
     leaveCopies: async (moved) => {
       const canvas = get().fabricCanvas
       const roots = canvas ? getSelectedRoots(canvas) : []
       if (!canvas || roots.length === 0) return
-      const originals = withFrameMembers(canvas, get().layers, roots)
+      const { layers } = get()
+      const originals = withFrameMembers(canvas, layers, roots)
+      const frameOf = new Map(
+        roots
+          .filter(isFrame)
+          .flatMap((frame) => getFrameMembers(canvas, layers, frame).map((o) => [o, frame]))
+      )
+      // 残した側の重なりが変わらないよう、それぞれの元のすぐ奥に置く。
+      // フレームの中身は、動かした側と交互に重ならないよう、フレームごと奥へ置く
+      const anchors = originals.map((o) => frameOf.get(o) ?? o)
       const { copies } = await insertCopies(
         copyRoots(canvas, roots),
         { x: -moved.x, y: -moved.y },
@@ -288,7 +305,7 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
           keepParent: true,
           select: false,
           record: false,
-          index: canvas.getObjects().indexOf(originals[0]),
+          getIndex: (order) => canvas.getObjects().indexOf(anchors[order]),
         }
       )
       copies.forEach((copy, i) => originals[i] && swapIdentity(originals[i], copy))
@@ -442,7 +459,12 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       const canvas = get().fabricCanvas
       const roots = canvas ? getSelectedRoots(canvas) : []
       if (!canvas || roots.length === 0) return
-      restack(canvas, get().layers, roots, mode).forEach((obj, i) => canvas.moveTo(obj, i))
+      // グループや部品の中を編集しているときは、その中だけで入れ替える
+      const scope = canvas.getObjects().filter((o) => isInOpenGroup(canvas, o))
+      const start = canvas.getObjects().indexOf(scope[0])
+      restack(canvas, get().layers, roots, mode, scope).forEach((obj, i) =>
+        canvas.moveTo(obj, start + i)
+      )
       get().syncLayerOrder()
       canvas.requestRenderAll()
       canvas.fire('object:modified', { target: canvas.getActiveObject() ?? undefined })

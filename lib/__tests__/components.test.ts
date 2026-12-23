@@ -102,6 +102,19 @@ describe('コンポーネント', () => {
     expect(store().components[0].version).toBe(1)
   })
 
+  it('編集中に描き足しても、ほかの要素との重なり順は変わらない', async () => {
+    const back = addShape('back', 0)
+    await registerButton()
+    const front = addShape('front', 40)
+    selectObjects(canvas, [canvas.getObjects()[1]])
+    await store().startComponentEdit()
+    store().insertObjects([addShape('added', 200)])
+    await store().finishComponentEdit()
+    const [first, instance, last] = canvas.getObjects()
+    expect([first, last]).toEqual([back, front])
+    expect(childrenOf(instance)).toHaveLength(3)
+  })
+
   it('切り離したインスタンスは、通常のグループとして中身ごとレイヤーに並ぶ', async () => {
     await registerButton()
     store().detachInstance()
@@ -136,6 +149,22 @@ describe('グループと複製', () => {
     canvas.discardActiveObject()
     const lefts = canvas.getObjects().map((o) => Math.round(o.left ?? 0))
     expect(lefts).toEqual([100, 300])
+  })
+
+  it('グループの中の重なり順を変えても、グループの外との重なり順は変わらない', () => {
+    const back = addShape('back', 0)
+    const [a, b] = [addShape('a', 20), addShape('b', 40)]
+    const front = addShape('front', 60)
+    selectObjects(canvas, [a, b])
+    store().groupSelection()
+    const group = canvas.getObjects()[1]
+    store().enterGroup(group as fabric.Group)
+    selectObjects(canvas, [b])
+    store().restackSelection('back')
+    expect(canvas.getObjects()).toEqual([back, b, a, front])
+    store().exitGroup()
+    expect(canvas.getObjects()).toEqual([back, group, front])
+    expect(childrenOf(group)).toEqual([b, a])
   })
 
   it('複数選択の複製は、要素ごとに別IDのまま並ぶ', async () => {

@@ -8,6 +8,7 @@ interface GroupSession {
   group: fabric.Group
   // 開く前からあった、グループの外の要素。これ以外（開いた後に足したものも）はグループの中身とみなす
   outside: Set<fabric.Object>
+  // 開く前の重なり順。中身を消したり描き足したりしていても、閉じるとここへ戻す
   index: number
 }
 
@@ -112,10 +113,9 @@ export const closeGroup = (
 ): { id: string | undefined; group: fabric.Group | null } | null => {
   const session = currentSession(canvas)
   if (!session) return null
-  const { group } = session
+  const { group, index } = session
   canvas.discardActiveObject()
   const members = membersOf(canvas.getObjects(), session)
-  const index = members.length > 0 ? canvas.getObjects().indexOf(members[0]) : session.index
   sessions.set(canvas, stackOf(canvas).slice(0, -1))
   updateScope(canvas)
   if (members.length === 0) return { id: group.data?.id, group: null }

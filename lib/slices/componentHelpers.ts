@@ -70,19 +70,26 @@ export const removeObjects = (
   canvas.remove(...objects)
 }
 
-// 要素の集まりを、同じ重なり順のまま 1 つのインスタンスへ置き換える
+interface SwapOptions {
+  name: string
+  parentId?: string | null
+  // 要素を取り除いた後の並びでの、置く重なり順。省くと、いちばん手前の要素があった所に置く
+  index?: number
+}
+
+// 要素の集まりを、1 つのインスタンスへ置き換える
 export const swapForInstance = (
   get: GetStore,
   set: SetStore,
   objects: fabric.Object[],
   instance: fabric.Object,
-  layer: { name: string; parentId?: string | null }
+  { index: savedIndex, ...layer }: SwapOptions
 ): void => {
   const canvas = get().fabricCanvas
   if (!canvas) return
   const all = canvas.getObjects()
   const last = objects[objects.length - 1]
-  const index = last ? all.indexOf(last) - objects.length + 1 : all.length
+  const index = savedIndex ?? (last ? all.indexOf(last) - objects.length + 1 : all.length)
   canvas.discardActiveObject()
   removeObjects(set, canvas, objects)
   canvas.insertAt(instance, Math.max(0, index), false)
