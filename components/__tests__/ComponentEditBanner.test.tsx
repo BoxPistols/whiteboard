@@ -83,6 +83,16 @@ describe('編集の帯', () => {
     expect(board.canvas.viewportTransform).toEqual(before)
   })
 
+  it('編集中に部品の名前を変えても、見ている所は動かさない', async () => {
+    await setup()
+    await start()
+    board.canvas.relativePan(new fabric.Point(0, -330))
+    const before = [...board.canvas.viewportTransform!]
+    act(() => store().renameComponent(store().components[0].id, '登録する'))
+    expect(screen.getByRole('status')).toHaveTextContent('「登録する」を編集中')
+    expect(board.canvas.viewportTransform).toEqual(before)
+  })
+
   it('終える処理の途中は、ボタンを押せない', async () => {
     await setup()
     await start()
