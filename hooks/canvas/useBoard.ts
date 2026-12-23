@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { usePointerTracking } from '../usePointerTracking'
 import { useActionBoundary } from './useActionBoundary'
 import { useAltDuplicate } from './useAltDuplicate'
 import { useAutoLayerNames } from './useAutoLayerNames'
@@ -35,6 +36,7 @@ import { useViewportControls } from './useViewportControls'
 // 動かしたとき: 吸着 → フレームの中身 → 元の場所に残す複製 → つながった線 → パネルの表示
 // 終えたとき  : 大きさを確定 → 所属と自動配置 → 線のつながり → パネルの表示 → 保存と履歴
 export const useBoard = (canvas: fabric.Canvas | null) => {
+  usePointerTracking()
   useTransformCancel(canvas)
   useActionBoundary(canvas)
   useToolMode(canvas)

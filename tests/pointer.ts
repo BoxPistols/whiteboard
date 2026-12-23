@@ -5,6 +5,13 @@ export interface Point {
   y: number
 }
 
+// 選択枠のつまみの、画面での位置
+export const handleOf = (obj: fabric.Object, key: string): Point => {
+  obj.setCoords()
+  const { x, y } = (obj.oCoords as unknown as Record<string, Point>)[key]
+  return { x, y }
+}
+
 // ボードの上でマウスを動かす。どの要素やつまみに当たるかの判定は、fabric に任せる
 export const createPointer = (canvas: fabric.Canvas) => {
   let last: Point = { x: 0, y: 0 }

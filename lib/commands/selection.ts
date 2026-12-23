@@ -1,6 +1,6 @@
 import type { fabric } from 'fabric'
 import type { Layer } from '@/types'
-import { cancelPointerAction, isPointerActionActive } from '../canvas/pointerAction'
+import { cancelPointerAction, isPointerActionActive, isPointerHeld } from '../canvas/pointerAction'
 import { isInstance } from '../components/nodePaths'
 import { getFrameMembers, isFrame } from '../frames/frames'
 import { getSceneBox, getSceneCenter } from '../geometry/absolute'
@@ -107,7 +107,7 @@ export const canCloseSelection = ({ canvas, state, active }: CommandContext): bo
 
 // Esc は、いま進めていることを1段ずつやめる
 export const escape = ({ canvas, state, active }: CommandContext): void => {
-  if (isPointerActionActive(canvas)) cancelPointerAction(canvas)
+  if (isPointerHeld(canvas) || isPointerActionActive(canvas)) cancelPointerAction(canvas)
   else if (state.selectedTool !== 'select') state.setSelectedTool('select')
   else if (state.scaleMode) state.setScaleMode(false)
   else if (state.openGroupIds.length > 0) state.exitGroup({ select: true })

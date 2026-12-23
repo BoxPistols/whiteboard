@@ -65,6 +65,8 @@ interface CopyOptions {
   // 何番目かの複製を差し込む重なり順。省くといちばん手前に置く
   getIndex?: (order: number) => number
   record?: boolean
+  // 複製ができるのを待つ間に、要らなくなったか
+  isCancelled?: () => boolean
 }
 
 // 最後に複製したもの。続けて複製したときに、同じ間隔で並べるために控える
@@ -72,6 +74,14 @@ interface Duplicate {
   ids: string[]
   // 複製した元の中心
   from: Point2D
+}
+
+// 複製を残しながらのドラッグ1回分。やめたときに、始める前へ戻すために控える
+interface CopyDrag {
+  layers: Layer[]
+  lastDuplicate: Duplicate | null
+  copies: fabric.Object[]
+  isCancelled: boolean
 }
 
 // 選択オブジェクトの追加・複製・削除・グループ化・整列・重なり順を扱うスライス。
@@ -86,6 +96,8 @@ export interface EditSlice {
   duplicateSelection: () => Promise<void>
   // Alt+ドラッグ用: 動かす前の位置に複製を残し、ドラッグ中の選択は変えない
   leaveCopies: (moved: Point2D) => Promise<void>
+  // ドラッグをやめたとき、残した複製を取り除く（まだできていなければ、置かない）
+  takeBackCopies: () => void
   deleteSelection: () => void
   groupSelection: () => void
   ungroupSelection: () => void
@@ -112,6 +124,7 @@ const swapIdentity = (a: fabric.Object, b: fabric.Object): void => {
 export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (set, get) => {
   let lastPaste: { id: string; at: Point2D; count: number } | null = null
   let lastDuplicate: Duplicate | null = null
+  let copyDrag: CopyDrag | null = null
 
   const copyRoots = (canvas: fabric.Canvas, roots: fabric.Object[]): ClipboardData => {
     const objects = withFrameMembers(canvas, get().layers, roots)
@@ -157,9 +170,8 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
     const { objects, idMap } = remapIds(data.objects)
     const copies = await enliven(objects)
     // 復元を待つ間にページが切り替わっていたら、別ページへ混入させない
-    if (!canvas || get().fabricCanvas !== canvas || get().currentPageId !== pageId) {
-      return { copies: [], idMap }
-    }
+    const isSamePage = get().fabricCanvas === canvas && get().currentPageId === pageId
+    if (!canvas || !isSamePage || options.isCancelled?.()) return { copies: [], idMap }
     if (options.record !== false) get().commitEdits()
     copies.forEach((obj, i) => {
       obj.set({ left: (obj.left ?? 0) + offset.x, top: (obj.top ?? 0) + offset.y })
@@ -306,6 +318,8 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
       // フレームの中身は、動かした側と交互に重ならないよう、フレームごと奥へ置く
       const anchors = originals.map((o) => frameOf.get(o) ?? o)
       const data = copyRoots(canvas, roots)
+      const drag: CopyDrag = { layers, lastDuplicate, copies: [], isCancelled: false }
+      copyDrag = drag
       const { copies } = await insertCopies(
         data,
         { x: -moved.x, y: -moved.y },
@@ -314,15 +328,28 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
           select: false,
           record: false,
           getIndex: (order) => canvas.getObjects().indexOf(anchors[order]),
+          isCancelled: () => drag.isCancelled,
         }
       )
       if (copies.length === 0) return
+      drag.copies = copies
       copies.forEach((copy, i) => originals[i] && swapIdentity(originals[i], copy))
       get().syncLayerOrder()
       lastDuplicate = {
         ids: idsOf(roots),
         from: { x: data.center.x - moved.x, y: data.center.y - moved.y },
       }
+    },
+    takeBackCopies: () => {
+      const { fabricCanvas: canvas } = get()
+      if (!canvas || !copyDrag) return
+      copyDrag.isCancelled = true
+      if (copyDrag.copies.length === 0) return
+      canvas.remove(...copyDrag.copies)
+      lastDuplicate = copyDrag.lastDuplicate
+      set({ layers: copyDrag.layers })
+      get().settleFrames()
+      canvas.requestRenderAll()
     },
     deleteSelection: () => {
       get().commitEdits()

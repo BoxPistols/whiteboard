@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { isPointerHeld } from '@/lib/canvas/pointerAction'
 import { runCommand } from '@/lib/commands/commands'
 import { isActivatableTarget, isTypingTarget } from '@/lib/dom/focus'
 import { isModalOpen } from '@/lib/editor/modals'
@@ -19,15 +20,19 @@ export const useKeyboardShortcuts = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || isModalOpen() || isTypingTarget(e.target)) return
       if (CONTROL_KEYS.has(e.key) && isActivatableTarget(e.target)) return
-      const action = findShortcutAction(e, useCanvasStore.getState().shortcuts)
-      if (!action || CLIPBOARD_ACTIONS.has(action)) return
+      const { fabricCanvas: canvas, shortcuts } = useCanvasStore.getState()
+      const isHeld = !!canvas && isPointerHeld(canvas)
+      // 引いている途中は、Shift や Alt を押さえたままの Esc でもやめられるようにする
+      const action = isHeld && e.key === 'Escape' ? 'deselect' : findShortcutAction(e, shortcuts)
+      if (!action || (!isHeld && CLIPBOARD_ACTIONS.has(action))) return
       if (e.repeat && !REPEATABLE.test(action)) {
         e.preventDefault()
         return
       }
       // ⌘D（ブックマーク）や F5 のようにブラウザにも働きのあるキーは、操作できないときも渡さない
       const hasRun = runCommand(action)
-      if (hasRun || e.metaKey || e.ctrlKey || FUNCTION_KEY.test(e.key)) e.preventDefault()
+      const isBrowserKey = isHeld || e.metaKey || e.ctrlKey || FUNCTION_KEY.test(e.key)
+      if (hasRun || isBrowserKey) e.preventDefault()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)

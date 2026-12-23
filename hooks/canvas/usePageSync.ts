@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { listen, type CanvasEvent } from '@/lib/canvas/events'
-import { isPointerActionActive } from '@/lib/canvas/pointerAction'
+import { internalsOf } from '@/lib/canvas/internals'
+import { ACTION_CANCEL_EVENT, isPointerActionActive } from '@/lib/canvas/pointerAction'
 import { stringifyCanvas } from '@/lib/canvas/serialize'
 import { isContentOutOfView } from '@/lib/canvas/viewport'
 import { parsePage, showPage } from '@/lib/editor/pageContent'
@@ -230,6 +231,10 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       // 文字の入力中に閉じても、書いた分が残るようにする
       'text:changed': () => {
         if (!isLoading) scheduleSave()
+      },
+      // 引いている途中の姿が保存されていることがあるため、やめて元に戻したら保存し直す
+      [ACTION_CANCEL_EVENT]: () => {
+        if (!isLoading && internalsOf(canvas)._currentTransform) scheduleSave()
       },
       'text:editing:exited': handleChange,
     })

@@ -8,7 +8,7 @@ import { createBoxShape, type DrawStyle } from '@/lib/editor/shapeFactory'
 import { getObjectSize } from '@/lib/geometry/resize'
 import { useCanvasStore } from '@/lib/store'
 import { setupCanvasContext } from '@/tests/canvasContext'
-import { createPointer } from '@/tests/pointer'
+import { createPointer, handleOf } from '@/tests/pointer'
 
 const STYLE: DrawStyle = {
   defaults: { fill: '#ffffff', stroke: '#111111', strokeWidth: 2, textFill: '', stickyColor: '' },
@@ -28,12 +28,6 @@ const makePen = (left: number, top: number) => {
   const pen = new fabric.Path('M 0 0 L 100 50', { left, top, fill: '', stroke: '#111111' })
   canvas.add(pen)
   return pen
-}
-
-const handleOf = (obj: fabric.Object, key: string) => {
-  obj.setCoords()
-  const { x, y } = (obj.oCoords as unknown as Record<string, { x: number; y: number }>)[key]
-  return { x, y }
 }
 
 applySelectionStyle()

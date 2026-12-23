@@ -1,4 +1,5 @@
 import type { Tool } from '@/types'
+import { isPointerHeld } from '../canvas/pointerAction'
 import { isInstance } from '../components/nodePaths'
 import { copySelectionAsImage } from '../editor/exportBoard'
 import { getSelectedRoots } from '../editor/objectGraph'
@@ -231,11 +232,18 @@ export const canRunCommand = (id: string): boolean => {
   return !!command && !!context && (command.isEnabled?.(context) ?? true)
 }
 
+// 引いている・描いている途中に受け付ける操作は、やめることと、見え方を変えることだけにする。
+// ほかの操作では、つかんでいる要素が消えたり入れ替わったりして、続きを動かせなくなる
+const canRunWhileHeld = (id: string): boolean => id === 'deselect' || id in viewCommands
+
 // 実行できたら true を返す
 export const runCommand = (id: string, at?: CommandContext['at']): boolean => {
-  if (!canRunCommand(id)) return false
+  const { fabricCanvas: canvas, commitEdits } = useCanvasStore.getState()
+  const isHeld = !!canvas && isPointerHeld(canvas)
+  if ((isHeld && !canRunWhileHeld(id)) || !canRunCommand(id)) return false
   const command = COMMANDS[id]
-  if (!command.isContinuous) useCanvasStore.getState().commitEdits()
+  // 引いている途中の姿は、履歴に残さない
+  if (!command.isContinuous && !isHeld) commitEdits()
   // 空の文字を書きかけていたときなど、確定した後では対象が無くなっていることがある
   const context = contextOf(at)
   if (context && command.isEnabled?.(context) !== false) command.run(context)

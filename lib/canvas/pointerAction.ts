@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { isPointerPressed } from '../dom/pointer'
 import type { Point2D } from '../geometry/linear'
 import { internalsOf } from './internals'
 
@@ -38,6 +39,11 @@ export const isPointerActionActive = (canvas: fabric.Canvas): boolean => {
     !!_isCurrentlyDrawing
   )
 }
+
+// ボタンや指を押したまま、要素をつかむ・描く・囲む操作をしているか（まだ動かしていないときも含む）。
+// 1回ずつ押して引く線の、終点を待っている間は含めない
+export const isPointerHeld = (canvas: fabric.Canvas): boolean =>
+  isPointerPressed() && (!!internalsOf(canvas)._currentTransform || isPointerActionActive(canvas))
 
 export const cancelPointerAction = (canvas: fabric.Canvas): void => {
   const internals = internalsOf(canvas)

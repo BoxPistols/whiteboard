@@ -80,11 +80,6 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
       settleFrames(target && transform?.action === 'drag' ? selectedObjectsOf(target) : [])
     }
 
-    const handleCancel = () => {
-      placeFollowers(followers, 0, 0)
-      finish()
-    }
-
     const handleAfterRender = (event: CanvasEvent) => {
       if (!isScreenRender(canvas, event)) return
       const ctx = canvas.getContext()
@@ -102,7 +97,7 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
       'before:transform': handleStart,
       'object:moving': handleMoving,
       'object:modified': handleModified,
-      [ACTION_CANCEL_EVENT]: handleCancel,
+      [ACTION_CANCEL_EVENT]: finish,
       'after:render': handleAfterRender,
     })
   }, [canvas])
