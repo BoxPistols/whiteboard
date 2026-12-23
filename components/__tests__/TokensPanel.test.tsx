@@ -67,6 +67,19 @@ describe('TokensPanel', () => {
     expect(section('角丸').getAllByRole('listitem')).toHaveLength(3)
   })
 
+  it('基本セットをキーで追加すると、ボタンが消えた後も、パネルの中から操作を続けられる', async () => {
+    const user = userEvent.setup()
+    render(
+      <div role="tabpanel">
+        <TokensPanel />
+      </div>
+    )
+    act(() => screen.getByRole('button', { name: TOKEN_LABELS.addStarter }).focus())
+    await user.keyboard('{Enter}')
+    expect(screen.queryByRole('button', { name: TOKEN_LABELS.addStarter })).toBeNull()
+    expect(screen.getByRole('tabpanel')).toContainElement(document.activeElement as HTMLElement)
+  })
+
   it('用途の分からないものは「その他」に並べる', () => {
     store().addStarterTokens()
     store().addToken({ name: 'spacing/sm', collectionId: 'default', type: 'dimension' })

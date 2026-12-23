@@ -69,6 +69,12 @@ function FloatingBar({ canvas, getTarget, kind, isTouchOnly, children }: Floatin
       bottom: Math.min(bottom - BOTTOM_INSET, top + area.bottom),
     }
   }
+  const isEditing = useCanvasStore((s) => !!s.componentEdit)
+  const getClearBounds = (): AnchorRect => {
+    const view = getViewBounds()
+    const boardTop = canvas.getElement().getBoundingClientRect().top
+    return { ...view, top: Math.max(view.top, boardTop + getClearArea(canvas).top) }
+  }
   const style = useFloating(ref, getTarget, {
     side: 'top',
     align: 'center',
@@ -85,8 +91,13 @@ function FloatingBar({ canvas, getTarget, kind, isTouchOnly, children }: Floatin
       style={{ ...style, maxWidth: boardWidth - MARGIN * 2 }}
       className={`fixed z-20 w-max ${BAR_CLASS} ${isTouchOnly ? 'hidden touch:flex' : ''}`}
     >
-      {/* 描くたびに新しい値を渡し、バーが動いたら、開いている小窓も位置を合わせ直すようにする */}
-      <PopoverScope.Provider value={{ getAvoid: getTarget }}>{children}</PopoverScope.Provider>
+      {/* 部品の編集中は、上に出ている帯の「完了」を小窓で隠さない。
+          描くたびに新しい値を渡し、バーが動いたら、開いている小窓も位置を合わせ直すようにする */}
+      <PopoverScope.Provider
+        value={{ getAvoid: getTarget, getBounds: isEditing ? getClearBounds : undefined }}
+      >
+        {children}
+      </PopoverScope.Provider>
     </div>
   )
 }

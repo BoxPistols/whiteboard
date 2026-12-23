@@ -19,6 +19,8 @@ type IconButtonProps = Omit<
   tone?: 'solid' | 'soft'
   tipSide?: TipSide
   tipAlign?: TipAlign
+  // 押せない見た目にする。disabled と違い、キーで押した結果こうなっても、フォーカスがここに残る
+  isUnavailable?: boolean
   // 説明を出さない（ボタンの中に文字があり、名前が見えているとき）
   hasTip?: boolean
   children: ReactNode
@@ -49,8 +51,10 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
     tone = 'soft',
     tipSide,
     tipAlign,
+    isUnavailable,
     hasTip = true,
     className = '',
+    onClick,
     children,
     ...rest
   },
@@ -65,12 +69,18 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
       type="button"
       aria-label={name}
       aria-pressed={isActive}
+      aria-disabled={isUnavailable || undefined}
       onMouseDown={keepBoardFocus}
       {...(hasTip && tipProps({ label: tip, shortcut, side: tipSide, align: tipAlign }))}
       className={`relative inline-flex flex-shrink-0 touch-manipulation select-none items-center justify-center disabled:cursor-default disabled:opacity-40 touch:h-11 touch:min-w-11 ${SIZE_CLASS[size]} ${
-        isActive ? ACTIVE_CLASS[tone] : 'text-ink enabled:hover:bg-hover'
+        isUnavailable
+          ? 'cursor-default text-ink opacity-40'
+          : isActive
+            ? ACTIVE_CLASS[tone]
+            : 'text-ink enabled:hover:bg-hover'
       } ${className}`}
       {...rest}
+      onClick={isUnavailable ? undefined : onClick}
     >
       {children}
     </button>

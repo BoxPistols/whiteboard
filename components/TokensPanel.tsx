@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Button from '@/components/ui/Button'
+import { runAndFocusResult } from '@/lib/dom/focusReturn'
 import { useCanvasStore, type ObjectProperties } from '@/lib/store'
 import { canUseToken } from '@/lib/tokens/canUseToken'
 import { BINDABLE_PROPS, TOKEN_LABELS, TOKEN_USAGES } from '@/lib/tokens/tokenConstants'
@@ -9,6 +10,8 @@ import { usageOf } from '@/lib/tokens/tokenNames'
 import type { DesignToken, TokensData } from '@/lib/tokens/tokenTypes'
 import StarterPreview from './tokens/StarterPreview'
 import TokenSection from './tokens/TokenSection'
+
+const PANEL = '[role="tabpanel"]'
 
 // トークンを、用途ごとの区画に分ける
 const groupByUsage = ({ tokens, collections }: TokensData) => {
@@ -39,6 +42,9 @@ export default function TokensPanel() {
   const sections = useMemo(() => groupByUsage(tokensData), [tokensData])
   const isEmpty = tokensData.tokens.length === 0
 
+  const addStarter = (e: React.MouseEvent<HTMLElement>) =>
+    runAndFocusResult(e.detail, e.currentTarget.closest<HTMLElement>(PANEL), addStarterTokens)
+
   const manageButton = (
     <Button onClick={() => setShowTokenManager(true)} className="w-full">
       {TOKEN_LABELS.manage}
@@ -50,7 +56,7 @@ export default function TokensPanel() {
       <div className="h-full space-y-2 overflow-y-auto overscroll-contain p-3">
         <p className="text-sm text-sub">{TOKEN_LABELS.empty}</p>
         <StarterPreview />
-        <Button variant="primary" onClick={addStarterTokens} className="w-full">
+        <Button variant="primary" onClick={addStarter} className="w-full">
           {TOKEN_LABELS.addStarter}
         </Button>
         {manageButton}

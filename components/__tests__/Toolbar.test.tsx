@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { named } from '@/tests/buttonName'
 import Toolbar from '../Toolbar'
@@ -133,5 +133,17 @@ describe('Toolbar', () => {
     render(<Toolbar />)
     expect(button('拡大縮小')).toHaveAttribute('aria-pressed', 'true')
     expect(button('選択')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('小窓をキーで開いたままほかのツールに変えると、小窓が閉じ、キーがボードに効く', async () => {
+    const user = userEvent.setup()
+    render(<Toolbar />)
+    act(() => button('図形').focus())
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('dialog', { name: '図形' })).toBeInTheDocument()
+
+    act(() => useCanvasStore.getState().setSelectedTool('text'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.body).toHaveFocus()
   })
 })

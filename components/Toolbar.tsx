@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ComponentType, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import {
   ArrowIcon,
@@ -115,7 +115,22 @@ function ToolGroup({ label, items }: ToolGroupProps) {
     if (active) setLast(active)
   }, [active])
 
+  // 小窓を開いたまま、キーなどでほかのツールに変えたら閉じる
+  const openedTool = useRef<Tool | null>(null)
+  const isClosing = useRef(false)
+  useEffect(() => {
+    if (opener && openedTool.current !== selectedTool) {
+      isClosing.current = true
+      setOpener(null)
+    } else if (!opener && isClosing.current) {
+      isClosing.current = false
+      // 閉じた小窓は、元のボタンへフォーカスを戻す。続けて Enter で置けるよう、ボードへ返す
+      focusBoard()
+    }
+  }, [opener, selectedTool])
+
   const toggle = (e: MouseEvent<HTMLElement>) => {
+    openedTool.current = shownTool
     if (!active) setSelectedTool(last.tool)
     setOpener(opener ? null : e.currentTarget)
   }
