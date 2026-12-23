@@ -12,7 +12,7 @@ const ON_DEMAND = 'hidden group-focus-within/row:inline-flex group-hover/row:inl
 const ON_DEMAND_IN_PLACE = 'invisible group-focus-within/row:visible group-hover/row:visible'
 // 指の端末では、選んでいる行に出す。名前を読む場所が残らない幅のときは「…」のメニューにまかせる
 const ON_TOUCH = 'touch:!visible touch:!inline-flex [@container_(max-width:220px)]:touch:!hidden'
-const BUTTON_CLASS = 'text-sub hover:!bg-transparent hover:text-ink'
+const BUTTON_CLASS = 'hover:!bg-transparent hover:text-ink'
 
 interface LayerRowActionsProps {
   layer: Layer
@@ -40,6 +40,7 @@ export default function LayerRowActions({
         size="sm"
         tabIndex={tabIndex}
         onClick={() => toggleLayerLock(layer.id)}
+        color="sub"
         className={`${BUTTON_CLASS} ${layer.locked ? '' : `${ON_DEMAND} ${touchClass}`}`}
       >
         {layer.locked ? <LockIcon size={16} /> : <UnlockIcon size={16} />}
@@ -49,6 +50,7 @@ export default function LayerRowActions({
         size="sm"
         tabIndex={tabIndex}
         onClick={() => toggleLayerVisibility(layer.id)}
+        color="sub"
         className={`${BUTTON_CLASS} ${layer.visible ? `${eyeClass} ${touchClass}` : ''}`}
       >
         {layer.visible ? <EyeIcon size={16} /> : <EyeOffIcon size={16} />}

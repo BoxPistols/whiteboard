@@ -68,7 +68,7 @@ export default function CollectionRows({
             label={`${label}${TOKEN_LABELS.removeSuffix}`}
             tipAlign="end"
             onClick={remove}
-            className="!text-sub"
+            color="sub"
           >
             <TrashIcon size={16} />
           </IconButton>

@@ -3,6 +3,7 @@ import { internalsOf } from '../canvas/internals'
 import { withoutDimming } from '../canvas/renderHooks'
 import { serializeCanvas, type SerializedCanvas } from '../canvas/serialize'
 import { boxToScreen } from '../canvas/viewport'
+import { mapContents, readDefinitions } from '../components/library'
 import { downloadBlob } from '../dom/download'
 import { getFollowers, isFrame } from '../frames/frames'
 import { getSceneBox, unionBoxes, type SceneBox } from '../geometry/absolute'
@@ -11,6 +12,8 @@ import { getPaintedBox } from '../label/lineLabel'
 import type { PageContent } from '../slices/pagesSlice'
 import { useCanvasStore } from '../store'
 import { stopTextEditing } from '../text/writing'
+import { replaceTokenRefs } from '../tokens/mergeTokens'
+import { NOTICE_LABELS } from './labels'
 import { getSelectedRoots } from './objectGraph'
 
 const FILE_VERSION = '1.3.0'
@@ -170,9 +173,11 @@ export const importBoardFile = async (file: File): Promise<void> => {
   const data = ((JSON.parse(await file.text()) as unknown) ?? {}) as BoardFile
   const pages = readPages(data)
   if (pages.length === 0) throw new Error('Unsupported file')
-  const { mergeComponents, mergeTokens, importPages } = useCanvasStore.getState()
-  // 配置済みの部品とトークンの参照が解決できるよう、部品とトークンを先に取り込む
-  await mergeComponents(data.components)
-  mergeTokens(data.tokens)
-  importPages(pages)
+  const { mergeComponents, mergeTokens, importPages, showNotice } = useCanvasStore.getState()
+  // 配置済みの部品とトークンの参照が解決できるよう、トークンと部品を先に取り込む
+  const { aliases, hasKeptValues } = mergeTokens(data.tokens)
+  const readRefs = <T>(node: T): T => replaceTokenRefs(node, aliases)
+  await mergeComponents(readDefinitions(data.components).map((c) => mapContents(c, readRefs)))
+  importPages(pages.map((page) => ({ ...page, canvas: readRefs(page.canvas) })))
+  if (hasKeptValues) showNotice(NOTICE_LABELS.tokensKept)
 }

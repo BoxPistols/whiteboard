@@ -206,6 +206,7 @@ export const NOTICE_LABELS = {
   copied: 'コピーしました',
   copyFailed: 'コピーできませんでした',
   pasteEmpty: '貼り付けられる文字がありません',
+  tokensKept: 'トークンの値は、いまのボードのままです',
   pasteFailed: 'クリップボードを読み取れませんでした。ブラウザの許可を確かめてください',
 } as const
 

@@ -15,6 +15,7 @@ import {
   MODE_DARK,
 } from '../tokens/tokenConstants'
 import { usageOf } from '../tokens/tokenNames'
+import { withoutRemoved } from '../tokens/visibleTokens'
 
 // tokensSlice の回帰テスト。合成済みストア経由で CRUD・永続化・サニタイズロードを検証。
 // localStorage は tests/setup.ts が beforeEach で Map バックのモックに差し替える。
@@ -75,12 +76,14 @@ describe('TokensSlice', () => {
     expect(tok.values[MODE_LIGHT]).toBe('#123456')
   })
 
-  it('removeToken はトークンを削除する', () => {
+  it('removeToken はトークンを一覧から消し、使っていた要素のために値は残す', () => {
     const collectionId = useCanvasStore.getState().tokensData.collections[0].id
     useCanvasStore.getState().addToken({ name: 'c', collectionId, type: 'color' })
     const id = useCanvasStore.getState().tokensData.tokens[0].id
     useCanvasStore.getState().removeToken(id)
-    expect(useCanvasStore.getState().tokensData.tokens).toHaveLength(0)
+    const { tokensData } = useCanvasStore.getState()
+    expect(withoutRemoved(tokensData).tokens).toHaveLength(0)
+    expect(tokensData.tokens).toMatchObject([{ id, isRemoved: true, values: { light: '#6B7280' } }])
   })
 
   it('removeCollection は配下トークンもまとめて削除する', () => {
@@ -93,10 +96,9 @@ describe('TokensSlice', () => {
     expect(useCanvasStore.getState().tokensData.tokens).toHaveLength(1)
 
     useCanvasStore.getState().removeCollection(spacing.id)
-    expect(
-      useCanvasStore.getState().tokensData.collections.find((c) => c.id === spacing.id)
-    ).toBeUndefined()
-    expect(useCanvasStore.getState().tokensData.tokens).toHaveLength(0)
+    const visible = withoutRemoved(useCanvasStore.getState().tokensData)
+    expect(visible.collections.find((c) => c.id === spacing.id)).toBeUndefined()
+    expect(visible.tokens).toHaveLength(0)
   })
 
   it('addMode は全コレクションへモードを足し、各トークンに値をシードする', () => {
@@ -118,19 +120,18 @@ describe('TokensSlice', () => {
     expect(tokensData.tokens[0].values[newMode.id]).toBe('#abc')
   })
 
-  it('removeMode は値も消すが、最後の1モードは保護する', () => {
+  it('removeMode は一覧から消すが、最後の1モードは保護する', () => {
     const collectionId = useCanvasStore.getState().tokensData.collections[0].id
     useCanvasStore.getState().addToken({ name: 'c', collectionId, type: 'color' })
     useCanvasStore.getState().removeMode(MODE_DARK)
 
-    let { tokensData } = useCanvasStore.getState()
-    expect(tokensData.modes.map((m) => m.id)).toEqual([MODE_LIGHT])
-    expect(MODE_DARK in tokensData.tokens[0].values).toBe(false)
+    const modeIds = () =>
+      withoutRemoved(useCanvasStore.getState().tokensData).modes.map((m) => m.id)
+    expect(modeIds()).toEqual([MODE_LIGHT])
 
     // 最後の1モードは消えない
     useCanvasStore.getState().removeMode(MODE_LIGHT)
-    tokensData = useCanvasStore.getState().tokensData
-    expect(tokensData.modes).toHaveLength(1)
+    expect(modeIds()).toEqual([MODE_LIGHT])
   })
 
   it('loadSavedTokens は妥当な保存値を復元する', () => {

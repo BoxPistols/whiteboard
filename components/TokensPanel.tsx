@@ -7,6 +7,7 @@ import { canUseToken } from '@/lib/tokens/canUseToken'
 import { BINDABLE_PROPS, TOKEN_LABELS, TOKEN_USAGES } from '@/lib/tokens/tokenConstants'
 import { usageOf } from '@/lib/tokens/tokenNames'
 import type { DesignToken, TokensData } from '@/lib/tokens/tokenTypes'
+import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 import StarterPreview from './tokens/StarterPreview'
 import TokenSection from './tokens/TokenSection'
 
@@ -32,8 +33,10 @@ const getHint = (selected: ObjectProperties | null, tokens: DesignToken[]): stri
 
 // 名前を付けた色や大きさを、選んでいる要素に当てるパネル。値はその場の小窓で変える
 export default function TokensPanel() {
-  const tokensData = useCanvasStore((s) => s.tokensData)
-  const hint = useCanvasStore((s) => getHint(s.selectedObjectProps, s.tokensData.tokens))
+  const tokensData = useCanvasStore((s) => withoutRemoved(s.tokensData))
+  const hint = useCanvasStore((s) =>
+    getHint(s.selectedObjectProps, withoutRemoved(s.tokensData).tokens)
+  )
   const { addStarterTokens, setShowTokenManager } = useCanvasStore.getState()
   const [newId, setNewId] = useState<string | null>(null)
   const sections = useMemo(() => groupByUsage(tokensData), [tokensData])

@@ -11,6 +11,8 @@ type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title' | '
   size?: 'sm' | 'md' | 'lg'
   // オンのときの見え方。solid はツールのように1つだけ選ぶもの、soft は設定の切り替え
   tone?: 'solid' | 'soft'
+  // オンでないときの色。className に色を渡すと、ここで付ける色と打ち消し合うため、必ずこれで選ぶ
+  color?: keyof typeof COLOR_CLASS
   tipSide?: TipSide
   tipAlign?: TipAlign
   // 説明を出さない（ボタンの中に文字があり、名前が見えているとき）
@@ -22,6 +24,12 @@ const SIZE_CLASS = {
   sm: 'h-7 min-w-7 rounded',
   md: 'h-8 min-w-8 rounded-md',
   lg: 'h-10 min-w-10 rounded-lg',
+}
+const COLOR_CLASS = {
+  ink: 'text-ink',
+  sub: 'text-sub',
+  accent: 'text-accent-ink',
+  danger: 'text-danger',
 }
 const ACTIVE_CLASS = {
   solid: 'bg-accent text-white',
@@ -37,6 +45,7 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
     isActive,
     size = 'md',
     tone = 'soft',
+    color = 'ink',
     tipSide,
     tipAlign,
     hasTip = true,
@@ -55,7 +64,7 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
       onMouseDown={keepBoardFocus}
       {...(hasTip && tipProps({ label, shortcut, side: tipSide, align: tipAlign }))}
       className={`relative inline-flex flex-shrink-0 touch-manipulation select-none items-center justify-center disabled:cursor-default disabled:opacity-40 touch:h-11 touch:min-w-11 ${SIZE_CLASS[size]} ${
-        isActive ? ACTIVE_CLASS[tone] : 'text-ink enabled:hover:bg-hover'
+        isActive ? ACTIVE_CLASS[tone] : `${COLOR_CLASS[color]} enabled:hover:bg-hover`
       } ${className}`}
       {...rest}
     >

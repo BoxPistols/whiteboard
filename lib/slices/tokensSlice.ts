@@ -1,7 +1,14 @@
 import type { StateCreator } from 'zustand'
 import { readJson, toWriteError, writeJson } from '../dom/safeStorage'
 import type { CanvasStore } from '../store'
-import type { TokensData, DesignToken, TokenType, TokenValue, ModeId } from '../tokens/tokenTypes'
+import type {
+  DesignToken,
+  ModeId,
+  Removable,
+  TokensData,
+  TokenType,
+  TokenValue,
+} from '../tokens/tokenTypes'
 import {
   TOKENS_STORAGE_KEY,
   createEmptyTokensData,
@@ -14,6 +21,7 @@ import {
 } from '../tokens/tokenConstants'
 import { readSelectionProps } from '../editor/objectProps'
 import { getActiveTarget } from '../text/editingOwner'
+import { mergeTokensData, type TokenMerge } from '../tokens/mergeTokens'
 import { normalizeTokensData, readTokensData } from '../tokens/normalizeTokens'
 import {
   cleanCollectionName,
@@ -21,6 +29,7 @@ import {
   getCollectionLabel,
   uniqueName,
 } from '../tokens/tokenNames'
+import { withoutRemoved } from '../tokens/visibleTokens'
 
 // デザイントークンのレジストリ（ボード全体・localStorage 永続化）のスライス。
 // 解決レイヤー（tokenResolver）は別モジュール。ここは純粋なレジストリ CRUD のみ。
@@ -33,6 +42,7 @@ export interface TokensSlice {
   setShowTokenManager: (show: boolean) => void
   // 名前が重なったら番号を付ける。作ったコレクションの ID を返す
   addCollection: (name: string) => string
+  // 消したものは一覧に出さない。使っていた要素の見た目は変わらない
   removeCollection: (id: string) => void
   // 空の名前では変えない
   renameCollection: (id: string, name: string) => void
@@ -53,8 +63,9 @@ export interface TokensSlice {
   addStarterTokens: () => void
   // 選択中の要素が持つ値からトークンを作り、そのまま紐付ける。値が無ければ何もしない
   createTokenFromSelection: (prop: BindableProp) => string | undefined
-  // ファイルから読み込んだトークンを統合する（同じIDは読み込んだ値を使う）
-  mergeTokens: (raw: unknown) => void
+  // ほかのボードのトークンを加える。同じトークンは、いまの値を残す。
+  // 返り値の aliases で、読み込む要素が使うトークンを、いまあるものに読み替える
+  mergeTokens: (raw: unknown) => Pick<TokenMerge, 'aliases' | 'hasKeptValues'>
   // 名前が空なら名前だけは変えず、重なったら番号を付ける
   updateToken: (id: string, updates: Partial<Omit<DesignToken, 'id'>>) => void
   removeToken: (id: string) => void
@@ -70,24 +81,29 @@ const valuesForAll = (data: TokensData, value: TokenValue): Record<ModeId, Token
 
 const tokenNamesIn = (data: TokensData, collectionId: string, exceptId?: string): Set<string> =>
   new Set(
-    data.tokens
-      .filter((t) => t.collectionId === collectionId && t.id !== exceptId)
+    withoutRemoved(data)
+      .tokens.filter((t) => t.collectionId === collectionId && t.id !== exceptId)
       .map((t) => t.name)
   )
 
 // はじめからあるコレクションは、保存している名前と画面の名前が違うため、両方を入れる
 const collectionNames = (data: TokensData, exceptId?: string): Set<string> =>
   new Set(
-    data.collections
-      .filter((c) => c.id !== exceptId)
+    withoutRemoved(data)
+      .collections.filter((c) => c.id !== exceptId)
       .flatMap((c) => [c.name, getCollectionLabel(c)])
   )
 
-// トークンの追加先が1つも無ければ、はじめのコレクションを作る
-const withCollection = (data: TokensData): TokensData =>
-  data.collections.length > 0
-    ? data
-    : normalizeTokensData({ ...data, collections: createEmptyTokensData().collections })
+// トークンの追加先が1つも無ければ、はじめのコレクションを作る。消してあったら、一覧に戻す
+const withCollection = (data: TokensData): TokensData => {
+  if (withoutRemoved(data).collections.length > 0) return data
+  const { collections } = createEmptyTokensData()
+  const removed = data.collections.filter(({ id }) => !collections.some((c) => c.id === id))
+  return normalizeTokensData({ ...data, collections: [...collections, ...removed] })
+}
+
+const markRemoved = <T extends Removable>(items: T[], isTarget: (item: T) => boolean): T[] =>
+  items.map((item) => (isTarget(item) ? { ...item, isRemoved: true } : item))
 
 // 図形の寸法には細かい端数が付くことがあるため、画面に出る桁にそろえる
 const roundValue = (value: TokenValue): TokenValue =>
@@ -129,9 +145,8 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
       const { tokensData } = get()
       commit({
         ...tokensData,
-        collections: tokensData.collections.filter((c) => c.id !== id),
-        // コレクション削除時は配下トークンも削除（孤児トークン防止）
-        tokens: tokensData.tokens.filter((t) => t.collectionId !== id),
+        collections: markRemoved(tokensData.collections, (c) => c.id === id),
+        tokens: markRemoved(tokensData.tokens, (t) => t.collectionId === id),
       })
     },
     renameCollection: (id, name) => {
@@ -170,19 +185,8 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
     removeMode: (id) => {
       const { tokensData } = get()
       // 最後の1モードは残す（全消し防止）
-      if (tokensData.modes.length <= 1) return
-      commit({
-        ...tokensData,
-        modes: tokensData.modes.filter((m) => m.id !== id),
-        collections: tokensData.collections.map((c) => ({
-          ...c,
-          modeIds: c.modeIds.filter((mid) => mid !== id),
-        })),
-        tokens: tokensData.tokens.map((t) => {
-          const { [id]: _removed, ...rest } = t.values
-          return { ...t, values: rest }
-        }),
-      })
+      if (withoutRemoved(tokensData).modes.length <= 1) return
+      commit({ ...tokensData, modes: markRemoved(tokensData.modes, (m) => m.id === id) })
     },
     addToken: ({ name, collectionId, type, values }) => {
       const { tokensData } = get()
@@ -200,32 +204,34 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
       const data = withCollection(get().tokensData)
       if (data !== get().tokensData) commit(data)
       const { type, initialValue } = TOKEN_USAGES.find((u) => u.id === usage) ?? TOKEN_USAGES[0]
-      const names = new Set(data.tokens.map((t) => t.name))
+      const { tokens, collections } = withoutRemoved(data)
+      const names = new Set(tokens.map((t) => t.name))
       let n = 1
       while (names.has(`${usage}/custom-${n}`)) n += 1
       return get().addToken({
         name: `${usage}/custom-${n}`,
-        collectionId: collectionId ?? data.collections[0].id,
+        collectionId: collectionId ?? collections[0].id,
         type,
         values: valuesForAll(data, roundValue(value ?? initialValue)),
       })
     },
     addStarterTokens: () => {
       const { tokensData } = get()
-      const names = new Set(tokensData.tokens.map((t) => t.name))
-      const { collections } = withCollection(tokensData)
+      const names = new Set(withoutRemoved(tokensData).tokens.map((t) => t.name))
+      const data = withCollection(tokensData)
+      const { id: collectionId } = withoutRemoved(data).collections[0]
       const added = STARTER_TOKENS.filter((t) => !names.has(t.name)).map(
         ({ name, type, light, dark }): DesignToken => ({
           id: crypto.randomUUID(),
           name,
-          collectionId: collections[0].id,
+          collectionId,
           type,
           values: Object.fromEntries(
             tokensData.modes.map((m) => [m.id, m.id === MODE_DARK ? (dark ?? light) : light])
           ),
         })
       )
-      commit({ ...tokensData, collections, tokens: [...tokensData.tokens, ...added] })
+      commit({ ...data, tokens: [...data.tokens, ...added] })
     },
     createTokenFromSelection: (prop) => {
       // 画面に出している値は、明暗を切り替えた後などに古いことがあるため、ボードから読む
@@ -238,20 +244,11 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
       return id
     },
     mergeTokens: (raw) => {
-      const data = readTokensData(raw)
-      if (!data) return
-      const { tokensData } = get()
-      const merge = <T extends { id: string }>(current: T[], incoming: T[]): T[] => [
-        ...new Map([...current, ...incoming].map((item) => [item.id, item])).values(),
-      ]
-      commit(
-        normalizeTokensData({
-          ...tokensData,
-          modes: merge(tokensData.modes, data.modes),
-          collections: merge(tokensData.collections, data.collections),
-          tokens: merge(tokensData.tokens, data.tokens),
-        })
-      )
+      const incoming = readTokensData(raw)
+      if (!incoming) return { aliases: new Map(), hasKeptValues: false }
+      const { data, ...result } = mergeTokensData(get().tokensData, incoming)
+      if (data.tokens.length > get().tokensData.tokens.length) commit(data)
+      return result
     },
     updateToken: (id, updates) => {
       const { tokensData } = get()
@@ -264,7 +261,7 @@ export const createTokensSlice: StateCreator<CanvasStore, [], [], TokensSlice> =
     },
     removeToken: (id) => {
       const { tokensData } = get()
-      commit({ ...tokensData, tokens: tokensData.tokens.filter((t) => t.id !== id) })
+      commit({ ...tokensData, tokens: markRemoved(tokensData.tokens, (t) => t.id === id) })
     },
     setTokensData: (data) => {
       // DTCG インポート等の一括置換

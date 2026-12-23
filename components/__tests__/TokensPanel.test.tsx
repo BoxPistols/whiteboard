@@ -7,9 +7,11 @@ import TokensPanel from '../TokensPanel'
 import { LIGHT_CANVAS_BG } from '@/lib/slices/themeSlice'
 import { useCanvasStore } from '@/lib/store'
 import { createEmptyTokensData, TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
+import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 
 const store = () => useCanvasStore.getState()
-const tokenNamed = (name: string) => store().tokensData.tokens.find((t) => t.name === name)
+const visible = () => withoutRemoved(store().tokensData)
+const tokenNamed = (name: string) => visible().tokens.find((t) => t.name === name)
 const row = (name: string) => screen.getByTitle(name)
 const editor = () => screen.queryByRole('dialog')
 const section = (title: string) =>

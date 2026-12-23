@@ -61,7 +61,7 @@ export const TOKEN_LABELS = {
   // 右のパネルで、値の横に出すボタン
   bindToToken: 'トークンを使う',
   unbind: 'トークンを外す',
-  missingToken: '使っていたトークンが見つかりません',
+  missingToken: '削除したトークンを使っています',
   saveCurrent: 'いまの値からトークンを作る',
   // 編集
   name: '名前',

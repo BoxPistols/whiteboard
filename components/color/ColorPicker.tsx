@@ -15,6 +15,7 @@ import { BASIC_SWATCHES, TRANSPARENT, type Swatch as SwatchItem } from '@/lib/ed
 import { STICKY_COLORS } from '@/lib/editor/sticky'
 import { useCanvasStore } from '@/lib/store'
 import { resolveToken } from '@/lib/tokens/tokenResolver'
+import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 import HexInput from './HexInput'
 import { MIXED_STYLE } from './mixedStyle'
 import Swatch from './Swatch'
@@ -90,7 +91,9 @@ export default function ColorPicker({
       onSelect={() => (color === TRANSPARENT ? pick(color) : pickHex(color))}
     />
   )
-  const colorTokens = onTokenSelect ? tokensData.tokens.filter((t) => t.type === 'color') : []
+  const colorTokens = onTokenSelect
+    ? withoutRemoved(tokensData).tokens.filter((t) => t.type === 'color')
+    : []
   const isSticky = variant === 'sticky'
   const swatches = isSticky
     ? STICKY_SWATCHES

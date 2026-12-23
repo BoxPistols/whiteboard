@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ComponentProps, type ReactNode } from 'react'
 import type { Placement } from '@/lib/dom/placement'
 import IconButton from './IconButton'
 import Menu, { type MenuItem } from './Menu'
@@ -13,6 +13,7 @@ interface MenuButtonProps extends Partial<Placement> {
   note?: string
   onSelect: (id: string) => void
   size?: 'sm' | 'md' | 'lg'
+  color?: ComponentProps<typeof IconButton>['color']
   tipSide?: TipSide
   tipAlign?: TipAlign
   className?: string

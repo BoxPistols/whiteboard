@@ -1,4 +1,4 @@
-import type { DesignToken, ModeId, TokensData, TokenValue } from './tokenTypes'
+import type { DesignToken, ModeId, Removable, TokensData, TokenValue } from './tokenTypes'
 import {
   createEmptyTokensData,
   TOKEN_LABELS,
@@ -10,7 +10,7 @@ import { cleanCollectionName, cleanTokenName, uniqueName } from './tokenNames'
 
 const TYPES: unknown[] = Object.keys(TOKEN_TYPE_LABELS)
 
-export const isNamed = (item: unknown): item is { id: string; name: string } =>
+export const isNamed = (item: unknown): item is { id: string; name: string } & Removable =>
   isNode(item) && typeof item.id === 'string' && typeof item.name === 'string'
 
 const isToken = (item: unknown): item is DesignToken => {
@@ -33,7 +33,12 @@ export const readTokensData = (raw: unknown): TokensData | null => {
     version: TOKENS_DATA_VERSION,
     modes: modes.filter(isNamed),
     // どのモードを持つかは、normalizeTokensData がそろえる
-    collections: collections.filter(isNamed).map(({ id, name }) => ({ id, name, modeIds: [] })),
+    collections: collections.filter(isNamed).map(({ id, name, isRemoved }) => ({
+      id,
+      name,
+      modeIds: [],
+      ...(isRemoved && { isRemoved }),
+    })),
     tokens: tokens.filter(isToken),
   }
 }
@@ -60,7 +65,7 @@ const createNamer = (clean: (name: string) => string, fallback: string) => {
 
 // 保存済みや、ほかのボードから読み込んだデータを、画面が前提にしている形にそろえる。
 // ライトとダークがあり、すべてのトークンが全モードの値を持ち、名前が重ならない
-// （以前の版では、モードの削除や、同じ名前のトークンが作れた）
+// （以前の版では、モードの削除や、同じ名前のトークンが作れた）。消したものの名前は、もう使っていないものとする
 export const normalizeTokensData = (data: TokensData): TokensData => {
   const base = createEmptyTokensData().modes
   const isBase = (id: ModeId) => base.some((mode) => mode.id === id)
@@ -73,7 +78,7 @@ export const normalizeTokensData = (data: TokensData): TokensData => {
   const nameCollection = createNamer(cleanCollectionName, TOKEN_LABELS.newCollectionName)
   const collections = data.collections.map((collection) => ({
     ...collection,
-    name: nameCollection(collection.name),
+    name: collection.isRemoved ? collection.name : nameCollection(collection.name),
     modeIds,
   }))
 
@@ -83,7 +88,7 @@ export const normalizeTokensData = (data: TokensData): TokensData => {
   const tokens = data.tokens.map(
     (token): DesignToken => ({
       ...token,
-      name: namers.get(token.collectionId)?.(token.name) ?? token.name,
+      name: (!token.isRemoved && namers.get(token.collectionId)?.(token.name)) || token.name,
       values: fillModeValues(token.values, modeIds),
     })
   )

@@ -7,6 +7,7 @@ import { useCanvasStore } from '@/lib/store'
 import { MODE_LABELS, TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
 import { getModeLabel } from '@/lib/tokens/tokenNames'
 import type { TokenMode } from '@/lib/tokens/tokenTypes'
+import { withoutRemoved } from '@/lib/tokens/visibleTokens'
 import CollectionRows from './CollectionRows'
 import ModeLabel from './ModeLabel'
 
@@ -21,7 +22,7 @@ interface TokenTableProps {
 
 // すべてのトークンの表。コレクションごとに見出しを付けて並べる
 export default function TokenTable({ newId, onCreate }: TokenTableProps) {
-  const { modes, collections, tokens } = useCanvasStore((s) => s.tokensData)
+  const { modes, collections, tokens } = useCanvasStore((s) => withoutRemoved(s.tokensData))
   const { removeMode } = useCanvasStore.getState()
   // ライトとダークは画面の明暗に使うため消せない。読み込みで増えたものだけを消せる
   const isExtra = ({ id }: TokenMode) => !(id in MODE_LABELS)
@@ -62,7 +63,7 @@ export default function TokenTable({ newId, onCreate }: TokenTableProps) {
                 size="sm"
                 tipSide="bottom"
                 onClick={() => deleteMode(mode)}
-                className="!text-sub"
+                color="sub"
               >
                 <TrashIcon size={14} />
               </IconButton>
