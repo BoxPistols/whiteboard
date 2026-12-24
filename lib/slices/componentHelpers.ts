@@ -20,6 +20,7 @@ import type { Point2D } from '../geometry/linear'
 import { walkObjects } from '../geometry/resize'
 import { refitAncestors } from '../groups/containers'
 import { saveLibraryRecord, savePagesToDB } from '../storage'
+import { trackRemovals } from '../sync/cloudLink'
 import { getDescendantIds } from '../storeHelpers'
 import { getActiveTarget, getEditingOwner } from '../text/editingOwner'
 import { resolveTokensOnCanvas } from '../tokens/tokenResolver'
@@ -33,7 +34,10 @@ export type SetStore = StoreApi<CanvasStore>['setState']
 
 // 登録済みの部品を差し替えて保存する
 export const commitComponents = (set: SetStore, components: ComponentDefinition[]): void => {
-  set({ components })
+  set((state) => {
+    trackRemovals(state.components, components)
+    return { components }
+  })
   saveLibraryRecord(COMPONENTS_STORAGE_KEY, components).catch((e) => {
     console.error('Failed to save components:', e)
   })

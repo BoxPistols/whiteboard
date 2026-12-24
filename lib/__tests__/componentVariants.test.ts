@@ -236,6 +236,22 @@ describe('部品の編集', () => {
     expect(instances().map(fillsOf)).toEqual([[BASE, BASE]])
   })
 
+  it('何も変えずに完了すると、部品の版は上がらない', async () => {
+    const { id } = await createButton()
+    await store().startComponentEdit()
+    await store().finishComponentEdit()
+    expect(definitionOf(id).version).toBe(1)
+    expect(store().componentEdit).toBeNull()
+    expect(instances().map(fillsOf)).toEqual([[BASE, BASE]])
+  })
+
+  it('何も変えずに完了しても、足したバリアントは残る', async () => {
+    const { id } = await createButton()
+    await store().startComponentEdit(undefined, { isNewVariant: true })
+    await store().finishComponentEdit()
+    expect(definitionOf(id).variants).toHaveLength(1)
+  })
+
   it('完了を待つ間にボードが読み直されたら編集を続け、もう一度押すと終わる', async () => {
     await createButton()
     addShape('other', 400)

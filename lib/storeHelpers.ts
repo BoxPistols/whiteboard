@@ -15,7 +15,12 @@ export interface Page {
   canvasData: string | null
   layers: Layer[]
   notes?: string
+  // 中身の版。利用者が中身を変えるたびに変わる。明暗に合わせて色を決め直しただけのときは変わらない。
+  // 何も描いていない最初のページと、以前の版で保存したページには無い
+  rev?: string
 }
+
+export const createPageRev = (): string => crypto.randomUUID()
 
 // 現在ページの layers（必要なら canvasData も）を更新し、IndexedDB へ非同期保存する。
 export const persistLayersToStorage = (
@@ -29,7 +34,12 @@ export const persistLayersToStorage = (
 ): { layers: Layer[]; pages: Page[] } => {
   const updatedPages = state.pages.map((page) =>
     page.id === state.currentPageId
-      ? { ...page, layers: updatedLayers, ...(canvasData !== undefined && { canvasData }) }
+      ? {
+          ...page,
+          layers: updatedLayers,
+          // canvasData を伴わないのは、一覧の開閉だけで、中身は変わらない
+          ...(canvasData !== undefined && { canvasData, rev: createPageRev() }),
+        }
       : page
   )
 

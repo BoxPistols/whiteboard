@@ -201,6 +201,9 @@
 - 2つのタブで開いたときは BroadcastChannel で保存を知らせ合い、このタブで触っていないページを読み直す。同じページをほぼ同時に変えたときは、後から保存した方が残る
 - 失敗は `saveErrors`、読み込みの問題は `loadNotice` に入れ、`SaveIndicator` に出す
 - Chrome では IndexedDB の1件が約127MBまで。全ページを1件で持つため、写真の合計がこれを超えると保存できない
+- OneDrive との同期は `lib/sync/`（[しくみ](docs/onedrive-sync.md)）。`NEXT_PUBLIC_MS_CLIENT_ID` が無ければ、メニューにも出ない
+- 利用者がページの中身を変える処理は、`Page.rev` が新しくなるようにする（`markPageEdited`。ボードの操作は `usePageSync` が付ける）。付け忘れると、ほかの端末に届かない。色の決め直しなど、利用者の変更でないものには付けない（付けると、ほかの端末の変更と衝突したことになる）
+- ページと部品の削除は、`pagesSlice` の `commit` と `commitComponents` を通す。通さないと、クラウドから戻ってくる
 - localStorage は `lib/dom/safeStorage.ts` を通す（保存を禁じたブラウザでは、触るだけで例外になる）
 
 ## アーキテクチャ

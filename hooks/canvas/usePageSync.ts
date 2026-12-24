@@ -16,19 +16,19 @@ import { rememberView, restoreView } from '@/lib/editor/viewMemory'
 import { dropGroupSessions } from '@/lib/groups/groupEditing'
 import { LOADING_PAGE_ID } from '@/lib/slices/pagesSlice'
 import { keepUnsaved, loadPagesFromDB, onSavedElsewhere, type SavedRecord } from '@/lib/storage'
-import { useCanvasStore, type CanvasStore } from '@/lib/store'
+import { useCanvasStore } from '@/lib/store'
+import { isBoardRecorded, isPageEdited } from '@/lib/sync/pageEdits'
 import type { Page } from '@/lib/storeHelpers'
 import { getActiveEditor, stopTextEditing } from '@/lib/text/writing'
 import { readWritingPlace, resumeWriting } from '@/lib/text/resumeWriting'
+import { createBoardAccess } from './boardAccess'
 
 const SAVE_DELAY_MS = 500
 
 const listIds = (canvas: fabric.Canvas): string[] =>
   canvas.getObjects().flatMap((o) => o.data?.id ?? [])
 
-const boardOf = ({ history, historyIndex }: CanvasStore) => history[historyIndex]?.board
-
-// 現在のページの読み込みと自動保存。別のタブで保存された内容の取り込み
+// 現在のページの読み込みと自動保存。別のタブやクラウドで変わった内容の取り込み
 export const usePageSync = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
     if (!canvas) return
@@ -40,6 +40,8 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     let saveTimer: ReturnType<typeof setTimeout> | undefined
     let pagesTimer: ReturnType<typeof setTimeout> | undefined
     let instancesTimer: ReturnType<typeof setTimeout> | undefined
+    // 別のタブの内容を取り込んでいる処理の数
+    let adoptingCount = 0
 
     // 読み込みや取り込みを行う。終わるまでは保存も履歴の記録もしない
     // （途中の内容で別のページを上書きしたり、取り込んだだけの内容を保存し返したりしないため）。
@@ -70,13 +72,19 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       clearTimeout(saveTimer)
       saveTimer = setTimeout(save, SAVE_DELAY_MS)
     }
-    const keepView = () => {
-      if (!loadedId) return
+    // 利用者が変えた内容を保存する
+    const scheduleEdit = () => {
+      getState().markPageEdited()
+      scheduleSave()
+    }
+    const keepViewAs = (pageId: string, pages: Page[]) =>
       rememberView(
         canvas,
-        loadedId,
-        getState().pages.map((p) => p.id)
+        pageId,
+        pages.map((p) => p.id)
       )
+    const keepView = () => {
+      if (loadedId) keepViewAs(loadedId, getState().pages)
     }
     // 閉じられてもよい状態にする。まだ残せていない変更があれば false
     const flush = (): boolean => {
@@ -173,18 +181,30 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
         isPointerActionActive(canvas)
       )
     }
+    // 別のタブの内容を取り込み終えるまで、手元の古い内容をクラウドに送らないようにする
+    const adopt = async (task: () => Promise<void>) => {
+      adoptingCount += 1
+      try {
+        await task()
+      } finally {
+        adoptingCount -= 1
+      }
+    }
     const adoptPagesLater = () => {
       clearTimeout(pagesTimer)
       pagesTimer = setTimeout(() => {
+        pagesTimer = undefined
         if (isBusy()) adoptPagesLater()
         else void adoptPages()
       }, SAVE_DELAY_MS)
     }
     // 開いているページを、別のタブで保存された内容で読み直す。
     // 書いている文字は、保存できているところまでで区切り、部品の編集は読み直した後に続ける
-    const reopenPage = async (pages: Page[], pageId: string) => {
+    const reopenPage = async (pages: Page[], pageId: string, { isCopy = false } = {}) => {
       const { componentEdit } = getState()
       keepView()
+      // いまのページを分けたものを開くときは、同じ場所を見せる
+      if (isCopy) keepViewAs(pageId, pages)
       loadedId = null
       // 区切るために消した空の文字などで、別のタブの内容を、手元の古い内容で上書きしないようにする
       getState().setLoadedPageId(LOADING_PAGE_ID)
@@ -205,7 +225,8 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       }
     }
     // 別のタブで保存されたページに合わせる。古い内容のまま保存すると、別のタブの作業を消してしまう
-    const adoptPages = async () => {
+    const adoptPages = () => adopt(readSavedPages)
+    const readSavedPages = async () => {
       if (hasUnsaved('pages')) return
       let saved: Page[] | null
       try {
@@ -246,7 +267,8 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
         await openCurrentPage()
       })
     }
-    const adoptComponents = async () => {
+    const adoptComponents = () => adopt(readSavedComponents)
+    const readSavedComponents = async () => {
       if (hasUnsaved('library')) return
       try {
         await getState().loadSavedComponents({ isReload: true })
@@ -265,7 +287,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       if (target?.excludeFromExport || isLoading) return
       const { pagesInitialized, isUndoRedoAction, scheduleHistory } = getState()
       if (!pagesInitialized) return
-      scheduleSave()
+      scheduleEdit()
       if (!isUndoRedoAction) scheduleHistory()
     }
     const handleHidden = () => {
@@ -287,6 +309,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       if (isDisposed) return
       flush()
       isDisposed = true
+      getState().setBoardAccess(null)
       // 作り直された空のキャンバスを、開いているページの内容とみなさないようにする
       getState().setLoadedPageId(LOADING_PAGE_ID)
       clearTimeout(pagesTimer)
@@ -306,13 +329,18 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       'object:removed': handleChange,
       // 文字の入力中に閉じても、書いた分が残るようにする
       'text:changed': () => {
-        if (!isLoading) scheduleSave()
+        if (!isLoading) scheduleEdit()
       },
       // 引いている途中の姿が保存されていることがあるため、やめて元に戻したら保存し直す
       [ACTION_CANCEL_EVENT]: () => {
-        if (!isLoading && internalsOf(canvas)._currentTransform) scheduleSave()
+        if (!isLoading && internalsOf(canvas)._currentTransform) scheduleEdit()
       },
-      'text:editing:exited': handleChange,
+      // 書いた内容は text:changed と履歴の記録で分かる。何も書かずに終えただけなら、変えたことにしない
+      'text:editing:exited': () => {
+        if (isLoading || !getState().pagesInitialized) return
+        scheduleSave()
+        getState().scheduleHistory()
+      },
     })
     const unsubscribe = useCanvasStore.subscribe((state, previous) => {
       const isSamePage = state.currentPageId === previous.currentPageId
@@ -320,17 +348,26 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
         state.pagesInitialized !== previous.pagesInitialized ||
         state.isUndoRedoAction !== previous.isUndoRedoAction
       if (!isSamePage || isReady) void syncPage()
-      // 描き終えた図形のように、要素の出し入れを伴わない変更も保存する（最初の記録は変更ではない）
-      const isRecorded = state.historyIndex > 0 && boardOf(state) !== boardOf(previous)
-      if (!isLoading && isSamePage && (state.layers !== previous.layers || isRecorded)) {
-        scheduleSave()
-      }
+      const isChanged = state.layers !== previous.layers || isBoardRecorded(state, previous)
+      if (isLoading || !isSamePage || !isChanged) return
+      if (isPageEdited(state, previous)) scheduleEdit()
+      else scheduleSave()
     })
     const unlistenTabs = onSavedElsewhere((record) => {
       if (record === 'library') void adoptComponents()
       else if (getState().pagesInitialized) void adoptPages()
       else adoptPagesLater()
     })
+    getState().setBoardAccess(
+      createBoardAccess({
+        canvas,
+        isSettled: () =>
+          !isBusy() && !pagesTimer && adoptingCount === 0 && loadedId === getState().currentPageId,
+        runQuietly,
+        reopenPage,
+        refreshInstances,
+      })
+    )
     document.addEventListener('visibilitychange', handleHidden)
     window.addEventListener('beforeunload', handleLeave)
     window.addEventListener('pagehide', handleClose)

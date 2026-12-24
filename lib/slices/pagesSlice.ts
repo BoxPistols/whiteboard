@@ -9,7 +9,9 @@ import {
   type SavedRecord,
   type SaveError,
 } from '../storage'
-import type { Page } from '../storeHelpers'
+import { createPageRev, type Page } from '../storeHelpers'
+import { isCloudActive } from './cloudSlice'
+import { trackRemovals } from '../sync/cloudLink'
 import { stringifyCanvas } from '../canvas/serialize'
 import { COMPONENTS_STORAGE_KEY } from '../components/componentConstants'
 import { toWriteError } from '../dom/safeStorage'
@@ -68,6 +70,8 @@ export interface PagesSlice {
   isSaveErrorClosed: boolean
   setSaveError: (record: keyof SaveErrors, error: SaveError | null) => void
   setSaveErrorClosed: (isClosed: boolean) => void
+  // 開いているページを、利用者が変えたことにする。次に保存するときに、新しい版になる
+  markPageEdited: () => void
   // 開いているページの、いまの内容を保存する。内容を書き出せなければ false
   saveCurrentPage: () => boolean
   // 利用者が頼んだ保存。終わるのを待って、結果を知らせる
@@ -84,7 +88,7 @@ export interface PagesSlice {
   setCurrentPage: (id: string) => void
   setLoadedPageId: (id: string | null) => void
   updatePageNotes: (id: string, notes: string) => void
-  updatePageData: (id: string, canvasData: string, layers: Layer[]) => void
+  updatePageData: (id: string, canvasData: string, layers: Layer[], rev?: string) => void
   // 読み込んだページを後ろに加えて、その最初のページを開く
   importPages: (contents: PageContent[]) => void
   initializePages: () => Promise<void>
@@ -92,6 +96,8 @@ export interface PagesSlice {
 
 export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (set, get) => {
   let saving: Promise<void> = Promise.resolve()
+  // 前に保存した後で、利用者が中身を変えたページ
+  let editedPageId: string | null = null
 
   // 空きができたら、前に書けなかった部品とトークンも、もう一度保存する
   const retryOthers = async () => {
@@ -101,6 +107,7 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
   }
   // ページの一覧を更新し、裏で保存する
   const commit = (pages: Page[], patch: Partial<CanvasStore> = {}) => {
+    trackRemovals(get().pages, pages)
     set({ pages, ...patch })
     saving = savePagesToDB(pages)
       .then(retryOthers)
@@ -134,6 +141,9 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
       set({ saveErrors: next, isSaveErrorClosed: isSaveErrorClosed && isSame })
     },
     setSaveErrorClosed: (isSaveErrorClosed) => set({ isSaveErrorClosed }),
+    markPageEdited: () => {
+      editedPageId = get().loadedPageId
+    },
     saveCurrentPage: () => {
       const { fabricCanvas: canvas, currentPageId, loadedPageId, layers } = get()
       // canvas が現在ページの内容を保持しているとき（loadedPageId === currentPageId）のみ保存する。
@@ -151,7 +161,9 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
       // 書いている途中でも、一覧の名前は、書いた所までの文字に合わせて残す
       const writing = getActiveEditor(canvas) && getActiveTarget(canvas)
       const named = writing ? refreshLayer(writing, layers) : layers
-      get().updatePageData(currentPageId, canvasData, named)
+      const rev = editedPageId === currentPageId ? createPageRev() : undefined
+      editedPageId = null
+      get().updatePageData(currentPageId, canvasData, named, rev)
       return true
     },
     saveNow: async () => {
@@ -161,14 +173,25 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
       if (getSaveError(saveErrors)) set({ isSaveErrorClosed: false })
       // ページを開き終えるまでは、描いたものをまだ保存できない
       else if (loadedPageId !== currentPageId) showNotice(NOTICE_LABELS.notSavedYet)
-      else showNotice(NOTICE_LABELS.saved)
+      else if (!isCloudActive(get())) showNotice(NOTICE_LABELS.saved)
+      else {
+        showNotice(NOTICE_LABELS.savedAndSyncing)
+        void get().syncCloud()
+      }
     },
     loadNotice: null,
     setLoadNotice: (loadNotice) => set({ loadNotice }),
     addPage: (name) => {
       const { pages } = get()
       const id = createPageId()
-      commit([...pages, { id, name: name ?? nextPageName(pages), canvasData: null, layers: [] }])
+      const page: Page = {
+        id,
+        name: name ?? nextPageName(pages),
+        canvasData: null,
+        layers: [],
+        rev: createPageRev(),
+      }
+      commit([...pages, page])
       return id
     },
     renamePage: (id, name) => {
@@ -208,7 +231,8 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
     },
     setLoadedPageId: (id) => set({ loadedPageId: id }),
     updatePageNotes: (id, notes) => updatePage(id, { notes }),
-    updatePageData: (id, canvasData, layers) => updatePage(id, { canvasData, layers }),
+    updatePageData: (id, canvasData, layers, rev) =>
+      updatePage(id, { canvasData, layers, ...(rev && { rev }) }),
     importPages: (contents) => {
       const { pages, layers: currentLayers, componentEdit, setCurrentPage } = get()
       if (componentEdit || contents.length === 0) return
@@ -223,6 +247,7 @@ export const createPagesSlice: StateCreator<CanvasStore, [], [], PagesSlice> = (
           canvasData: canvas && JSON.stringify(canvas),
           layers,
           ...(notes && { notes }),
+          rev: createPageRev(),
         }
         return [...made, page]
       }, [])

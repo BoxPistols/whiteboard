@@ -26,6 +26,7 @@ import {
 } from './slices/styleDefaultsSlice'
 import { createNudgeSlice, type NudgeSlice } from './slices/nudgeSlice'
 import { createNoticeSlice, type NoticeSlice } from './slices/noticeSlice'
+import { createCloudSlice, type CloudSlice } from './slices/cloudSlice'
 import { type Page, CANVAS_SERIALIZE_PROPS } from './storeHelpers'
 import { createViewportSlice, type ViewportSlice, MIN_ZOOM, MAX_ZOOM } from './slices/viewportSlice'
 import { createLayersSlice, type LayersSlice } from './slices/layersSlice'
@@ -126,7 +127,8 @@ export interface CanvasStore
     GroupEditSlice,
     FramesSlice,
     ComponentsSlice,
-    ComponentEditSlice {
+    ComponentEditSlice,
+    CloudSlice {
   selectedTool: Tool
   // まとめたボタン（図形・線）ごとの、最後に使ったツール
   lastTools: Record<ToolGroupId, Tool>
@@ -189,6 +191,8 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
   ...createTokensSlice(set, get, store),
   ...createComponentsSlice(set, get, store),
   ...createComponentEditSlice(set, get, store),
+  // 自分のクラウドとの同期
+  ...createCloudSlice(set, get, store),
   selectedTool: 'select',
   lastTools: FIRST_TOOLS,
   isToolLocked: false,
@@ -211,6 +215,8 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
   setSelectedObjectProps: (props) => set({ selectedObjectProps: props }),
   resetAll: () => {
     const { fabricCanvas: canvas } = get()
+    // つないだままだと、消したことがクラウドにも伝わって、ほかの端末からも消える
+    get().leaveCloud()
     get().restoreEditSession(null)
     if (canvas) {
       // clear() は背景色も消すため、控えておいて戻す

@@ -29,14 +29,17 @@ export const useFileActions = () => {
   const imageRef = useRef<HTMLInputElement>(null)
 
   const run = (action: FileAction) => {
-    const { fabricCanvas: canvas, resetAll } = useCanvasStore.getState()
+    const { fabricCanvas: canvas, resetAll, cloudLink } = useCanvasStore.getState()
     if (!canvas) return
+    const isSynced = !!cloudLink?.isActive
     if (action === 'exportPng') download(() => exportPng(canvas), 'png')
     else if (action === 'exportSvg') download(() => exportSvg(canvas), 'svg')
     else if (action === 'exportJson') download(() => exportJson(canvas), 'json')
     else if (action === 'importJson') jsonRef.current?.click()
     else if (action === 'addImage') imageRef.current?.click()
-    else if (window.confirm(FILE_LABELS.resetConfirm)) resetAll()
+    else if (window.confirm(isSynced ? FILE_LABELS.resetSyncedConfirm : FILE_LABELS.resetConfirm)) {
+      resetAll()
+    }
   }
 
   const handleFiles = ({ target }: React.ChangeEvent<HTMLInputElement>) => {

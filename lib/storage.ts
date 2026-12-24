@@ -33,6 +33,7 @@ interface Place {
 const PAGES: Place = { name: 'all', latest: 'twb-pages-latest', extra: 'twb-pages' }
 const PROBE_KEY = 'twb-probe'
 const LIBRARY_PREFIX = 'twb-library-'
+const SYNC_NAME = 'twb-sync'
 const LATEST_SUFFIX = '-latest'
 
 const libraryPlace = (name: string): Place => {
@@ -307,7 +308,24 @@ const load = async <T extends Item>(
 export const keepUnsaved = (): boolean =>
   [...unsaved.values()].map(({ keep }) => !keep()).every(Boolean)
 
-const save = async (record: SavedRecord, place: Place, items: Item[]): Promise<void> => {
+// 最後に始めた保存
+const running = new Map<SavedRecord, Promise<void>>()
+
+const save = (record: SavedRecord, place: Place, items: Item[]): Promise<void> => {
+  const task = runSave(record, place, items)
+  running.set(record, task)
+  return task
+}
+
+// いまの内容が保存されるまで待つ。保存できなければ例外になる
+export const waitForSaves = async (): Promise<void> => {
+  const tasks = [...running.values()]
+  await Promise.all(tasks)
+  // 待っている間に次の保存が始まったら、それも待つ
+  if ([...running.values()].some((task) => !tasks.includes(task))) await waitForSaves()
+}
+
+const runSave = async (record: SavedRecord, place: Place, items: Item[]): Promise<void> => {
   try {
     if (!(await write(place, items))) return
   } catch (error) {
@@ -333,6 +351,14 @@ export async function loadPagesFromDB(): Promise<Page[] | null> {
   if (isUnreadable(PAGES)) notifyStatus('pages', canKeep() ? 'unreadable' : 'blocked')
   return pages.length > 0 ? pages : null
 }
+
+// クラウドとの同期の控え。ページと同じ所に置き、片方だけが消えないようにする
+export const saveSyncRecord = async (value: unknown): Promise<void> => {
+  await access('readwrite', (store) => store.put(value, SYNC_NAME))
+}
+
+export const loadSyncRecord = (): Promise<unknown> =>
+  access<unknown>('readonly', (store) => store.get(SYNC_NAME))
 
 export const saveLibraryRecord = (name: string, items: Item[]): Promise<void> =>
   save('library', libraryPlace(name), items)

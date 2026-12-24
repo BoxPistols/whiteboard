@@ -32,6 +32,7 @@ import { readJson, removeItem, writeJson } from '../dom/safeStorage'
 import { selectObjects, takeSelectedRoots } from '../editor/objectGraph'
 import { getSceneCenter } from '../geometry/absolute'
 import { walkObjects } from '../geometry/resize'
+import { toStableText } from '../sync/hash'
 import { getActiveTarget } from '../text/editingOwner'
 import {
   applyCurrentStyles,
@@ -274,6 +275,12 @@ export const createComponentEditSlice: StateCreator<CanvasStore, [], [], Compone
       })
     )
     const content = await buildContent(captureNodes(edited, get()))
+    // 何も変えていなければ版を上げない。上げると、ほかの端末で直した分より新しいものとして扱われる
+    const { node } = resolveVariant(definition, session.variantId)
+    if (!session.newVariantName && toStableText(content.node) === toStableText(node)) {
+      await closeSession(session, { edited, definition, variantId: session.variantId })
+      return
+    }
     const updated = applyContent(definition, session, content)
     const { components: current } = get()
     const next = await refreshNestedDefinitions(mergeDefinitions(current, [updated]))
