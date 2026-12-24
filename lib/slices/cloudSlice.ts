@@ -1,9 +1,10 @@
 import type { StateCreator } from 'zustand'
 import { isRecord } from '../editor/rawValue'
-import { CLOUD_LABELS } from '../editor/labels'
+import { CLOUD_LABELS, CLOUD_PLACE_LABELS } from '../editor/labels'
 import { loadSyncRecord, saveSyncRecord, waitForSaves } from '../storage'
 import type { CanvasStore } from '../store'
 import { readCloudBoard } from '../sync/cloudBoard'
+import type { BoardContent, CloudPlace } from '../sync/cloudTypes'
 import { CloudError, toCloudProblem, type CloudProblem } from '../sync/cloudError'
 import {
   forgetCloudLink,
@@ -14,6 +15,8 @@ import {
   readRemovedIds,
   type CloudLink,
 } from '../sync/cloudLink'
+import { readDeviceBoard } from '../sync/deviceBoard'
+import { createDeviceLists } from '../sync/deviceLists'
 import {
   createTokenGetter,
   finishSignIn,
@@ -23,6 +26,8 @@ import {
   signOut,
 } from '../sync/oneDriveAccount'
 import { createOneDriveFolder } from '../sync/oneDriveFolder'
+import { openPickedFolder, pickFolder, requestFolderAccess } from '../sync/pickedFolder'
+import { createSharedList } from '../sync/sharedList'
 import { createBoardSync, type SyncResult } from '../sync/syncBoard'
 import type { BoardAccess, SyncMemory } from '../sync/syncTypes'
 import { getSaveError } from './pagesSlice'
@@ -34,7 +39,10 @@ export interface CloudSlice {
   boardAccess: BoardAccess | null
   setBoardAccess: (access: BoardAccess | null) => void
   cloudLink: CloudLink | null
-  isCloudSigningIn: boolean
+  // いまのつなぐ先。つないでいなければ、最後につなごうとした先
+  cloudPlace: CloudPlace
+  // サインインや、フォルダを選んでいる途中か
+  isCloudConnecting: boolean
   isCloudSyncing: boolean
   // 直っていない問題。次に同期できるまで残る
   cloudProblem: CloudProblem | null
@@ -46,8 +54,12 @@ export interface CloudSlice {
   startCloud: () => Promise<void>
   // 別のタブでつないだり、やめたりしたときに合わせる
   reloadCloudLink: () => void
-  signInToCloud: () => Promise<void>
-  signOutOfCloud: () => Promise<void>
+  // フォルダを選んでもらうか、サインインの画面へ移って、つなぐ
+  connectCloud: (place: CloudPlace) => Promise<void>
+  // 前に選んだフォルダを使ってよいか確かめてもらうか、同じアカウントでサインインし直してもらう
+  renewCloud: () => Promise<void>
+  // 同期をやめる。同じ所につなぎ直せば、続きから合わせられる
+  stopCloud: () => Promise<void>
   // クラウドとのつながりを忘れる。クラウドの内容は残る
   leaveCloud: () => void
   // できなかったときは、その理由を返す
@@ -57,12 +69,15 @@ export interface CloudSlice {
 export const isCloudActive = ({ cloudLink }: Pick<CloudSlice, 'cloudLink'>): boolean =>
   !!cloudLink?.isActive
 
-const createMemory = (linkId: string): SyncMemory => ({
+const createMemory = <B extends BoardContent>(
+  linkId: string,
+  readBoard: (text: string) => B
+): SyncMemory<B> => ({
   readBase: async () => {
     try {
       const raw = await loadSyncRecord()
       if (!isRecord(raw) || raw.linkId !== linkId || typeof raw.board !== 'string') return null
-      return readCloudBoard(raw.board)
+      return readBoard(raw.board)
     } catch (error) {
       // 控えが無くても、消さずに合わせられる
       console.warn('Failed to read the sync record:', error)
@@ -113,8 +128,16 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
         await boardAccess.replace(next, copies)
       },
     }
+    if (account.place === 'folder') {
+      const { lists, files } = openPickedFolder(account.id)
+      const list = createDeviceLists(lists, files)
+      const memory = createMemory(id, readDeviceBoard)
+      return { linkId: id, sync: createBoardSync({ folder: files, list, access, memory }) }
+    }
     const folder = createOneDriveFolder(createTokenGetter(account.id))
-    return { linkId: id, sync: createBoardSync(folder, access, createMemory(id)) }
+    const memory = createMemory(id, readCloudBoard)
+    const list = createSharedList(folder)
+    return { linkId: id, sync: createBoardSync({ folder, list, access, memory }) }
   }
 
   const sync = async (link: CloudLink): Promise<SyncResult> => {
@@ -136,17 +159,68 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
     }
     set({ isCloudSyncing: false })
     if (!isLinked(link.id)) return error
-    if (!error) set({ cloudProblem: null, cloudSyncedAt: Date.now() })
+    // 一部を読み込めなくても、ほかの内容はそろっている
+    if (!error || error.kind === 'partial') set({ cloudSyncedAt: Date.now() })
+    if (!error) set({ cloudProblem: null })
     // 少し待ってやり直すだけのことは、問題として見せない
     else if (error.kind !== 'postponed') set({ cloudProblem: toCloudProblem(error) })
     return error
+  }
+
+  // 選んでいる間に始めた同期が、前のつながりのまま動いていれば、終わるのを待つ
+  const syncAnew = async () => {
+    await running
+    session = null
+    void get().syncCloud()
+  }
+
+  const connectFolder = async () => {
+    const account = await pickFolder()
+    if (!account) return
+    set({ cloudLink: linkCloud(account), cloudProblem: null, cloudSyncedAt: null })
+    get().showNotice(CLOUD_PLACE_LABELS.folder.connected)
+    await syncAnew()
+  }
+
+  const allowFolder = async (accountId: string) => {
+    if (!(await requestFolderAccess(accountId))) throw new CloudError('expired')
+    await syncAnew()
+  }
+
+  // 名前を渡すと、そのアカウントでサインインし直してもらう
+  const openSignIn = async (name?: string) => {
+    // Microsoft の画面へ移るため、描いたものを先に残す
+    get().commitEdits()
+    get().saveCurrentPage()
+    // 保存できていないときは、移る前にブラウザが確かめる（usePageSync の handleLeave）
+    await waitForSaves().catch(() => undefined)
+    await signIn(name)
+  }
+
+  // つなぐための操作を1つずつ行い、できなかったときは理由を残す
+  const connect = async (cloudPlace: CloudPlace, task: () => Promise<void>) => {
+    if (get().isCloudConnecting) return
+    const linkId = get().cloudLink?.id
+    set({ isCloudConnecting: true, cloudPlace })
+    // ほかの先でできなかった理由を残さない
+    if (!isCloudActive(get())) set({ cloudProblem: null })
+    try {
+      await task()
+    } catch (e) {
+      const cloudProblem = toCloudProblem(toError(e))
+      // 待っている間に、別のタブでつなぎ直していれば、もう関わりが無い
+      if (get().cloudLink?.id === linkId) set({ cloudProblem })
+    } finally {
+      set({ isCloudConnecting: false })
+    }
   }
 
   return {
     boardAccess: null,
     setBoardAccess: (boardAccess) => set({ boardAccess }),
     cloudLink: null,
-    isCloudSigningIn: false,
+    cloudPlace: 'folder',
+    isCloudConnecting: false,
     isCloudSyncing: false,
     cloudProblem: null,
     cloudSyncedAt: null,
@@ -155,50 +229,46 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
     setShowCloudDialog: (showCloudDialog) =>
       set({ showCloudDialog, ...(showCloudDialog && { notice: null }) }),
     startCloud: async () => {
-      if (!isOneDriveEnabled) return
       get().reloadCloudLink()
-      if (!isReturningFromSignIn()) return
-      set({ isCloudSigningIn: true })
+      if (!isOneDriveEnabled || !isReturningFromSignIn()) return
+      set({ isCloudConnecting: true, cloudPlace: 'oneDrive' })
       try {
         const account = await finishSignIn()
         if (account) {
           set({ cloudLink: linkCloud(account), cloudProblem: null })
-          get().showNotice(CLOUD_LABELS.signedIn)
+          get().showNotice(CLOUD_PLACE_LABELS.oneDrive.connected)
         }
       } catch (e) {
         set({ cloudProblem: toCloudProblem(toError(e)), showCloudDialog: true })
       } finally {
-        set({ isCloudSigningIn: false })
+        set({ isCloudConnecting: false })
       }
     },
     reloadCloudLink: () => {
-      const cloudLink = readCloudLink()
+      const saved = readCloudLink()
+      const cloudLink = saved?.account.place === 'oneDrive' && !isOneDriveEnabled ? null : saved
       const { cloudLink: current } = get()
       if (cloudLink?.id === current?.id && cloudLink?.isActive === current?.isActive) return
       set({ cloudLink, cloudProblem: null, cloudSyncedAt: null })
+      if (cloudLink) set({ cloudPlace: cloudLink.account.place })
     },
-    signInToCloud: async () => {
-      if (get().isCloudSigningIn) return
-      set({ isCloudSigningIn: true, cloudProblem: null })
-      // Microsoft の画面へ移るため、描いたものを先に残す
-      get().commitEdits()
-      get().saveCurrentPage()
-      try {
-        // 保存できていないときは、移る前にブラウザが確かめる（usePageSync の handleLeave）
-        await waitForSaves().catch(() => undefined)
-        const { cloudLink } = get()
-        await signIn(cloudLink?.isActive ? cloudLink.account.name : undefined)
-      } catch (e) {
-        set({ cloudProblem: toCloudProblem(toError(e)) })
-      } finally {
-        set({ isCloudSigningIn: false })
-      }
+    connectCloud: (place) => {
+      const { cloudLink } = get()
+      const name = cloudLink?.isActive ? cloudLink.account.name : undefined
+      return connect(place, place === 'folder' ? connectFolder : () => openSignIn(name))
     },
-    signOutOfCloud: async () => {
+    renewCloud: async () => {
+      const { cloudLink } = get()
+      if (!cloudLink) return
+      const { place, id, name } = cloudLink.account
+      await connect(place, () => (place === 'folder' ? allowFolder(id) : openSignIn(name)))
+    },
+    stopCloud: async () => {
       const { cloudLink } = get()
       if (!cloudLink) return
       pauseCloudLink()
       get().reloadCloudLink()
+      if (cloudLink.account.place === 'folder') return
       try {
         await signOut(cloudLink.account.id)
       } catch (e) {

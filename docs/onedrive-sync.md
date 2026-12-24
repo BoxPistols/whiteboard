@@ -1,10 +1,13 @@
-# OneDrive との同期（issue #14）
+# OneDrive にサインインして同期する（issue #14）
 
 自分の OneDrive に、ページ・部品・トークンを置き、どの端末でも同じ続きから描けるようにする。
 サーバーは持たず、ブラウザから OneDrive へ直接読み書きする。
 
+パソコンの Chrome か Edge だけで使うなら、登録もサインインも要らない[フォルダの方式](folder-sync.md)で足りる。
+こちらは、iPad や iPhone でも使いたいときのためのもの。フォルダにつないだ端末と、サインインした端末の間では、内容は行き来しない。
+
 使うには、このアプリを Microsoft に登録して、ID を環境変数に入れる（次の節）。
-入れていない環境では、メニューに同期の項目が出ず、これまでどおりブラウザの中だけに保存する。
+入れていない環境では、サインインのボタンが出ない。
 
 ## 使えるようにする手順
 
@@ -41,7 +44,7 @@ NEXT_PUBLIC_MS_CLIENT_ID=<控えた ID>
 
 ## 使い方
 
-左上のメニューの「OneDrive と同期」からサインインする。以後は自動で同期する。
+左上のメニューの「ほかの端末と同期」からサインインする。以後は自動で同期する。
 
 - 変更は、描く手が止まって5秒後（描き続けていても30秒ごと）と、画面を隠したときに送る
 - ほかの端末の変更は、画面を見ている間は30秒ごとと、画面に戻ったときに受け取る。⌘/Ctrl+S と「今すぐ同期」でも合わせる
@@ -79,6 +82,7 @@ NEXT_PUBLIC_MS_CLIENT_ID=<控えた ID>
 | `lib/sync/syncBoard.ts`                   | 1回の同期。取り込み（`pullBoard.ts`）→ 送り（`pushBoard.ts`）→ 片付け       |
 | `lib/sync/mergeBoard.ts`                  | 手元・控え・クラウドの3つを比べて、合わせた内容を決める。どこも書き換えない |
 | `lib/sync/cloudTypes.ts` の `CloudFolder` | 保存先の口。別の保存先を足すときは、これを作る                              |
+| `lib/sync/sharedList.ts`                  | 一覧（`board.json`）の読み書き。ほかの端末が書き換えていたら、やり直す      |
 | `lib/sync/oneDriveFolder.ts`              | OneDrive の読み書き（Microsoft Graph）                                      |
 | `lib/sync/oneDriveAccount.ts`             | サインイン（MSAL）。使うときにだけ読み込む                                  |
 | `lib/slices/cloudSlice.ts`                | つながりと状態。画面からは、ここを呼ぶ                                      |

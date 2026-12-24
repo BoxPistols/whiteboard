@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCloudSync } from '@/hooks/useCloudSync'
 import { useCanvasStore } from '@/lib/store'
 import { CloudError } from '@/lib/sync/cloudError'
-import { CLOUD_LINK_KEY } from '@/lib/sync/cloudLink'
+import { CLOUD_LINK_KEY, type CloudLink } from '@/lib/sync/cloudLink'
 
 vi.mock('@/lib/sync/oneDriveAccount', () => ({
   isOneDriveEnabled: true,
@@ -11,7 +11,11 @@ vi.mock('@/lib/sync/oneDriveAccount', () => ({
   createTokenGetter: vi.fn(),
 }))
 
-const LINK = { id: 'link', account: { id: 'taro', name: 'taro@example.com' }, isActive: true }
+const LINK: CloudLink = {
+  id: 'link',
+  account: { place: 'oneDrive', id: 'taro', name: 'taro@example.com' },
+  isActive: true,
+}
 const store = () => useCanvasStore.getState()
 const { syncCloud: originalSync } = store()
 const syncCloud = vi.fn<typeof originalSync>()
@@ -167,6 +171,18 @@ describe('できなかったとき', () => {
     await wait(60_000)
     expect(syncCloud).toHaveBeenCalledTimes(1)
     act(() => useCanvasStore.setState({ cloudSyncedAt: 1 }))
+    await wait(0)
+    expect(syncCloud).toHaveBeenCalledTimes(2)
+  })
+
+  it('フォルダを許可した後に別の理由で止まっても、待つのをやめて続ける', async () => {
+    await start()
+    useCanvasStore.setState({ cloudProblem: 'expired' })
+    syncCloud.mockResolvedValueOnce(new CloudError('expired'))
+    change()
+    await wait(65_000)
+    expect(syncCloud).toHaveBeenCalledTimes(1)
+    act(() => useCanvasStore.setState({ cloudProblem: 'failed' }))
     await wait(0)
     expect(syncCloud).toHaveBeenCalledTimes(2)
   })

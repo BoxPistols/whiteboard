@@ -1,6 +1,6 @@
 import { isCloudError } from './cloudError'
 import type { CloudFile, CloudFolder } from './cloudTypes'
-import { packImages, unpackImages } from './images'
+import { packImages, unpackImages, type PackedText } from './images'
 
 // ページや部品の中身を、ファイルとして置く・読む
 
@@ -23,20 +23,25 @@ export const forEachParallel = async <T>(
   await Promise.all(Array.from({ length: PARALLEL_COUNT }, work))
 }
 
-// known は、もう置いてある写真。新しく置いた分を加える
+// ファイルに置く形。写真は別のファイルに分ける
+export const toFileContent = (content: unknown): Promise<PackedText> =>
+  packImages(JSON.stringify(content))
+
+// known は、もう置いてある写真。新しく置いた分を加える。mark は、ファイルの名前に入れる印
 export const writeContent = async (
   folder: CloudFolder,
   kind: ContentKind,
   content: unknown,
-  known: Set<string>
+  known: Set<string>,
+  mark?: string
 ): Promise<CloudFile> => {
-  const { text, images } = await packImages(JSON.stringify(content))
+  const { text, images } = await toFileContent(content)
   const added = [...images].filter(([name]) => !known.has(name))
   await forEachParallel(added, async ([name, url]) => {
     await folder.write(name, url)
     known.add(name)
   })
-  const file = `${kind}-${crypto.randomUUID()}.json`
+  const file = `${[kind, mark, crypto.randomUUID()].filter(Boolean).join('-')}.json`
   await folder.write(file, text)
   return { file, images: [...images.keys()] }
 }
@@ -61,7 +66,7 @@ export const readContent = async (
   if (text === null) return null
   const images =
     names.length > 0 && previous !== undefined
-      ? (await packImages(JSON.stringify(previous))).images
+      ? (await toFileContent(previous)).images
       : new Map<string, string>()
   await forEachParallel(
     names.filter((name) => !images.has(name)),

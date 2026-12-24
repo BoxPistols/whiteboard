@@ -57,7 +57,11 @@ describe('サインイン', () => {
 
   it('アカウントを返す。取りやめたときは null', async () => {
     app.handleRedirectPromise.mockResolvedValueOnce({ account: ACCOUNT })
-    expect(await finishSignIn()).toEqual({ id: 'taro', name: 'taro@example.com' })
+    expect(await finishSignIn()).toEqual({
+      place: 'oneDrive',
+      id: 'taro',
+      name: 'taro@example.com',
+    })
     app.handleRedirectPromise.mockRejectedValueOnce(new FakeError('access_denied'))
     expect(await finishSignIn()).toBeNull()
     app.handleRedirectPromise.mockRejectedValueOnce(new FakeError('state_mismatch'))

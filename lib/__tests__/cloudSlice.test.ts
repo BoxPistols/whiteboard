@@ -1,17 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLOUD_LABELS, NOTICE_LABELS } from '@/lib/editor/labels'
+import { CLOUD_LABELS, CLOUD_PLACE_LABELS, NOTICE_LABELS } from '@/lib/editor/labels'
 import { createDefaultPages } from '@/lib/editor/pageList'
 import { saveSyncRecord, waitForSaves } from '@/lib/storage'
 import { useCanvasStore } from '@/lib/store'
 import { CloudError } from '@/lib/sync/cloudError'
 import { readCloudLink, readRemovedIds, trackRemovals } from '@/lib/sync/cloudLink'
+import type { CloudAccount } from '@/lib/sync/cloudTypes'
+import { requestFolderAccess } from '@/lib/sync/pickedFolder'
 import type { BoardAccess } from '@/lib/sync/syncTypes'
 import { createEmptyTokensData } from '@/lib/tokens/tokenConstants'
 import { canvasOf, Device, MemoryFolder } from '@/tests/cloudDevices'
+import { FakeDirectory } from '@/tests/fakeDirectory'
 
 const cloud = vi.hoisted(() => ({
   folder: null as unknown,
   record: undefined as unknown,
+  pickedRecords: new Map<string, unknown>(),
 }))
 const account = vi.hoisted(() => ({
   isOneDriveEnabled: true,
@@ -32,9 +36,13 @@ vi.mock('@/lib/storage', () => ({
   saveSyncRecord: vi.fn(async (record: unknown) => {
     cloud.record = record
   }),
+  loadFolderRecords: vi.fn(async () => [...cloud.pickedRecords.values()]),
+  saveFolderRecord: vi.fn(async (id: string, record: unknown) => {
+    cloud.pickedRecords.set(id, record)
+  }),
 }))
 
-const TARO = { id: 'taro', name: 'taro@example.com' }
+const TARO: CloudAccount = { place: 'oneDrive', id: 'taro', name: 'taro@example.com' }
 const store = () => useCanvasStore.getState()
 
 let folder: MemoryFolder
@@ -51,7 +59,7 @@ const access: BoardAccess = {
 }
 const drawOn = (text: string) =>
   store().updatePageData(store().pages[0].id, canvasOf(text), [], crypto.randomUUID())
-const signInAs = async (user: typeof TARO) => {
+const signInAs = async (user: CloudAccount) => {
   account.finishSignIn.mockResolvedValueOnce(user)
   await store().startCloud()
 }
@@ -63,6 +71,9 @@ beforeEach(() => {
   folder = new MemoryFolder()
   cloud.folder = folder
   cloud.record = undefined
+  cloud.pickedRecords.clear()
+  account.isOneDriveEnabled = true
+  account.isReturningFromSignIn.mockReturnValue(true)
   tablet = new Device(folder)
   useCanvasStore.setState({
     pages: createDefaultPages(),
@@ -73,9 +84,10 @@ beforeEach(() => {
     notice: null,
     boardAccess: access,
     cloudLink: null,
+    cloudPlace: 'folder',
     cloudProblem: null,
     cloudSyncedAt: null,
-    isCloudSigningIn: false,
+    isCloudConnecting: false,
     showCloudDialog: false,
   })
 })
@@ -84,8 +96,8 @@ describe('サインイン', () => {
   it('戻ってきたら、つないで知らせる', async () => {
     await signInAs(TARO)
     expect(store().cloudLink).toMatchObject({ account: TARO, isActive: true })
-    expect(store().notice?.text).toBe(CLOUD_LABELS.signedIn)
-    expect(store().isCloudSigningIn).toBe(false)
+    expect(store().notice?.text).toBe(CLOUD_PLACE_LABELS.oneDrive.connected)
+    expect(store().isCloudConnecting).toBe(false)
   })
 
   it('取りやめていたら、何も変えない', async () => {
@@ -201,7 +213,7 @@ describe('やめる', () => {
   it('同じアカウントでつなぎ直すと、その間に消したことも伝わる', async () => {
     store().addPage('B')
     await store().syncCloud()
-    await store().signOutOfCloud()
+    await store().stopCloud()
     expect(account.signOut).toHaveBeenCalledWith('taro')
     expect(await store().syncCloud()).toBeNull()
     store().removePage(store().pages[1].id)
@@ -228,10 +240,142 @@ describe('やめる', () => {
     tablet.write('ページ 1', 'tablet')
     await tablet.sync()
     folder.onOpen = (name) => {
-      if (name.startsWith('page-')) void store().signOutOfCloud()
+      if (name.startsWith('page-')) void store().stopCloud()
     }
     await store().syncCloud()
     expect(store().pages[0].canvasData).toBe(canvasOf('mac'))
     expect(store().cloudProblem).toBeNull()
+  })
+})
+
+describe('パソコンのフォルダ', () => {
+  let picked: FakeDirectory
+  const pick = async (directory: FakeDirectory | null) => {
+    window.showDirectoryPicker = async () => {
+      if (!directory) throw new DOMException('', 'AbortError')
+      return directory.handle
+    }
+    await store().connectCloud('folder')
+    await store().syncCloud()
+  }
+  const boardsIn = async (directory: FakeDirectory) => {
+    const app = await directory.getDirectoryHandle('The White Board')
+    return [...(await app.getDirectoryHandle('devices')).body.files.values()].map(
+      ({ text }) => JSON.parse(text) as { pages: { name: string }[] }
+    )
+  }
+
+  beforeEach(() => {
+    account.isOneDriveEnabled = false
+    account.isReturningFromSignIn.mockReturnValue(false)
+    picked = FakeDirectory.create('OneDrive')
+    return () => delete window.showDirectoryPicker
+  })
+
+  it('選んだらすぐに送り、知らせる', async () => {
+    drawOn('mac')
+    await pick(picked)
+    expect(store()).toMatchObject({
+      cloudLink: { account: { place: 'folder', name: 'OneDrive' }, isActive: true },
+      cloudProblem: null,
+      isCloudConnecting: false,
+    })
+    expect(store().notice?.text).toBe(CLOUD_PLACE_LABELS.folder.connected)
+    expect(await boardsIn(picked)).toMatchObject([{ pages: [{ name: 'ページ 1' }] }])
+  })
+
+  it('選ぶのを取りやめたら、何も変えない', async () => {
+    await pick(null)
+    expect(store()).toMatchObject({ cloudLink: null, cloudProblem: null, isCloudConnecting: false })
+  })
+
+  it('開き直した後に許可が要るなら、許可してもらってから続ける', async () => {
+    drawOn('mac')
+    await pick(picked)
+    Object.assign(picked.access, { state: 'prompt', answer: 'denied' })
+    store().addPage('B')
+    expect(await store().syncCloud()).toMatchObject({ kind: 'expired' })
+    await store().renewCloud()
+    expect(store().cloudProblem).toBe('expired')
+    picked.access.state = 'prompt'
+    picked.access.answer = 'granted'
+    await store().renewCloud()
+    expect(await store().syncCloud()).toBeNull()
+    expect(store().cloudProblem).toBeNull()
+    expect((await boardsIn(picked))[0].pages).toHaveLength(2)
+  })
+
+  it('やめて、同じフォルダを選び直すと、その間に消したことも伝わる', async () => {
+    drawOn('mac')
+    store().addPage('B')
+    await pick(picked)
+    await store().stopCloud()
+    expect(account.signOut).not.toHaveBeenCalled()
+    store().removePage(store().pages[1].id)
+    await pick(picked.pickAgain())
+    expect(await boardsIn(picked)).toMatchObject([{ pages: [{ name: 'ページ 1' }] }])
+  })
+
+  it('許可を待つ間に、別のタブでつなぎ直していたら、前のフォルダの問題は見せない', async () => {
+    await pick(picked)
+    picked.requestPermission = async () => {
+      const link = { id: 'other', account: TARO, isActive: true }
+      localStorage.setItem('twb-cloud', JSON.stringify(link))
+      account.isOneDriveEnabled = true
+      store().reloadCloudLink()
+      return 'denied'
+    }
+    await store().renewCloud()
+    expect(store()).toMatchObject({ cloudLink: { id: 'other' }, cloudProblem: null })
+    expect(store().isCloudConnecting).toBe(false)
+  })
+
+  it('別のフォルダにつなげなくても、前のフォルダとの同期は、開き直した後も続く', async () => {
+    drawOn('mac')
+    await pick(picked)
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined)
+    vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    window.showDirectoryPicker = async () => FakeDirectory.create('iCloud').handle
+    await store().connectCloud('folder')
+    expect(store()).toMatchObject({
+      cloudLink: { account: { name: 'OneDrive' }, isActive: true },
+      cloudProblem: 'unsaved',
+    })
+    expect(await requestFolderAccess(store().cloudLink!.account.id)).toBe(true)
+  })
+
+  it('別のフォルダを選び直したら、手元の内容をすべて送る', async () => {
+    drawOn('mac')
+    await pick(picked)
+    const moved = FakeDirectory.create('iCloud')
+    await pick(moved)
+    expect(store().cloudLink?.account.name).toBe('iCloud')
+    expect(await boardsIn(moved)).toMatchObject([{ pages: [{ name: 'ページ 1' }] }])
+    expect(store().pages).toHaveLength(1)
+  })
+
+  it('届いていないファイルがあっても、ほかをそろえた時刻は残す', async () => {
+    await pick(picked)
+    const devices = await (
+      await picked.getDirectoryHandle('The White Board')
+    ).getDirectoryHandle('devices')
+    const broken = `board-${crypto.randomUUID()}.json`
+    devices.body.files.set(broken, { text: '{', lastModified: 1 })
+    useCanvasStore.setState({ cloudSyncedAt: null })
+    expect(await store().syncCloud()).toMatchObject({ kind: 'partial' })
+    expect(store().cloudProblem).toBe('partial')
+    expect(store().cloudSyncedAt).not.toBeNull()
+  })
+
+  it('サインインの設定が無くなっていたら、前の OneDrive とのつながりは使わない', async () => {
+    const link = { id: 'link', account: TARO, isActive: true }
+    localStorage.setItem('twb-cloud', JSON.stringify(link))
+    await store().startCloud()
+    expect(store().cloudLink).toBeNull()
+    account.isOneDriveEnabled = true
+    await store().startCloud()
+    expect(store()).toMatchObject({ cloudLink: link, cloudPlace: 'oneDrive' })
   })
 })

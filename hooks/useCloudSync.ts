@@ -14,7 +14,9 @@ const DEFAULT_RETRY_MS = 60_000
 const RETRY_MS: Partial<Record<CloudErrorKind, number>> = {
   postponed: 1_000,
   offline: POLL_MS,
-  // 利用者がサインインし直すか、画面を開き直すまで続けられない
+  // 足りないファイルが届くのを待つ
+  partial: POLL_MS,
+  // 利用者がサインインや許可をし直すか、画面を開き直すまで続けられない
   expired: Infinity,
   newer: Infinity,
 }
@@ -68,8 +70,10 @@ const startSchedule = (): (() => void) => {
       changedAt = Date.now()
       changedFrom ??= changedAt
     }
-    // 「今すぐ同期」などで、ここを通らずに終えたときも、待つのをやめて続ける
-    const isSynced = state.cloudSyncedAt !== previous.cloudSyncedAt
+    // 「今すぐ同期」や、フォルダの許可などで、ここを通らずに終えたときも、待つのをやめて続ける
+    const isSynced =
+      state.cloudSyncedAt !== previous.cloudSyncedAt ||
+      (waitUntil === Infinity && state.cloudProblem !== previous.cloudProblem)
     if (isSynced) waitUntil = 0
     // やり直すのを待っている間は、描き足しても、試す時刻を変えない
     if (isSynced || (isChanged && waitUntil <= Date.now())) planNext()
@@ -111,7 +115,7 @@ export const useCloudSync = () => {
     }
     // サインインの画面から、戻るボタンで戻ってきたとき
     const handleShow = ({ persisted }: PageTransitionEvent) => {
-      if (persisted) useCanvasStore.setState({ isCloudSigningIn: false })
+      if (persisted) useCanvasStore.setState({ isCloudConnecting: false })
     }
     window.addEventListener('storage', handleStorage)
     window.addEventListener('pageshow', handleShow)

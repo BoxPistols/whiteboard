@@ -108,7 +108,8 @@ export const finishSignIn = (): Promise<CloudAccount | null> =>
   run(async ({ app }) => {
     try {
       const account = (await app.handleRedirectPromise())?.account
-      return account ? { id: account.homeAccountId, name: account.username } : null
+      if (!account) return null
+      return { place: 'oneDrive', id: account.homeAccountId, name: account.username }
     } catch (error) {
       if (CANCELLED_CODES.includes(codeOf(error))) return null
       throw error

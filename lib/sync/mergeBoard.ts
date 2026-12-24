@@ -10,8 +10,8 @@ import {
 import { createPageRev, type Page } from '../storeHelpers'
 import { replaceTokenRefs, type TokenAliases } from '../tokens/mergeTokens'
 import type { TokensData } from '../tokens/tokenTypes'
-import type { CloudBoard, CloudComponent, CloudPage } from './cloudTypes'
-import { createCloudBoard } from './cloudBoard'
+import type { BoardContent, CloudComponent, CloudPage } from './cloudTypes'
+import { createBoardContent } from './cloudBoard'
 import { toStableText } from './hash'
 import { mergeCloudTokens } from './mergeCloudTokens'
 import { mergeLists, pickValue } from './mergeLists'
@@ -45,8 +45,8 @@ export interface MergedBoard {
 export interface MergeSource {
   local: LocalBoard
   // 前にそろえたときの一覧。初めてなら null
-  base: CloudBoard | null
-  remote: CloudBoard
+  base: BoardContent | null
+  remote: BoardContent
   // 手元で消したページと部品
   removedIds: ReadonlySet<string>
 }
@@ -58,7 +58,7 @@ export const componentRev = ({ version, variants = [] }: ComponentDefinition): s
 const paragraphsOf = (text: string): string[] => text.split(/\n{2,}/).filter(Boolean)
 
 // どちらも利用者の書いた文なので、両方で変えていたら、クラウドの文に、手元で足した段落を続ける
-const mergeNotes = (mine = '', base = '', theirs = ''): string => {
+export const mergeNotes = (mine = '', base = '', theirs = ''): string => {
   if (mine === theirs || theirs === base) return mine
   if (mine === base) return theirs
   // 取り込んだ後、送る前にやり直すことがあるため、クラウドにもある段落は重ねない
@@ -66,6 +66,12 @@ const mergeNotes = (mine = '', base = '', theirs = ''): string => {
   const added = paragraphsOf(mine).filter((paragraph) => !known.has(paragraph))
   return [theirs, ...added].filter(Boolean).join('\n\n')
 }
+
+// 1ページごとに、一覧に残す前の版の数
+const MAX_PAST = 10
+
+export const joinPast = (newer: string[], older: string[]): string[] =>
+  [...new Set([...newer, ...older])].slice(0, MAX_PAST)
 
 // 中身が、known のときのままか、それより古いか
 const isBehind = ({ rev = '' }: Page, known: CloudPage | undefined): boolean =>
@@ -93,6 +99,13 @@ const mergePage = (
     { id: createPageId(), name: mine.name, notes: mine.notes, local: mine },
   ]
 }
+
+// 手元の版が、クラウドで別のページに分けられていれば、手元のページ
+const findMoved = (mine: Page[], theirs: CloudPage[], copy: CloudPage): Page | undefined =>
+  mine.find(
+    ({ id, rev }) =>
+      rev === copy.rev && theirs.some((page) => page.id === id && page.past.includes(copy.rev))
+  )
 
 const mergeComponent = (
   mine: ComponentDefinition | undefined,
@@ -155,7 +168,7 @@ const readComponentRefs = (
 // 手元とクラウドを合わせた内容を決める。どこも書き換えない
 export const mergeBoard = ({ local, base, remote, removedIds }: MergeSource): MergedBoard => {
   // 前の内容が分からないときも、どの端末も始まりは空のボードだったものとして比べる
-  const before = base ?? createCloudBoard()
+  const before = base ?? createBoardContent()
   const { tokens, aliases } = mergeCloudTokens(local.tokens, before.tokens, remote.tokens)
   const isSameMeta = (a: { name: string; notes?: string }, b: { name: string; notes?: string }) =>
     a.name === b.name && (a.notes ?? '') === (b.notes ?? '')
@@ -174,7 +187,11 @@ export const mergeBoard = ({ local, base, remote, removedIds }: MergeSource): Me
       removedIds,
       isKept: (page, known) => isBehind(page, known) && isSameMeta(page, known),
       isKeptInCloud: (page, known) => page.rev === known.rev && isSameMeta(page, known),
-      merge: mergePage,
+      merge: (mine, known, theirs) => {
+        const moved = !mine && theirs && findMoved(local.pages, remote.pages, theirs)
+        if (!moved) return mergePage(mine, known, theirs)
+        return [{ id: theirs.id, name: theirs.name, notes: theirs.notes, local: moved }]
+      },
     }
   )
   const components = mergeLists<ComponentDefinition, CloudComponent, MergedComponent>(
