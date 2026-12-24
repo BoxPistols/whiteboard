@@ -1,6 +1,7 @@
 // ページと部品の保存。localStorage には5MBの上限があるため、画像も含む内容は IndexedDB に入れる
 
 import {
+  readItem,
   readJson,
   removeItem,
   toWriteError,
@@ -24,7 +25,8 @@ interface Place {
   name: string
   // IndexedDB に書けなかったとき、最新の内容を localStorage に控える名前
   latest: string
-  // 前の内容を読めないまま描いた分を、localStorage に控える名前（以前の版の保存先でもある）
+  // 前の内容を読めないまま描いた分を、localStorage に控える名前（以前の版の保存先でもある）。
+  // 読めなかったタブがいくつもあれば、ここを通じて内容をそろえる
   extra: string
 }
 
@@ -157,8 +159,13 @@ const turns = new Map<string, number>()
 const unsaved = new Map<string, { keep: () => Error | null }>()
 // この画面が知っている、IndexedDB の内容
 const knowns = new Map<string, Known>()
-// 控え（extra）を合わせた内容を、まだ書き終えていないもの。書けたら、もとの控えを消す
-const merged = new Set<string>()
+// 控え（extra）を合わせた内容を、まだ書き終えていないもの。値は、合わせた控えの文字列。
+// 書けたら控えを消す。ただし、その間に読めなかったタブが書き足していれば、次に開くときのために残す
+const merged = new Map<string, string | null>()
+// 前の内容を読めないまま開いたときの、続きのもとにした控え（latest）の文字列
+const continued = new Map<string, string | null>()
+// 前の内容を読めないまま開いたときの、手元の内容
+const blindItems = new Map<string, Item[]>()
 
 const hasDB = (): boolean => typeof indexedDB !== 'undefined'
 
@@ -176,10 +183,25 @@ const rememberSaved = (place: Place, turn: number, items: Item[]): void => {
   ;[...started.keys()].filter((t) => t <= turn).forEach((t) => started.delete(t))
 }
 
-// 前の内容を読めないまま描いた分。以前の版も読み書きするため、一覧のまま残す
+const isUnreadable = (place: Place): boolean => hasDB() && isReadable.get(place.name) === false
+
+// 前の内容を読めないまま描いた分。以前の版も読み書きするため、一覧のまま残す。
+// すべて消した後の空の一覧と、控えが無いとき（null）は区別する
 const readExtra = <T>({ extra }: Place): T[] | null => {
   const items = readJson(extra)
-  return Array.isArray(items) && items.length > 0 ? (items as T[]) : null
+  return Array.isArray(items) ? (items as T[]) : null
+}
+
+const writeExtra = ({ name, latest, extra }: Place, items: Item[]): Error | null => {
+  blindItems.set(name, items)
+  const error = writeJson(extra, items)
+  const base = continued.get(name)
+  if (!error || !base || readItem(latest) !== base) return error
+  // もとにした控えの内容は items に入っている。両方を置く空きが無ければ、置き換える
+  removeItem(latest)
+  const retried = writeJson(extra, items)
+  if (retried) writeItem(latest, base)
+  return retried
 }
 
 // 書き終えたら true。後から始めた保存があれば、結果はそちらに任せて false
@@ -189,11 +211,13 @@ const write = async (place: Place, items: Item[]): Promise<boolean> => {
   const isOutdated = () => turns.get(place.name) !== turn
   const canUseDB = isReadable.get(place.name) === true
   const keep = () =>
-    canUseDB ? writeCopy(place.latest, items, knownOf(place)) : writeJson(place.extra, items)
+    canUseDB ? writeCopy(place.latest, items, knownOf(place)) : writeExtra(place, items)
   unsaved.set(place.name, { keep })
   const finish = (): true => {
     unsaved.delete(place.name)
-    if (merged.delete(place.name)) removeItem(place.extra)
+    const extra = merged.get(place.name)
+    if (extra && readItem(place.extra) === extra) removeItem(place.extra)
+    merged.delete(place.name)
     return true
   }
   if (canUseDB) {
@@ -235,9 +259,21 @@ const readSaved = async <T extends Item>(
     // 開いた後の読み直しなら、空だったことにせず、いま手元にある内容を使い続けてもらう
     if (isReadable.get(place.name) && !latest) throw error
   }
-  if (!isReadable.has(place.name)) isReadable.set(place.name, isRead || !!latest)
+  // 控え（latest）が読めても、IndexedDB の内容を確かめられなければ、上書きしない
+  if (!isReadable.has(place.name)) isReadable.set(place.name, isRead)
   const items = latest ? mergeCopy(latest, saved ?? [], append) : (saved ?? [])
   return { items, isMerged: !!latest && items !== latest.items }
+}
+
+// 前の内容を読めないまま開いたとき（IndexedDB の無いブラウザも同じ）は、控え（extra）だけを使う。
+// 控えが無ければ、手元の内容か、書き終えていなかった分（latest）の続きから始める
+const loadBlind = <T extends Item>(place: Place, latest: T[]): T[] => {
+  const extra = readExtra<T>(place)
+  const known = blindItems.get(place.name) as T[] | undefined
+  if (!extra && !known) continued.set(place.name, readItem(place.latest))
+  const items = extra ?? known ?? latest
+  blindItems.set(place.name, items)
+  return items
 }
 
 const load = async <T extends Item>(
@@ -245,14 +281,21 @@ const load = async <T extends Item>(
   place: Place,
   append: Append<T>
 ): Promise<T[]> => {
+  const isFirst = !isReadable.has(place.name)
+  if (isReadable.get(place.name) === false) return loadBlind<T>(place, [])
   const { items: saved, isMerged } = await readSaved<T>(place, append)
-  const extra = readExtra<T>(place)
-  if (!extra && !isMerged) return saved
-  const items = extra ? append(saved, extra) : saved
-  if (isReadable.get(place.name)) {
-    if (extra) merged.add(place.name)
+  if (!isReadable.get(place.name)) return loadBlind(place, saved)
+  // 開いた後の読み直しでは合わせない。読めなかったタブが描き続けている間、書かれるたびにページが増える
+  const extra = isFirst ? (readExtra<T>(place) ?? []) : []
+  if (extra.length === 0 && !isMerged) return saved
+  if (extra.length > 0) merged.set(place.name, readItem(place.extra))
+  const items = append(saved, extra)
+  try {
+    // 開いたままのほかのタブが、合わせる前の内容で上書きしないように知らせる
+    if (await write(place, items)) announce(record)
+  } catch (error) {
     // 容量が足りずに書けなくても、読めた内容は返す（空のボードで上書きさせないため）
-    await write(place, items).catch((error) => notifyStatus(record, toWriteError(error)))
+    notifyStatus(record, toWriteError(error))
   }
   return items
 }
@@ -263,8 +306,6 @@ const load = async <T extends Item>(
 // 書き終えていない内容を localStorage に控える。控えきれないものがあれば false
 export const keepUnsaved = (): boolean =>
   [...unsaved.values()].map(({ keep }) => !keep()).every(Boolean)
-
-const isUnreadable = (place: Place): boolean => hasDB() && isReadable.get(place.name) === false
 
 const save = async (record: SavedRecord, place: Place, items: Item[]): Promise<void> => {
   try {

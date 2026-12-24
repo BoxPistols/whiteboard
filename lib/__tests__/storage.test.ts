@@ -166,6 +166,100 @@ describe('ページの保存', () => {
     expect(localStorage.length).toBe(0)
   })
 
+  it('読めなかったタブどうしは、内容をそろえる。読めたタブは、開き直すまで合わせない', async () => {
+    const normal = await openTab()
+    await normal.loadPagesFromDB()
+    await normal.savePagesToDB([page('a', '1', '前から')])
+
+    db.failing.set('get', LOST)
+    const first = await openTab()
+    await first.loadPagesFromDB()
+    await first.savePagesToDB([page('a', '1', '描いた')])
+    const second = await openTab()
+    expect(await second.loadPagesFromDB()).toEqual([page('a', '1', '描いた')])
+    const heard = vi.fn()
+    second.onSavedElsewhere(heard)
+    db.failing.clear()
+    await first.savePagesToDB([page('a', '1', '描き足した')])
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith('pages'))
+    expect(await second.loadPagesFromDB()).toEqual([page('a', '1', '描き足した')])
+    await second.savePagesToDB([page('a', '1', '描き足した'), page('b', '2', '別のタブで')])
+    expect(await normal.loadPagesFromDB()).toEqual([page('a', '1', '前から')])
+
+    const pages = await (await openTab()).loadPagesFromDB()
+    expect(pages?.map((p) => p.canvasData)).toEqual(['前から', '描き足した', '別のタブで'])
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('控えを合わせたことを、開いたままのほかのタブに知らせる', async () => {
+    const normal = await openTab()
+    await normal.loadPagesFromDB()
+    await normal.savePagesToDB([page('a', '1', '前から')])
+    db.failing.set('get', LOST)
+    const blind = await openTab()
+    await blind.loadPagesFromDB()
+    await blind.savePagesToDB([page('b', '2', '読めないタブで')])
+    db.failing.clear()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    const heard = vi.fn()
+    normal.onSavedElsewhere(heard)
+    await (await openTab()).loadPagesFromDB()
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith('pages'))
+    expect(await normal.loadPagesFromDB()).toHaveLength(2)
+  })
+
+  it('IndexedDB が無くても、部品をすべて消したことが、ほかのタブに伝わる', async () => {
+    vi.stubGlobal('indexedDB', undefined)
+    const tabs = [await openTab(), await openTab()]
+    await tabs[0].loadLibraryRecord('components')
+    await tabs[0].saveLibraryRecord('components', [{ id: 'x' }])
+    expect(await tabs[1].loadLibraryRecord('components')).toEqual([{ id: 'x' }])
+    await tabs[0].saveLibraryRecord('components', [])
+    expect(await tabs[1].loadLibraryRecord('components')).toEqual([])
+  })
+
+  it('控えを合わせている間に、読めなかったタブが書き足した分は消さない', async () => {
+    db.failing.set('get', LOST)
+    const blind = await openTab()
+    await blind.loadPagesFromDB()
+    await blind.savePagesToDB([page('a', '1', 'A')])
+    db.failing.clear()
+
+    const tab = await openTab()
+    const put = vi.spyOn(db.records, 'set').mockImplementationOnce(function (key, value) {
+      void blind.savePagesToDB([page('a', '1', 'A の続き')])
+      return Map.prototype.set.call(db.records, key, value) as typeof db.records
+    })
+    await tab.loadPagesFromDB()
+    expect(put).toHaveBeenCalled()
+    const pages = await (await openTab()).loadPagesFromDB()
+    expect(pages?.map((p) => p.canvasData)).toEqual(['A', 'A の続き'])
+  })
+
+  it('読めなかったタブが同じ内容を控え直しても、開くたびにページが増えることはない', async () => {
+    db.records.set('all', [page('a', '1', '前から')])
+    db.failing.set('get', LOST)
+    const blind = await openTab()
+    await blind.loadPagesFromDB()
+    db.failing.clear()
+    for (let i = 0; i < 3; i += 1) {
+      await blind.savePagesToDB([page('a', '1', 'A')])
+      expect(await (await openTab()).loadPagesFromDB()).toHaveLength(2)
+    }
+  })
+
+  it('読めない間に開き直しても、続きから描けて、ページは増えない', async () => {
+    db.failing.set('get', LOST)
+    const first = await openTab()
+    await first.loadPagesFromDB()
+    await first.savePagesToDB([page('a', '1', 'A')])
+    const second = await openTab()
+    expect(await second.loadPagesFromDB()).toEqual([page('a', '1', 'A')])
+    await second.savePagesToDB([page('a', '1', 'A の続き')])
+    expect(await (await openTab()).loadPagesFromDB()).toEqual([page('a', '1', 'A の続き')])
+  })
+
   it('何も残せないブラウザでは、開いたときに、保存できないことを知らせる', async () => {
     db.failing.set('open', LOST)
     vi.mocked(localStorage.setItem).mockImplementation(() => {
@@ -329,6 +423,34 @@ describe('控えた後に、控えを知らない所で保存されたとき', (
     await closeWhileSaving(false)
     db.records.set('all', [page('a', '1', 'A'), page('b', '2', 'C'), page('c', '3', 'D')])
     expect(await open()).toEqual(['1:B', '2:C', '3:D'])
+  })
+
+  it('控えがあっても、保存した内容を確かめられなければ、上書きしない', async () => {
+    await closeWhileSaving(false)
+    db.records.set('all', [page('a', '1', 'A'), page('c', '3', 'C')])
+
+    db.failing.set('get', LOST)
+    const blind = await openTab()
+    expect(names(await blind.loadPagesFromDB())).toEqual(['1:B', '2:-'])
+    expect(blind.statuses).toEqual(['unreadable'])
+    db.failing.clear()
+    await blind.savePagesToDB([page('a', '1', 'B の続き'), page('b', '2', '-')])
+    expect(await open()).toEqual(['1:B', '2:-', '3:C', '1 (2):B の続き'])
+  })
+
+  it('控えの続きから描いた分を、控えと並べて置く空きが無ければ、控えと置き換える', async () => {
+    await closeWhileSaving(false)
+    db.failing.set('open', LOST)
+    const blind = await openTab()
+    await blind.loadPagesFromDB()
+    const setItem = vi.mocked(localStorage.setItem).getMockImplementation()!
+    vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
+      if (key === 'twb-pages' && localStorage.getItem('twb-pages-latest')) throw FULL
+      setItem(key, value)
+    })
+    await blind.savePagesToDB([page('a', '1', 'B の続き'), page('b', '2', '-')])
+    expect(blind.statuses.at(-1)).toBe('unreadable')
+    expect(names(await (await openTab()).loadPagesFromDB())).toEqual(['1:B の続き', '2:-'])
   })
 
   it('印の無い、以前の形の控えも読める', async () => {

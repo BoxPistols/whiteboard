@@ -35,11 +35,17 @@ export const reorderPages = (pages: Page[], id: string, index: number): Page[] =
 export const hasSameContent = (a: Page, b: Page): boolean =>
   a.canvasData === b.canvasData && JSON.stringify(a.layers) === JSON.stringify(b.layers)
 
-// 別に控えてあったページを後ろに加える。中身の違う同じページがあるときは、どちらも残す
+const isDuplicate = (existing: Page, page: Page): boolean => {
+  const isSameNotes = !page.notes || page.notes === existing.notes
+  return isSameNotes && (!page.canvasData || hasSameContent(existing, page))
+}
+
+// 別に控えてあったページを後ろに加える。中身やメモの違う同じページがあるときは、どちらも残す
 export const appendPages = (pages: Page[], extra: Page[]): Page[] =>
   extra.reduce((all, page) => {
     const existing = all.find((p) => p.id === page.id)
-    if (existing && (!page.canvasData || hasSameContent(existing, page))) return all
+    // 前に加えた分と同じ内容のことも多い（読めなかったタブが、同じ内容を控え直したときなど）
+    if (existing && all.some((p) => isDuplicate(p, page))) return all
     const name = uniquePageName(all, page.name)
     return [...all, { ...page, name, ...(existing && { id: createPageId() }) }]
   }, pages)

@@ -2,7 +2,11 @@ import { useEffect } from 'react'
 import type { fabric } from 'fabric'
 import { CANVAS_CLOSE_EVENT, listen, type CanvasEvent } from '@/lib/canvas/events'
 import { internalsOf } from '@/lib/canvas/internals'
-import { ACTION_CANCEL_EVENT, isPointerActionActive } from '@/lib/canvas/pointerAction'
+import {
+  ACTION_CANCEL_EVENT,
+  cancelPointerAction,
+  isPointerActionActive,
+} from '@/lib/canvas/pointerAction'
 import { isContentOutOfView } from '@/lib/canvas/viewport'
 import { parsePage, showPage } from '@/lib/editor/pageContent'
 import { getBoardColor } from '@/lib/editor/boardTone'
@@ -11,7 +15,7 @@ import { reconcileLayers } from '@/lib/editor/reconcileLayers'
 import { rememberView, restoreView } from '@/lib/editor/viewMemory'
 import { dropGroupSessions } from '@/lib/groups/groupEditing'
 import { LOADING_PAGE_ID } from '@/lib/slices/pagesSlice'
-import { keepUnsaved, loadPagesFromDB, onSavedElsewhere } from '@/lib/storage'
+import { keepUnsaved, loadPagesFromDB, onSavedElsewhere, type SavedRecord } from '@/lib/storage'
 import { useCanvasStore, type CanvasStore } from '@/lib/store'
 import type { Page } from '@/lib/storeHelpers'
 import { getActiveEditor, stopTextEditing } from '@/lib/text/writing'
@@ -87,6 +91,8 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       const content = parsePage(page)
       keepView()
       loadedId = null
+      // 前のページで始点だけを置いた線を、開いたページに引かないようにする
+      if (isPointerActionActive(canvas)) cancelPointerAction(canvas)
       // 読み込む前の記録に戻すと、開いたページを別の内容で上書きしてしまう
       getState().clearHistory()
       getState().setLoadedPageId(LOADING_PAGE_ID)
@@ -150,6 +156,12 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       })
     }
 
+    // 保存できていない変更があるうちは、別のタブの内容で読み直さず、手元の内容を残す。
+    // 前の内容を読めないとき（unreadable）は、控えた分を、同じ状態のタブとそろえる
+    const hasUnsaved = (record: SavedRecord) => {
+      const error = getState().saveErrors[record]
+      return !!error && error !== 'unreadable'
+    }
     // まだ保存していない変更があるか、動かしている・取り消しているなどの途中か
     const isBusy = () => {
       const { pagesInitialized, isUndoRedoAction } = getState()
@@ -194,8 +206,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
     }
     // 別のタブで保存されたページに合わせる。古い内容のまま保存すると、別のタブの作業を消してしまう
     const adoptPages = async () => {
-      // 保存できていない変更があるうちは、手元の内容を残す
-      if (getState().saveErrors.pages) return
+      if (hasUnsaved('pages')) return
       let saved: Page[] | null
       try {
         saved = await loadPagesFromDB()
@@ -236,7 +247,7 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       })
     }
     const adoptComponents = async () => {
-      if (getState().saveErrors.library) return
+      if (hasUnsaved('library')) return
       try {
         await getState().loadSavedComponents({ isReload: true })
       } catch (e) {

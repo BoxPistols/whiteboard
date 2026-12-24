@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { cancelPointerAction, isPointerActionActive } from '../canvas/pointerAction'
 import type { HistorySnapshot } from '../slices/historySlice'
 import { useCanvasStore } from '../store'
 import { getEditingOwner } from '../text/editingOwner'
@@ -30,8 +31,16 @@ const isWritingUnrecorded = (canvas: fabric.Canvas): boolean => {
 export const undoCommand: Command = {
   isContinuous: true,
   isEnabled: ({ canvas, state }) =>
-    getInputSteps(canvas).undo || isWritingBlank(canvas) || state.canUndo(),
+    isPointerActionActive(canvas) ||
+    getInputSteps(canvas).undo ||
+    isWritingBlank(canvas) ||
+    state.canUndo(),
   run: ({ canvas, state }) => {
+    // 線の始点だけを置いているときは、その始点を取りやめる。その前に描いたものまでは戻さない
+    if (isPointerActionActive(canvas)) {
+      cancelPointerAction(canvas)
+      return
+    }
     if (stepInput(canvas, 'undo')) return
     const isBlank = isWritingBlank(canvas)
     // 打った分を戻し終えて、さらに戻すときも、打った文をやり直せるように、書いた後の状態を記録しておく。
@@ -55,6 +64,7 @@ export const redoCommand: Command = {
   isContinuous: true,
   isEnabled: ({ canvas, state }) => getInputSteps(canvas).redo || state.canRedo(),
   run: ({ canvas, state }) => {
+    if (isPointerActionActive(canvas)) cancelPointerAction(canvas)
     if (stepInput(canvas, 'redo')) return
     state.commitEdits()
     useCanvasStore.getState().redo()

@@ -60,6 +60,12 @@ describe('appendPages', () => {
     const pages = [page('a', '1', 'A'), page('b', '2', 'B')]
     expect(appendPages(pages, [page('a', '1', 'A'), page('b', '2')])).toEqual(pages)
   })
+
+  it('図が同じでも、メモが違えば残す', () => {
+    const extra = { ...page('a', '1', 'A'), notes: 'メモ' }
+    expect(appendPages([page('a', '1', 'A')], [extra])[1]).toMatchObject({ notes: 'メモ' })
+    expect(appendPages([extra], [page('a', '1', 'A')])).toEqual([extra])
+  })
 })
 
 describe('mergeSavedPages', () => {
