@@ -10,12 +10,31 @@ export const createDefaultPages = (): Page[] => [
   { id: DEFAULT_PAGE_ID, name: `${PAGE_LABELS.defaultName} 1`, canvasData: null, layers: [] },
 ]
 
+const hasNoObjects = (canvasData: string | null): boolean => {
+  if (!canvasData) return true
+  try {
+    return (JSON.parse(canvasData) as { objects?: unknown[] }).objects?.length === 0
+  } catch {
+    return false
+  }
+}
+
+export const isEmptyPage = ({ canvasData, layers }: Page): boolean =>
+  !layers?.length && hasNoObjects(canvasData)
+
+// 名前もメモも付けていない、空の最初のページか（描いたものを全部消した後も含む）
+export const isBlankPage = (page: Page): boolean =>
+  !page.notes && page.name === createDefaultPages()[0].name && isEmptyPage(page)
+
+// 開いただけで、まだ何もしていない最初のページか
+export const isUntouchedPage = (page: Page): boolean => !page.rev && isBlankPage(page)
+
 // まだ使われていない番号を付ける
 export const nextPageName = (pages: Page[]): string =>
   nextNumberedName(PAGE_LABELS.defaultName, pages)
 
 // 同じ名前のページがあれば、後ろに番号を付けて見分けられるようにする
-export const uniquePageName = (pages: Page[], name: string): string => {
+export const uniquePageName = (pages: Pick<Page, 'name'>[], name: string): string => {
   const names = new Set(pages.map((p) => p.name))
   if (!names.has(name)) return name
   let number = 2
@@ -54,6 +73,8 @@ export const appendPages = (pages: Page[], extra: Page[]): Page[] =>
 export const mergeSavedPages = (saved: Page[], open: Page): Page[] => {
   if (!saved.some((page) => page.id === open.id)) return [...saved, open]
   return saved.map((page) =>
-    page.id === open.id ? { ...page, canvasData: open.canvasData, layers: open.layers } : page
+    page.id === open.id
+      ? { ...page, canvasData: open.canvasData, layers: open.layers, rev: open.rev }
+      : page
   )
 }

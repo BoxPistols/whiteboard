@@ -6,6 +6,7 @@ import EmptyGuide from '@/components/board/EmptyGuide'
 import SelectionBar from '@/components/board/SelectionBar'
 import TopBar from '@/components/board/TopBar'
 import TopRightBar from '@/components/board/TopRightBar'
+import CloudDialog from '@/components/CloudDialog'
 import LeftPanel from '@/components/LeftPanel'
 import MobileSheet from '@/components/MobileSheet'
 import NoticeArea from '@/components/NoticeArea'
@@ -14,6 +15,7 @@ import ShortcutsModal from '@/components/ShortcutsModal'
 import SidePanel from '@/components/SidePanel'
 import TokenManagerModal from '@/components/TokenManagerModal'
 import Tooltip from '@/components/ui/Tooltip'
+import { useCloudSync } from '@/hooks/useCloudSync'
 import { useDeviceTheme } from '@/hooks/useDeviceTheme'
 import { useKeyboardInset } from '@/hooks/useKeyboardInset'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
@@ -32,6 +34,7 @@ export default function Editor() {
   useDeviceTheme()
   useKeyboardShortcuts()
   useSaveShortcut()
+  useCloudSync()
   useKeyboardInset()
   const isWide = useMediaQuery(WIDE_QUERY)
   const isRoomy = useMediaQuery(ROOMY_QUERY)
@@ -83,6 +86,7 @@ export default function Editor() {
 
       <ShortcutsModal />
       <TokenManagerModal />
+      <CloudDialog />
       <Tooltip />
     </main>
   )

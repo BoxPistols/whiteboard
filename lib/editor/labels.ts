@@ -1,4 +1,5 @@
 import type { ThemeChoice } from '../slices/pageTheme'
+import type { CloudProblem } from '../sync/cloudError'
 
 // アプリの名前と紹介文（検索結果や、アプリとして追加する画面に出る）
 export const APP_LABELS = {
@@ -197,9 +198,12 @@ export const FILE_LABELS = {
   exportPng: 'PNG で書き出す',
   importJson: 'JSON を読み込む',
   autoSave: '自動で保存しています（このブラウザの中）',
+  autoSync: '自動で保存し、OneDrive と同期しています',
   reset: 'すべてのページを消去',
   resetConfirm:
     'すべてのページの内容を消去しますか？この操作は取り消せません。（部品とトークンは残ります）',
+  resetSyncedConfirm:
+    'このブラウザにある、すべてのページの内容を消去しますか？この操作は取り消せません。（部品とトークンは残ります）\n\nOneDrive との同期もやめます。OneDrive の中と、ほかの端末の内容は消えません。',
 } as const
 
 // 画面の明暗。どれか1つを選ぶ
@@ -257,6 +261,7 @@ export const NOTICE_LABELS = {
   locked: 'ロックしました',
   unlock: '解除',
   saved: '保存しました。この内容は、このブラウザの中にあります',
+  savedAndSyncing: '保存しました。OneDrive とも同期します',
   notSavedYet: 'ページを開き終えていないため、まだ保存できません',
   exportFailed: '書き出せませんでした',
   copied: 'コピーしました',
@@ -291,6 +296,66 @@ export const SAVE_LABELS = {
     hint: 'この画面を開き直してください。いま描いたものも、別のページとして残ります。',
   },
 } as const
+
+// 自分の OneDrive との同期
+export const CLOUD_LABELS = {
+  title: 'OneDrive と同期',
+  intro:
+    'ページ・部品・トークンを、自分の OneDrive に保存します。ほかの端末でも同じアカウントでサインインすると、続きから描けます。',
+  privacy:
+    '読み書きするのは、OneDrive の中に作る、このアプリ専用のフォルダだけです。内容を見られるのは、そのアカウントを使う人だけです。',
+  session:
+    '安全のため、ブラウザを閉じた後や、約24時間ごとに、サインインし直す必要があります。その間に描いたものも、サインインし直すと同期します。',
+  signIn: 'Microsoft アカウントでサインイン',
+  signInAgain: 'サインインし直す',
+  signingIn: 'サインインしています',
+  signOut: '同期をやめる',
+  signOutHint: '同期をやめても、このブラウザと OneDrive の内容は、どちらも残ります。',
+  account: 'アカウント',
+  syncedAt: '最後の同期',
+  syncNow: '今すぐ同期',
+  syncing: '同期しています',
+  notSyncedYet: 'まだ同期していません',
+  showDetail: '詳しく',
+  signedIn: 'OneDrive とつながりました。変更は自動で同期します',
+  copied: 'ほかの端末でも変えていたページがあったため、この端末で描いた分を別のページに分けました',
+} as const
+
+// 同期できない理由（lib/sync/cloudError.ts）ごとの知らせ
+export const CLOUD_PROBLEM_LABELS: Record<CloudProblem, { title: string; hint: string }> = {
+  offline: {
+    title: 'オフラインです',
+    hint: '描いたものはこのブラウザに保存しています。つながったら同期します。',
+  },
+  expired: {
+    title: 'サインインの期限切れ',
+    hint: '描いたものはこのブラウザに保存しています。サインインし直すと、続きから同期します。',
+  },
+  full: {
+    title: 'OneDrive の空きが足りません',
+    hint: 'OneDrive の要らないファイルを消すと、また同期します。',
+  },
+  denied: {
+    title: 'OneDrive を使う許可がありません',
+    hint: 'サインインし直して、アプリの利用を許可してください。職場や学校のアカウントでは、管理者の許可が要ることがあります。',
+  },
+  newer: {
+    title: '新しい版で保存された内容です',
+    hint: 'この画面を開き直すと、また同期します。',
+  },
+  partial: {
+    title: '一部を読み込めませんでした',
+    hint: 'OneDrive から読み込めないページか部品があります。ほかの内容は同期できています。',
+  },
+  unsaved: {
+    title: 'このブラウザに保存できていません',
+    hint: '保存できるようになったら、同期を続けます。',
+  },
+  failed: {
+    title: '同期できませんでした',
+    hint: '描いたものはこのブラウザに保存しています。しばらくして、もう一度試します。',
+  },
+}
 
 export const LOAD_LABELS = {
   brokenObjects: {

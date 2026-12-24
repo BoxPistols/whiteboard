@@ -1,6 +1,7 @@
 'use client'
 
 import { useCanvasStore } from '@/lib/store'
+import CloudIndicator from './CloudIndicator'
 import Notice from './Notice'
 import SaveIndicator from './SaveIndicator'
 
@@ -16,6 +17,7 @@ export default function NoticeArea() {
       }`}
     >
       <SaveIndicator />
+      <CloudIndicator />
       <Notice />
     </div>
   )

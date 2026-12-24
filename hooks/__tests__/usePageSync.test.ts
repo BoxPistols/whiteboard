@@ -847,6 +847,193 @@ describe('別のタブで保存されたとき', () => {
   })
 })
 
+describe('中身の版', () => {
+  // クラウドとの同期で、利用者が変えたページだけを見分けるための印
+  const revOf = (id = 'page-a') => pageOf(id).rev
+  const settle = () => wait(SAVE_DELAY_MS * 2)
+
+  it('描く・消す・取り消すたびに変わる', async () => {
+    await open()
+    store().insertObjects([createShape('added', 200)])
+    await settle()
+    const first = revOf()
+    expect(first).toBeTruthy()
+    store().undo()
+    await settle()
+    const second = revOf()
+    expect(second).not.toBe(first)
+    canvas.remove(objectOf('a'))
+    await settle()
+    expect(revOf()).not.toBe(second)
+    expect(revOf('page-b')).toBeUndefined()
+  })
+
+  it('要素を動かしたり、レイヤーの名前を変えたりしても変わる', async () => {
+    await open()
+    objectOf('a').set({ left: 300 })
+    canvas.fire('object:modified', { target: objectOf('a') })
+    await settle()
+    const moved = revOf()
+    expect(moved).toBeTruthy()
+    store().setLayers(store().layers.map((layer) => ({ ...layer, name: '名前' })))
+    await settle()
+    expect(revOf()).not.toBe(moved)
+  })
+
+  it('開いただけ、明暗に合わせて色を決め直しただけ、一覧を開閉しただけでは変わらない', async () => {
+    await open()
+    store().setLayers(store().layers.map((layer) => ({ ...layer, expanded: true })))
+    objectOf('a').set({ stroke: '#ffffff' })
+    store().amendHistory()
+    await settle()
+    expect(revOf()).toBeUndefined()
+  })
+
+  it('別のタブの分を取り込んだだけでは変わらない', async () => {
+    await open()
+    vi.mocked(loadPagesFromDB).mockResolvedValue([
+      { ...pageWith('page-a', 'changed'), rev: 'theirs' },
+    ])
+    const [listener] = vi.mocked(onSavedElsewhere).mock.lastCall!
+    listener('pages')
+    await settle()
+    expect(ids()).toEqual(['changed'])
+    expect(revOf()).toBe('theirs')
+    vi.mocked(loadPagesFromDB).mockResolvedValue(null)
+  })
+
+  it('変えてすぐにページを切り替えても、変えた方のページに付く', async () => {
+    await open()
+    store().insertObjects([createShape('added', 200)])
+    act(() => store().setCurrentPage('page-b'))
+    await settle()
+    expect(revOf('page-a')).toBeTruthy()
+    expect(revOf('page-b')).toBeUndefined()
+  })
+})
+
+describe('クラウドとの同期で入れ替えるとき', () => {
+  const access = () => store().boardAccess!
+  const boardWith = (pages: Page[]) => ({ ...access().read()!, pages })
+  const replace = (pages: Page[], copies = new Map<string, string>()) =>
+    act(async () => {
+      const task = access().replace(boardWith(pages), copies)
+      await vi.advanceTimersByTimeAsync(0)
+      await task
+    })
+
+  it('開いているページも入れ替わり、保存されるが、変えたことにはならない', async () => {
+    await open()
+    await replace([
+      { ...pageWith('page-a', 'changed'), rev: 'theirs' },
+      { ...pageWith('page-c', 'c'), rev: 'c' },
+    ])
+    await wait(SAVE_DELAY_MS * 2)
+    expect(ids()).toEqual(['changed'])
+    expect(vi.mocked(savePagesToDB).mock.lastCall?.[0].map((p) => p.id)).toEqual([
+      'page-a',
+      'page-c',
+    ])
+    expect(pageOf('page-a').rev).toBe('theirs')
+    expect(store().canUndo()).toBe(false)
+  })
+
+  it('開いているページが変わらなければ、取り消しも選択もそのまま続く', async () => {
+    await open()
+    store().insertObjects([createShape('added', 200)])
+    await wait(SAVE_DELAY_MS * 2)
+    selectObjects(canvas, [objectOf('added')])
+    await replace([pageOf('page-a'), pageWith('page-b', 'renewed')])
+    expect(canvas.getActiveObject()).toBe(objectOf('added'))
+    expect(store().canUndo()).toBe(true)
+    expect(savedIds('page-b')).toEqual(['renewed'])
+  })
+
+  it('別のページに分けたら、手元で描いた方を、同じ場所を見たまま開く', async () => {
+    await open()
+    centerOn(canvas, { x: 40, y: 20 }, 150)
+    const mine = pageOf('page-a')
+    await replace(
+      [pageWith('page-a', 'theirs'), { ...mine, id: 'copy', name: 'page-a (2)' }],
+      new Map([['page-a', 'copy']])
+    )
+    expect(store().currentPageId).toBe('copy')
+    expect(ids()).toEqual(['a'])
+    expect(getViewCenter(canvas)).toEqual({ x: 40, y: 20 })
+    expect(store().zoom).toBe(150)
+  })
+
+  it('保存を待っているとき、動かしているとき、部品の編集中は渡さない', async () => {
+    await open()
+    expect(access().read()).not.toBeNull()
+    canvas.add(createShape('added', 200))
+    expect(access().read()).toBeNull()
+    await wait(SAVE_DELAY_MS * 2)
+    expect(access().read()).not.toBeNull()
+    internalsOf(canvas)._currentTransform = { actionPerformed: true } as never
+    expect(access().read()).toBeNull()
+    internalsOf(canvas)._currentTransform = null as never
+    useCanvasStore.setState({ componentEdit: {} as never })
+    expect(access().read()).toBeNull()
+  })
+
+  it('別のタブの分を取り込み終えるまでは渡さない', async () => {
+    await open()
+    let finish = (_pages: Page[]) => {}
+    vi.mocked(loadPagesFromDB).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    const [listener] = vi.mocked(onSavedElsewhere).mock.lastCall!
+    listener('pages')
+    await wait(0)
+    expect(access().read()).toBeNull()
+    finish(store().pages)
+    await wait(0)
+    expect(access().read()).not.toBeNull()
+  })
+
+  it('保存できなければ、そろったことにしない', async () => {
+    await open()
+    vi.mocked(savePagesToDB).mockRejectedValueOnce(new Error('full'))
+    const task = access().replace(boardWith([pageWith('page-a', 'changed')]), new Map())
+    const failed = expect(task).rejects.toMatchObject({ kind: 'unsaved' })
+    await wait(0)
+    await failed
+  })
+
+  it('保存できなくても、入れ替えた部品は、置いてあるものにも反映する', async () => {
+    await open()
+    const { syncCanvasInstances } = store()
+    const sync = vi.fn().mockResolvedValue(undefined)
+    useCanvasStore.setState({ syncCanvasInstances: sync })
+    vi.mocked(savePagesToDB).mockRejectedValueOnce(new Error('full'))
+    const components = [{ id: 'c1', name: '部品', version: 2 } as ComponentDefinition]
+    const task = access().replace({ ...access().read()!, components }, new Map())
+    const failed = expect(task).rejects.toMatchObject({ kind: 'unsaved' })
+    await wait(SAVE_DELAY_MS * 2)
+    await failed
+    expect(sync).toHaveBeenCalled()
+    useCanvasStore.setState({ syncCanvasInstances })
+  })
+
+  it('開き直している間にすべて消したら、消した内容は戻らない', async () => {
+    useCanvasStore.setState({ pages: [pageWith('page-1', 'mine')], currentPageId: 'page-1' })
+    await open()
+    const task = access().replace(boardWith([pageWith('page-1', 'theirs')]), new Map())
+    store().resetAll()
+    await wait(0)
+    await task
+    expect(ids()).toEqual([])
+    canvas.add(createShape('added'))
+    await wait(SAVE_DELAY_MS * 2)
+    expect(savedIds('page-1')).toEqual(['added'])
+  })
+
+  it('ボードを閉じたら、渡さない', async () => {
+    const view = await open()
+    view.unmount()
+    expect(store().boardAccess).toBeNull()
+  })
+})
+
 describe('部品の編集の途中で開き直したとき', () => {
   it('編集している部品の抜けた所を、周りの並んだ要素が詰めない', async () => {
     vi.spyOn(fabric.Object.prototype, 'toDataURL').mockReturnValue('data:,')

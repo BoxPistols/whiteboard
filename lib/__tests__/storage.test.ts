@@ -460,6 +460,41 @@ describe('控えた後に、控えを知らない所で保存されたとき', (
   })
 })
 
+describe('クラウドとの同期の控え', () => {
+  it('ページとは別に保存し、開き直しても読める', async () => {
+    const tab = await openTab()
+    await tab.savePagesToDB([page('a', '1')])
+    await tab.saveSyncRecord({ board: 'x' })
+    const next = await openTab()
+    expect(await next.loadSyncRecord()).toEqual({ board: 'x' })
+    expect(await next.loadPagesFromDB()).toEqual([page('a', '1')])
+  })
+
+  it('手元の保存が終わるのを待てる。待っている間に始まった分も待つ', async () => {
+    const tab = await openTab()
+    await tab.loadPagesFromDB()
+    void tab.savePagesToDB([page('a', '1', '前')])
+    const waiting = tab.waitForSaves()
+    void tab.savePagesToDB([page('a', '1', '後')])
+    await waiting
+    expect(db.records.get('all')).toEqual([page('a', '1', '後')])
+  })
+
+  it('保存できていなければ、直るまで失敗になる', async () => {
+    const tab = await openTab()
+    await tab.loadPagesFromDB()
+    db.failing.set('put', FULL)
+    vi.mocked(localStorage.setItem).mockImplementation(() => {
+      throw FULL
+    })
+    await expect(tab.savePagesToDB([page('a', '1')])).rejects.toBe(FULL)
+    await expect(tab.waitForSaves()).rejects.toBe(FULL)
+    db.failing.clear()
+    await tab.savePagesToDB([page('a', '1')])
+    await expect(tab.waitForSaves()).resolves.toBeUndefined()
+  })
+})
+
 describe('別のタブとの連絡', () => {
   it('保存したことを、ほかのタブにだけ知らせる', async () => {
     const here = await openTab()
