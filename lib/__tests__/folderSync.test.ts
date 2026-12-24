@@ -153,6 +153,14 @@ describe('届くまでの間に、両方で変えたとき', () => {
     expectSame()
   })
 
+  it('両方でメモを書いていたら、どちらの段落も残す', async () => {
+    mac.update('page-1', { notes: 'mac のメモ' })
+    pc.update('page-1', { notes: 'pc のメモ' })
+    await syncBoth()
+    expect(mac.page('ページ 1').notes?.split(/\n+/).sort()).toEqual(['mac のメモ', 'pc のメモ'])
+    expectSame()
+  })
+
   it('別々に作った、同じ名前のページは、番号で見分けられるようにする', async () => {
     mac.add('企画', 'mac')
     pc.add('企画', 'pc')

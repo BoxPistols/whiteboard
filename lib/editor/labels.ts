@@ -319,7 +319,7 @@ export const CLOUD_PLACE_LABELS = {
   folder: {
     name: 'フォルダを選ぶ',
     intro:
-      'OneDrive や iCloud Drive などで同期しているフォルダを選ぶと、ページ・部品・トークンをその中に保存します。ほかのパソコンでも同じフォルダを選ぶと、続きから描けます。',
+      'OneDrive や iCloud Drive などで同期しているフォルダを選ぶと、ページ・部品・トークンをその中に保存します。ほかのパソコンでも同じフォルダを選ぶと、続きから描けます（iPad と iPhone では使えません）。',
     privacy: '読み書きするのは、選んだフォルダの中に作る「The White Board」フォルダだけです。',
     note: 'iCloud Drive は、一番上のフォルダを選べません。中にフォルダを作り、それを選んでください。',
     session:

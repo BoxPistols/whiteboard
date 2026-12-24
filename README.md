@@ -27,7 +27,8 @@ Claude Code Agentとの連携に最適化されたAIフレンドリーなアー�
 ### 残す
 
 - ブラウザへの自動保存（IndexedDB）。保存できないときは画面で知らせる
-- 自分の OneDrive との同期。どの端末でも続きから描ける（アプリの登録が要る。[手順](docs/onedrive-sync.md)）
+- ほかのパソコンとの同期。OneDrive や iCloud Drive などで同期しているフォルダを選ぶだけで、続きから描ける（Chrome と Edge。[使い方](docs/folder-sync.md)）
+- フォルダを選べない iPad や iPhone 向けに、OneDrive にサインインする同期（アプリの登録が要る。[手順](docs/onedrive-sync.md)）
 - PNG・SVG・JSON の書き出しと、JSON の読み込み（部品とトークンも含む）
 - 複数のページ（ドラッグで並べ替え）、約100回分の取り消し
 
