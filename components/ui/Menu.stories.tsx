@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/nextjs'
 import { openByClick } from '@/.storybook/decorators'
 import { MoreIcon } from '@/components/icons'
-import { EDITOR_LABELS, STYLE_LABELS } from '@/lib/editor/labels'
+import { EDITOR_LABELS, STYLE_LABELS, THEME_LABELS } from '@/lib/editor/labels'
 import { BASIC_SWATCHES } from '@/lib/editor/swatches'
 import Menu, { type MenuItem } from './Menu'
 import MenuButton from './MenuButton'
@@ -20,6 +20,14 @@ const CHECK_GROUPS: MenuItem[][] = [
     { id: 'grid', label: 'グリッドを表示', isChecked: true },
     { id: 'snap', label: 'グリッドに合わせて置く', isChecked: false },
   ],
+]
+const RADIO_GROUPS: MenuItem[][] = [
+  Object.entries(THEME_LABELS).map(([id, label]) => ({
+    id,
+    label,
+    isRadio: true,
+    isChecked: id === 'system',
+  })),
 ]
 const COLOR_GROUPS: MenuItem[][] = [
   BASIC_SWATCHES.slice(14, 19).map(({ name, value }, i) => ({
@@ -60,6 +68,9 @@ export const Default: Story = { render: () => <OpenedMenu groups={EDIT_GROUPS} /
 
 /** オン・オフのある項目には、いまの状態を印で示す */
 export const Checks: Story = { render: () => <OpenedMenu groups={CHECK_GROUPS} /> }
+
+/** どれか1つだけを選ぶ項目にも、選んでいるものに印を付ける */
+export const Radios: Story = { render: () => <OpenedMenu groups={RADIO_GROUPS} /> }
 
 /** 色を選ぶときは、名前の前に見本を出す */
 export const Colors: Story = { render: () => <OpenedMenu groups={COLOR_GROUPS} /> }

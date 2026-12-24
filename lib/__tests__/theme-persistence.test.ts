@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useCanvasStore, DARK_CANVAS_BG, LIGHT_CANVAS_BG } from '../store'
 
+const toggleTheme = () => {
+  const { theme, setThemeChoice } = useCanvasStore.getState()
+  setThemeChoice(theme === 'light' ? 'dark' : 'light')
+}
+
 describe('Theme Persistence', () => {
   // localStorage は tests/setup.ts の共有モック（spy 付き・Map バック）を利用する
 
@@ -31,8 +36,6 @@ describe('Theme Persistence', () => {
   })
 
   it('should toggle theme from light to dark', () => {
-    const { toggleTheme } = useCanvasStore.getState()
-
     toggleTheme()
 
     expect(useCanvasStore.getState().theme).toBe('dark')
@@ -42,7 +45,6 @@ describe('Theme Persistence', () => {
 
   it('should toggle theme from dark to light', () => {
     useCanvasStore.setState({ theme: 'dark' })
-    const { toggleTheme } = useCanvasStore.getState()
 
     toggleTheme()
 
@@ -95,8 +97,6 @@ describe('Theme Persistence', () => {
   })
 
   it('should save theme preference to localStorage on toggle', () => {
-    const { toggleTheme } = useCanvasStore.getState()
-
     toggleTheme() // light -> dark
     expect(localStorage.getItem('twb-theme')).toBe('dark')
 
@@ -107,17 +107,18 @@ describe('Theme Persistence', () => {
   it('should sync canvasBackground to new theme default when current bg is a default', () => {
     // light テーマ + ライト既定背景 → ダーク切替で canvas もダーク既定に連動
     useCanvasStore.setState({ theme: 'light', canvasBackground: LIGHT_CANVAS_BG })
-    useCanvasStore.getState().toggleTheme()
+    toggleTheme()
     expect(useCanvasStore.getState().theme).toBe('dark')
     expect(useCanvasStore.getState().canvasBackground).toBe(DARK_CANVAS_BG)
-    expect(localStorage.getItem('twb-canvas-bg')).toBe(DARK_CANVAS_BG)
+    // 選んだ色ではないため、残さない
+    expect(localStorage.getItem('twb-canvas-bg')).toBeNull()
   })
 
   it('should preserve custom canvasBackground on theme toggle', () => {
     // ユーザーが独自色を設定している場合はテーマ切替で破壊しない
     const custom = '#ff00aa'
     useCanvasStore.setState({ theme: 'light', canvasBackground: custom })
-    useCanvasStore.getState().toggleTheme()
+    toggleTheme()
     expect(useCanvasStore.getState().canvasBackground).toBe(custom)
     expect(localStorage.getItem('twb-canvas-bg')).toBeNull()
   })
@@ -162,17 +163,17 @@ describe('Theme Persistence', () => {
       ['light', '#1f2937'],
     ])('画面と反対の明るさ（明暗 %s・背景 %s）は、明暗を往復しても変わらない', (theme, saved) => {
       load(theme, saved)
-      useCanvasStore.getState().toggleTheme()
+      toggleTheme()
       expect(useCanvasStore.getState().canvasBackground).toBe(saved)
-      useCanvasStore.getState().toggleTheme()
+      toggleTheme()
       expect(useCanvasStore.getState()).toMatchObject({ theme, canvasBackground: saved })
     })
 
     it('以前の初期色のまま開いた後は、明暗と一緒に変わる', () => {
       load('dark', '#1f2937')
-      useCanvasStore.getState().toggleTheme()
+      toggleTheme()
       expect(useCanvasStore.getState().canvasBackground).toBe(LIGHT_CANVAS_BG)
-      expect(localStorage.getItem('twb-canvas-bg')).toBe(LIGHT_CANVAS_BG)
+      expect(localStorage.getItem('twb-canvas-bg')).toBeNull()
     })
   })
 })

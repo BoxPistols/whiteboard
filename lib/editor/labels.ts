@@ -1,3 +1,5 @@
+import type { ThemeChoice } from '../slices/pageTheme'
+
 // アプリの名前と紹介文（検索結果や、アプリとして追加する画面に出る）
 export const APP_LABELS = {
   name: 'The White Board',
@@ -194,12 +196,18 @@ export const FILE_LABELS = {
   exportSvg: 'SVG で書き出す',
   exportPng: 'PNG で書き出す',
   importJson: 'JSON を読み込む',
-  darkMode: 'ダークモード',
   autoSave: '自動で保存しています（このブラウザの中）',
   reset: 'すべてのページを消去',
   resetConfirm:
     'すべてのページの内容を消去しますか？この操作は取り消せません。（部品とトークンは残ります）',
 } as const
+
+// 画面の明暗。どれか1つを選ぶ
+export const THEME_LABELS: Record<ThemeChoice, string> = {
+  system: '明暗を端末に合わせる',
+  light: 'ライトモード',
+  dark: 'ダークモード',
+}
 
 export const PAGE_LABELS = {
   switcher: 'ページを切り替える',

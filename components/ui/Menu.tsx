@@ -21,6 +21,8 @@ export interface MenuItem {
   isDisabled?: boolean
   // オン・オフのある項目の状態
   isChecked?: boolean
+  // 同じまとまりの中から、1つだけを選ぶ項目
+  isRadio?: boolean
   // 名前の前に見せる色
   color?: string
 }
@@ -35,6 +37,11 @@ interface MenuProps extends Partial<Placement> {
   at: { x: number; y: number } | HTMLElement | AnchorRect
   onSelect: (id: string) => void
   onClose: () => void
+}
+
+const roleOf = ({ isChecked, isRadio }: MenuItem) => {
+  if (isRadio) return 'menuitemradio'
+  return isChecked === undefined ? 'menuitem' : 'menuitemcheckbox'
 }
 
 // 使えない項目は飛ばす
@@ -106,7 +113,7 @@ export default function Menu({
             <button
               key={item.id}
               type="button"
-              role={item.isChecked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              role={roleOf(item)}
               aria-checked={item.isChecked}
               disabled={item.isDisabled}
               onClick={(e) => {

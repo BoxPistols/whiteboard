@@ -90,7 +90,7 @@ describe('設定を残せないとき', () => {
     store().loadSavedCanvasBackground()
     const { theme, canvasBackground } = store()
     breakStorage()
-    store().toggleTheme()
+    store().setThemeChoice(theme === 'dark' ? 'light' : 'dark')
     expect(store().theme).not.toBe(theme)
     expect(store().canvasBackground).not.toBe(canvasBackground)
     store().toggleGrid()

@@ -14,6 +14,7 @@ import ShortcutsModal from '@/components/ShortcutsModal'
 import SidePanel from '@/components/SidePanel'
 import TokenManagerModal from '@/components/TokenManagerModal'
 import Tooltip from '@/components/ui/Tooltip'
+import { useDeviceTheme } from '@/hooks/useDeviceTheme'
 import { useKeyboardInset } from '@/hooks/useKeyboardInset'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
@@ -28,6 +29,7 @@ import { useCanvasStore } from '@/lib/store'
 // 広い画面ではパネルを左右に、狭い画面では下に出す
 export default function Editor() {
   useSavedSettings()
+  useDeviceTheme()
   useKeyboardShortcuts()
   useSaveShortcut()
   useKeyboardInset()
