@@ -6,9 +6,16 @@ import MenuButton from '@/components/ui/MenuButton'
 import { useFileActions, type FileAction } from '@/hooks/useFileActions'
 import { useShortcutText } from '@/hooks/useShortcutText'
 import { runCommand } from '@/lib/commands/commands'
-import { FILE_LABELS, HELP_LABELS, PANEL_LABELS, SAVE_LABELS } from '@/lib/editor/labels'
+import {
+  FILE_LABELS,
+  HELP_LABELS,
+  PANEL_LABELS,
+  SAVE_LABELS,
+  THEME_LABELS,
+} from '@/lib/editor/labels'
 import { isWideScreen, togglePanel } from '@/lib/editor/panels'
 import { getSaveError } from '@/lib/slices/pagesSlice'
+import type { ThemeChoice } from '@/lib/slices/pageTheme'
 import { useCanvasStore } from '@/lib/store'
 import { TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
 
@@ -21,6 +28,8 @@ const FILE_ACTIONS = new Set<string>([
   'reset',
 ] satisfies FileAction[])
 
+const THEME_CHOICES = Object.keys(THEME_LABELS) as ThemeChoice[]
+
 const HIDDEN_INPUT = { type: 'file', className: 'hidden', tabIndex: -1 } as const
 
 // 画面の左上のメニュー。書き出し・読み込みと、画面全体の設定をまとめる
@@ -30,7 +39,7 @@ export default function MainMenu() {
   const saveError = useCanvasStore((s) => getSaveError(s.saveErrors))
 
   const getGroups = (): MenuItem[][] => {
-    const { gridEnabled, theme, layers, componentEdit } = useCanvasStore.getState()
+    const { gridEnabled, themeChoice, layers, componentEdit } = useCanvasStore.getState()
     // 部品の編集中は、ボードの一部だけを開いた状態のため、書き出しも読み込みもできない
     const isEditing = !!componentEdit
     const isEmpty = layers.length === 0
@@ -50,9 +59,14 @@ export default function MainMenu() {
       ...(isWideScreen() ? [] : [panels]),
       [
         { id: 'grid', label: PANEL_LABELS.grid, isChecked: gridEnabled },
-        { id: 'theme', label: FILE_LABELS.darkMode, isChecked: theme === 'dark' },
         { id: 'zoomToFit', label: textOf('zoomToFit').label, shortcut: textOf('zoomToFit').keys },
       ],
+      THEME_CHOICES.map((id) => ({
+        id,
+        label: THEME_LABELS[id],
+        isRadio: true,
+        isChecked: id === themeChoice,
+      })),
       [
         { id: 'tokens', label: TOKEN_LABELS.panelTitle },
         {
@@ -66,11 +80,11 @@ export default function MainMenu() {
   }
 
   const select = (id: string) => {
-    const { toggleGrid, toggleTheme, setShowTokenManager } = useCanvasStore.getState()
+    const { toggleGrid, setThemeChoice, setShowTokenManager } = useCanvasStore.getState()
     if (FILE_ACTIONS.has(id)) files.run(id as FileAction)
     else if (id === 'left' || id === 'right') togglePanel(id)
     else if (id === 'grid') toggleGrid()
-    else if (id === 'theme') toggleTheme()
+    else if (id in THEME_LABELS) setThemeChoice(id as ThemeChoice)
     else if (id === 'tokens') setShowTokenManager(true)
     else runCommand(id)
   }

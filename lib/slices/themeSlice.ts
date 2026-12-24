@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand'
-import { readItem, writeItem } from '../dom/safeStorage'
+import { readItem, removeItem, writeItem } from '../dom/safeStorage'
 import type { CanvasStore } from '../store'
 import {
   applyTheme,
@@ -8,6 +8,7 @@ import {
   THEME_KEY,
   THEME_SOURCE,
   type Theme,
+  type ThemeChoice,
 } from './pageTheme'
 
 // Canvas 背景のテーマ別デフォルト色。theme 切替に連動させる判定にも使う。
@@ -27,56 +28,72 @@ const isDefaultBackground = (color: string, theme: Theme): boolean =>
 
 const CANVAS_BG_KEY = 'twb-canvas-bg'
 
+// 背景を選んでいなければ残さない。残すと、端末の明暗が変わってから開いたときに、反対の明るさの背景を選んだことになる
+const saveBackground = (color: string, theme: Theme): void => {
+  if (isDefaultBackground(color, theme)) removeItem(CANVAS_BG_KEY)
+  else writeItem(CANVAS_BG_KEY, color)
+}
+
 // テーマ（light/dark）とキャンバス背景色のスライス。store.ts(モノリス)からの段階的分割。
 export interface ThemeSlice {
+  // 利用者が選んだもの
+  themeChoice: ThemeChoice
+  // いまの画面の明暗
   theme: Theme
   canvasBackground: string
-  toggleTheme: () => void
+  setThemeChoice: (choice: ThemeChoice) => void
+  // 「端末に合わせる」を選んでいれば、画面を端末のいまの明暗にそろえる
+  followDeviceTheme: () => void
   loadSavedTheme: () => void
   setCanvasBackground: (color: string) => void
   loadSavedCanvasBackground: () => void
 }
 
-export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (set, get) => ({
-  theme: 'dark',
-  canvasBackground: DARK_CANVAS_BG,
-  toggleTheme: () => {
-    const { theme: currentTheme, canvasBackground: currentBg } = get()
-    const newTheme = currentTheme === 'light' ? 'dark' : 'light'
-
-    if (typeof window !== 'undefined') {
-      applyTheme(newTheme, getDefaultBackground(newTheme))
-      writeItem(THEME_KEY, newTheme)
-    }
-
-    // 背景を選んでいなければ、明暗と一緒に変える
-    if (isDefaultBackground(currentBg, currentTheme)) {
-      const nextBg = getDefaultBackground(newTheme)
-      writeItem(CANVAS_BG_KEY, nextBg)
-      set({ theme: newTheme, canvasBackground: nextBg })
-      return
-    }
-
-    set({ theme: newTheme })
-  },
-  loadSavedTheme: () => {
-    if (typeof window === 'undefined') return
-    const chosen = readChosenTheme(THEME_SOURCE)
-    // 以前の版を使っていた人は、この版で開いた後は見分けられないため、決めた明暗をここで残す
-    if (chosen && chosen !== readItem(THEME_KEY)) writeItem(THEME_KEY, chosen)
-    const theme = chosen ?? readDeviceTheme()
+export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (set, get) => {
+  const switchTheme = (theme: Theme) => {
+    const { theme: previous, canvasBackground } = get()
     applyTheme(theme, getDefaultBackground(theme))
-    set({ theme })
-  },
-  setCanvasBackground: (color) => {
-    writeItem(CANVAS_BG_KEY, color)
-    set({ canvasBackground: color })
-  },
-  loadSavedCanvasBackground: () => {
-    const { theme } = get()
-    const saved = readItem(CANVAS_BG_KEY) ?? ''
-    // 選んだ色があればそれを使う。無ければ、いまのテーマの初期色に揃える
-    const isDefault = isDefaultBackground(saved, theme) || saved === LEGACY_DEFAULTS[theme]
-    set({ canvasBackground: isDefault ? getDefaultBackground(theme) : saved })
-  },
-})
+    // 背景を選んでいなければ、明暗と一緒に変える
+    const isDefault = isDefaultBackground(canvasBackground, previous)
+    const background = isDefault ? getDefaultBackground(theme) : canvasBackground
+    // 別のタブで選んだばかりの背景は、まだこのタブに届いていないことがあるため、消さない
+    if (isDefault && readItem(CANVAS_BG_KEY) === canvasBackground) removeItem(CANVAS_BG_KEY)
+    set({ theme, canvasBackground: background })
+  }
+
+  return {
+    themeChoice: 'system',
+    theme: 'dark',
+    canvasBackground: DARK_CANVAS_BG,
+    setThemeChoice: (choice) => {
+      writeItem(THEME_KEY, choice)
+      set({ themeChoice: choice })
+      switchTheme(choice === 'system' ? readDeviceTheme() : choice)
+    },
+    followDeviceTheme: () => {
+      if (get().themeChoice === 'system') switchTheme(readDeviceTheme())
+    },
+    loadSavedTheme: () => {
+      if (typeof window === 'undefined') return
+      const chosen = readChosenTheme(THEME_SOURCE)
+      // 以前の版を使っていた人は、この版で開いた後は見分けられないため、決めた明暗をここで残す
+      if (chosen && chosen !== readItem(THEME_KEY)) writeItem(THEME_KEY, chosen)
+      const theme = chosen ?? readDeviceTheme()
+      applyTheme(theme, getDefaultBackground(theme))
+      set({ themeChoice: chosen ?? 'system', theme })
+    },
+    setCanvasBackground: (color) => {
+      saveBackground(color, get().theme)
+      set({ canvasBackground: color })
+    },
+    loadSavedCanvasBackground: () => {
+      const { theme } = get()
+      const saved = readItem(CANVAS_BG_KEY) ?? ''
+      // 選んだ色があればそれを使う。無ければ、いまのテーマの初期色に揃える
+      const isDefault = isDefaultBackground(saved, theme) || saved === LEGACY_DEFAULTS[theme]
+      const canvasBackground = isDefault ? getDefaultBackground(theme) : saved
+      if (saved && isDefault) saveBackground(canvasBackground, theme)
+      set({ canvasBackground })
+    },
+  }
+}

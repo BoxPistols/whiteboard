@@ -29,6 +29,8 @@ describe('画面を描く前に明暗を当てるスクリプト', () => {
     { saved: 'light', device: 'dark', expected: false },
     { saved: null, device: 'dark', expected: true },
     { saved: null, device: 'light', expected: false },
+    { saved: 'system', device: 'dark', expected: true },
+    { saved: 'system', device: 'light', expected: false },
     { saved: '壊れた値', device: 'dark', expected: true },
   ] as const)('保存 $saved・端末 $device', ({ saved, device, expected }) => {
     setDevice(device)
@@ -58,7 +60,7 @@ describe('画面を描く前に明暗を当てるスクリプト', () => {
     setDevice('light')
     runScript()
     useCanvasStore.getState().loadSavedTheme()
-    useCanvasStore.getState().toggleTheme()
+    useCanvasStore.getState().setThemeChoice('dark')
     expect(barColors()).toEqual([DARK_CANVAS_BG])
   })
 })
@@ -97,8 +99,18 @@ describe('明暗を選んでいない人が開いたとき', () => {
   it('以前の版を使っていた人も、明るくしたら、次からは明るい画面で開く', async () => {
     localStorage.setItem(MIGRATED_KEY, LEGACY_MARK)
     useCanvasStore.getState().loadSavedTheme()
-    useCanvasStore.getState().toggleTheme()
+    useCanvasStore.getState().setThemeChoice('light')
     expect(await openBoard()).toEqual([false, false])
+  })
+
+  it('以前の版を使っていた人も、端末に合わせる方を選んだら、次からは端末の設定に合わせる', async () => {
+    localStorage.setItem(MIGRATED_KEY, LEGACY_MARK)
+    useCanvasStore.getState().loadSavedTheme()
+    expect(useCanvasStore.getState().themeChoice).toBe('dark')
+    useCanvasStore.getState().setThemeChoice('system')
+    expect(await openBoard()).toEqual([false, false])
+    setDevice('dark')
+    expect(await openBoard()).toEqual([true, true])
   })
 
   it('この版をすでに使っている人は、以前の版と同じ印が残っていても、端末の設定に合わせる', async () => {

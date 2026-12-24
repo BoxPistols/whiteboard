@@ -148,6 +148,17 @@ describe('Menu（メニュー）', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: '方眼' })).toBeChecked()
     expect(screen.getByRole('menuitemcheckbox', { name: '点' })).not.toBeChecked()
   })
+
+  it('1つだけを選ぶ項目は、選んでいるものが読み上げで分かる', () => {
+    openAt([
+      [
+        { id: 'light', label: '明るい', isRadio: true, isChecked: true },
+        { id: 'dark', label: '暗い', isRadio: true, isChecked: false },
+      ],
+    ])
+    expect(screen.getByRole('menuitemradio', { name: '明るい' })).toBeChecked()
+    expect(screen.getByRole('menuitemradio', { name: '暗い' })).not.toBeChecked()
+  })
 })
 
 describe('MenuButton（メニューの開くボタン）', () => {
