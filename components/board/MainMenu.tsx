@@ -20,7 +20,6 @@ import { isCloudActive } from '@/lib/slices/cloudSlice'
 import { getSaveError } from '@/lib/slices/pagesSlice'
 import type { ThemeChoice } from '@/lib/slices/pageTheme'
 import { useCanvasStore } from '@/lib/store'
-import { isOneDriveEnabled } from '@/lib/sync/oneDriveAccount'
 import { TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
 
 const FILE_ACTIONS = new Set<string>([
@@ -42,11 +41,12 @@ export default function MainMenu() {
   const textOf = useShortcutText()
   const saveError = useCanvasStore((s) => getSaveError(s.saveErrors))
   const isSynced = useCanvasStore(isCloudActive)
+  const cloudPlace = useCanvasStore((s) => s.cloudPlace)
   const cloudProblem = useCanvasStore((s) => s.cloudProblem)
   const savedNote = !isSynced
     ? FILE_LABELS.autoSave
     : cloudProblem
-      ? CLOUD_PROBLEM_LABELS[cloudProblem].title
+      ? CLOUD_PROBLEM_LABELS[cloudPlace][cloudProblem].title
       : FILE_LABELS.autoSync
 
   const getGroups = (): MenuItem[][] => {
@@ -67,7 +67,7 @@ export default function MainMenu() {
         { id: 'exportJson', label: FILE_LABELS.exportJson, isDisabled: isEditing },
         { id: 'importJson', label: FILE_LABELS.importJson, isDisabled: isEditing },
       ],
-      ...(isOneDriveEnabled ? [[{ id: 'cloud', label: CLOUD_LABELS.title }]] : []),
+      [{ id: 'cloud', label: CLOUD_LABELS.title }],
       ...(isWideScreen() ? [] : [panels]),
       [
         { id: 'grid', label: PANEL_LABELS.grid, isChecked: gridEnabled },

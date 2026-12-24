@@ -8,9 +8,10 @@ import {
   readRemovedIds,
   trackRemovals,
 } from '@/lib/sync/cloudLink'
+import type { CloudAccount } from '@/lib/sync/cloudTypes'
 
-const TARO = { id: 'taro', name: 'taro@example.com' }
-const HANAKO = { id: 'hanako', name: 'hanako@example.com' }
+const TARO: CloudAccount = { place: 'oneDrive', id: 'taro', name: 'taro@example.com' }
+const HANAKO: CloudAccount = { place: 'oneDrive', id: 'hanako', name: 'hanako@example.com' }
 const items = (...ids: string[]) => ids.map((id) => ({ id }))
 const removed = () => [...readRemovedIds()].sort()
 
@@ -36,7 +37,7 @@ describe('localStorage に書けないとき', () => {
     expect(removed()).toEqual(['a'])
   })
 
-  it('サインアウトは必ず効く', () => {
+  it('同期をやめることは必ずできる', () => {
     block()
     pauseCloudLink()
     expect(readCloudLink()?.isActive ?? false).toBe(false)
@@ -67,6 +68,17 @@ describe('つながり', () => {
     trackRemovals(items('a'), [])
     expect(linkCloud(HANAKO).id).not.toBe(id)
     expect(removed()).toEqual([])
+  })
+
+  it('つなぐ先が違えば、同じ ID でも別のものとする', () => {
+    const { id } = linkCloud(TARO)
+    expect(linkCloud({ ...TARO, place: 'folder' }).id).not.toBe(id)
+  })
+
+  it('つなぐ先の記録が無い、以前の版のつながりは、OneDrive とする', () => {
+    const { place: _place, ...account } = TARO
+    localStorage.setItem('twb-cloud', JSON.stringify({ id: 'a', account, isActive: true }))
+    expect(readCloudLink()?.account).toEqual(TARO)
   })
 
   it('壊れた記録は、つながっていないものとする', () => {

@@ -1,9 +1,9 @@
 import { readJson, removeItem, writeJson } from '../dom/safeStorage'
 import { isRecord } from '../editor/rawValue'
 import { CloudError } from './cloudError'
-import type { CloudAccount } from './cloudTypes'
+import type { CloudAccount, CloudPlace } from './cloudTypes'
 
-// このブラウザのボードが、どのアカウントのクラウドとつながっているか。
+// このブラウザのボードが、どのクラウド（アカウントかフォルダ）とつながっているか。
 // ほかのタブも読むため、localStorage に置く
 
 export const CLOUD_LINK_KEY = 'twb-cloud'
@@ -13,7 +13,7 @@ export interface CloudLink {
   // つなぎ直すたびに変わる。前にそろえたときの控え（SyncMemory）が、いまのつながりのものかを確かめる
   id: string
   account: CloudAccount
-  // サインアウトすると false。同じアカウントでつなぎ直せば、控えの続きから合わせられる
+  // 同期をやめると false。同じ所につなぎ直せば、控えの続きから合わせられる
   isActive: boolean
 }
 
@@ -21,8 +21,10 @@ export const readCloudLink = (): CloudLink | null => {
   const raw = readJson(CLOUD_LINK_KEY)
   if (!isRecord(raw) || typeof raw.id !== 'string' || !isRecord(raw.account)) return null
   const { id, name } = raw.account
+  // 以前の版では、OneDrive だけだった
+  const place: CloudPlace = raw.account.place === 'folder' ? 'folder' : 'oneDrive'
   if (typeof id !== 'string' || typeof name !== 'string') return null
-  return { id: raw.id, account: { id, name }, isActive: raw.isActive === true }
+  return { id: raw.id, account: { place, id, name }, isActive: raw.isActive === true }
 }
 
 // 保存できなければ、つながったことにしない（同期のたびに、保存した記録を見るため）
@@ -31,10 +33,11 @@ const writeCloudLink = (link: CloudLink): CloudLink => {
   return link
 }
 
-// 別のアカウントなら、これまでの控えは使わない
+// 別の所なら、これまでの控えは使わない
 export const linkCloud = (account: CloudAccount): CloudLink => {
   const link = readCloudLink()
-  if (link?.account.id === account.id) return writeCloudLink({ ...link, account, isActive: true })
+  const isSame = link?.account.place === account.place && link.account.id === account.id
+  if (isSame) return writeCloudLink({ ...link, account, isActive: true })
   const next = writeCloudLink({ id: crypto.randomUUID(), account, isActive: true })
   clearRemovedIds()
   return next

@@ -1,5 +1,6 @@
 import type { ThemeChoice } from '../slices/pageTheme'
 import type { CloudProblem } from '../sync/cloudError'
+import type { CloudPlace } from '../sync/cloudTypes'
 
 // アプリの名前と紹介文（検索結果や、アプリとして追加する画面に出る）
 export const APP_LABELS = {
@@ -198,12 +199,12 @@ export const FILE_LABELS = {
   exportPng: 'PNG で書き出す',
   importJson: 'JSON を読み込む',
   autoSave: '自動で保存しています（このブラウザの中）',
-  autoSync: '自動で保存し、OneDrive と同期しています',
+  autoSync: '自動で保存し、ほかの端末と同期しています',
   reset: 'すべてのページを消去',
   resetConfirm:
     'すべてのページの内容を消去しますか？この操作は取り消せません。（部品とトークンは残ります）',
   resetSyncedConfirm:
-    'このブラウザにある、すべてのページの内容を消去しますか？この操作は取り消せません。（部品とトークンは残ります）\n\nOneDrive との同期もやめます。OneDrive の中と、ほかの端末の内容は消えません。',
+    'このブラウザにある、すべてのページの内容を消去しますか？この操作は取り消せません。（部品とトークンは残ります）\n\nほかの端末との同期もやめます。これまでに同期した内容と、ほかの端末の内容は消えません。',
 } as const
 
 // 画面の明暗。どれか1つを選ぶ
@@ -297,55 +298,76 @@ export const SAVE_LABELS = {
   },
 } as const
 
-// 自分の OneDrive との同期
+// ほかの端末との同期
 export const CLOUD_LABELS = {
-  title: 'OneDrive と同期',
-  intro:
-    'ページ・部品・トークンを、自分の OneDrive に保存します。ほかの端末でも同じアカウントでサインインすると、続きから描けます。',
-  privacy:
-    '読み書きするのは、OneDrive の中に作る、このアプリ専用のフォルダだけです。内容を見られるのは、そのアカウントを使う人だけです。',
-  session:
-    '安全のため、ブラウザを閉じた後や、約24時間ごとに、サインインし直す必要があります。その間に描いたものも、サインインし直すと同期します。',
-  signIn: 'Microsoft アカウントでサインイン',
-  signInAgain: 'サインインし直す',
-  signingIn: 'サインインしています',
-  signOut: '同期をやめる',
-  signOutHint: '同期をやめても、このブラウザと OneDrive の内容は、どちらも残ります。',
-  account: 'アカウント',
+  title: 'ほかの端末と同期',
+  stop: '同期をやめる',
   syncedAt: '最後の同期',
   syncNow: '今すぐ同期',
   syncing: '同期しています',
   notSyncedYet: 'まだ同期していません',
   showDetail: '詳しく',
-  signedIn: 'OneDrive とつながりました。変更は自動で同期します',
   copied: 'ほかの端末でも変えていたページがあったため、この端末で描いた分を別のページに分けました',
+  // フォルダを選べず、サインインも使えないブラウザ
+  unavailable: 'このブラウザでは、同期を使えません。パソコンの Chrome か Edge で開いてください。',
+  unavailableHint: (exportName: string, importName: string) =>
+    `内容を移すだけなら、移す元の端末のメニューで「${exportName}」を、移す先の端末で「${importName}」を使えます。`,
 } as const
 
-// 同期できない理由（lib/sync/cloudError.ts）ごとの知らせ
-export const CLOUD_PROBLEM_LABELS: Record<CloudProblem, { title: string; hint: string }> = {
+// つなぐ先（lib/sync/cloudTypes.ts の CloudPlace）ごとの言葉
+export const CLOUD_PLACE_LABELS = {
+  folder: {
+    name: 'フォルダを選ぶ',
+    intro:
+      'OneDrive や iCloud Drive などで同期しているフォルダを選ぶと、ページ・部品・トークンをその中に保存します。ほかのパソコンでも同じフォルダを選ぶと、続きから描けます。',
+    privacy: '読み書きするのは、選んだフォルダの中に作る「The White Board」フォルダだけです。',
+    note: 'iCloud Drive は、一番上のフォルダを選べません。中にフォルダを作り、それを選んでください。',
+    session:
+      '次に開いたとき、フォルダを使ってよいか、ブラウザが確かめることがあります。「サイトアクセス時は常に許可」を選ぶと、その後は確かめません。',
+    connect: 'フォルダを選ぶ',
+    reconnect: 'フォルダを選び直す',
+    renew: '許可する',
+    connecting: '確かめています',
+    account: 'フォルダ',
+    connected: 'フォルダとつながりました。変更は自動で同期します',
+    stopHint: '同期をやめても、このブラウザとフォルダの内容は、どちらも残ります。',
+  },
+  oneDrive: {
+    name: 'OneDrive にサインイン',
+    intro:
+      'ページ・部品・トークンを、自分の OneDrive に保存します。ほかの端末でも同じアカウントでサインインすると、続きから描けます。',
+    privacy:
+      '読み書きするのは、OneDrive の中に作る、このアプリ専用のフォルダだけです。内容を見られるのは、そのアカウントを使う人だけです。',
+    note: '',
+    session:
+      '安全のため、ブラウザを閉じた後や、約24時間ごとに、サインインし直す必要があります。その間に描いたものも、サインインし直すと同期します。',
+    connect: 'Microsoft アカウントでサインイン',
+    reconnect: 'サインインし直す',
+    renew: 'サインインし直す',
+    connecting: 'サインインしています',
+    account: 'アカウント',
+    connected: 'OneDrive とつながりました。変更は自動で同期します',
+    stopHint: '同期をやめても、このブラウザと OneDrive の内容は、どちらも残ります。',
+  },
+} as const satisfies Record<CloudPlace, Record<string, string>>
+
+interface ProblemLabel {
+  title: string
+  hint: string
+}
+
+const SHARED_PROBLEM_LABELS = {
   offline: {
     title: 'オフラインです',
     hint: '描いたものはこのブラウザに保存しています。つながったら同期します。',
-  },
-  expired: {
-    title: 'サインインの期限切れ',
-    hint: '描いたものはこのブラウザに保存しています。サインインし直すと、続きから同期します。',
-  },
-  full: {
-    title: 'OneDrive の空きが足りません',
-    hint: 'OneDrive の要らないファイルを消すと、また同期します。',
-  },
-  denied: {
-    title: 'OneDrive を使う許可がありません',
-    hint: 'サインインし直して、アプリの利用を許可してください。職場や学校のアカウントでは、管理者の許可が要ることがあります。',
   },
   newer: {
     title: '新しい版で保存された内容です',
     hint: 'この画面を開き直すと、また同期します。',
   },
-  partial: {
-    title: '一部を読み込めませんでした',
-    hint: 'OneDrive から読み込めないページか部品があります。ほかの内容は同期できています。',
+  gone: {
+    title: 'フォルダが見つかりません',
+    hint: 'OneDrive などのアプリが動いているか確かめてください。フォルダを移したり、名前を変えたりしたときは、選び直してください。',
   },
   unsaved: {
     title: 'このブラウザに保存できていません',
@@ -354,6 +376,48 @@ export const CLOUD_PROBLEM_LABELS: Record<CloudProblem, { title: string; hint: s
   failed: {
     title: '同期できませんでした',
     hint: '描いたものはこのブラウザに保存しています。しばらくして、もう一度試します。',
+  },
+} as const
+
+// 同期できない理由（lib/sync/cloudError.ts）ごとの知らせ
+export const CLOUD_PROBLEM_LABELS: Record<CloudPlace, Record<CloudProblem, ProblemLabel>> = {
+  folder: {
+    ...SHARED_PROBLEM_LABELS,
+    expired: {
+      title: 'フォルダを使う許可が要ります',
+      hint: '描いたものはこのブラウザに保存しています。許可すると、続きから同期します。ブラウザが確かめてこないときは、同期をやめて、フォルダを選び直してください。',
+    },
+    full: {
+      title: '保存先の空きが足りません',
+      hint: '要らないファイルを消すと、また同期します。',
+    },
+    denied: {
+      title: 'フォルダを使えませんでした',
+      hint: 'もう一度フォルダを選び、編集を許可してください。',
+    },
+    partial: {
+      title: 'まだ届いていないファイルがあります',
+      hint: '届いたら、続きを取り込みます。長く待っても変わらないときは、ほかのパソコンでこの画面を開いてください。',
+    },
+  },
+  oneDrive: {
+    ...SHARED_PROBLEM_LABELS,
+    expired: {
+      title: 'サインインの期限切れ',
+      hint: '描いたものはこのブラウザに保存しています。サインインし直すと、続きから同期します。',
+    },
+    full: {
+      title: 'OneDrive の空きが足りません',
+      hint: 'OneDrive の要らないファイルを消すと、また同期します。',
+    },
+    denied: {
+      title: 'OneDrive を使う許可がありません',
+      hint: 'サインインし直して、アプリの利用を許可してください。職場や学校のアカウントでは、管理者の許可が要ることがあります。',
+    },
+    partial: {
+      title: '一部を読み込めませんでした',
+      hint: 'OneDrive から読み込めないページか部品があります。ほかの内容は同期できています。',
+    },
   },
 }
 

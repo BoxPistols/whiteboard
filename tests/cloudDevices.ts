@@ -2,9 +2,13 @@ import type { ComponentDefinition } from '@/lib/components/componentTypes'
 import { createDefaultPages, createPageId } from '@/lib/editor/pageList'
 import { createPageRev, type Page } from '@/lib/storeHelpers'
 import { CloudError } from '@/lib/sync/cloudError'
-import type { CloudBoard, CloudFolder } from '@/lib/sync/cloudTypes'
+import type { BoardContent, CloudBoard, CloudFolder } from '@/lib/sync/cloudTypes'
+import type { DeviceBoard } from '@/lib/sync/deviceBoard'
+import { createDeviceLists } from '@/lib/sync/deviceLists'
 import type { LocalBoard } from '@/lib/sync/mergeBoard'
+import { createSharedList } from '@/lib/sync/sharedList'
 import { createBoardSync } from '@/lib/sync/syncBoard'
+import type { BoardList } from '@/lib/sync/syncTypes'
 import { createEmptyTokensData } from '@/lib/tokens/tokenConstants'
 import type { DesignToken } from '@/lib/tokens/tokenTypes'
 
@@ -82,13 +86,13 @@ const layerOf = (id: string) => ({
   type: 'TEXT' as const,
 })
 
-export class Device {
+class BaseDevice<B extends BoardContent> {
   board: LocalBoard = {
     pages: createDefaultPages(),
     components: [],
     tokens: createEmptyTokensData(),
   }
-  base: CloudBoard | null = null
+  base: B | null = null
   removedIds = new Set<string>()
   isBusy = false
   // ページを分けたとき、開いていたページの行き先
@@ -96,10 +100,11 @@ export class Device {
   replaceCount = 0
   sync: () => Promise<{ copyCount: number }>
 
-  constructor(folder: CloudFolder) {
-    this.sync = createBoardSync(
+  constructor(folder: CloudFolder, list: BoardList<B>) {
+    this.sync = createBoardSync({
       folder,
-      {
+      list,
+      access: {
         read: () => (this.isBusy ? null : this.board),
         replace: async (next, copies) => {
           this.board = next
@@ -107,15 +112,15 @@ export class Device {
           this.replaceCount += 1
         },
       },
-      {
+      memory: {
         readBase: async () => this.base,
         writeBase: async (base) => {
           this.base = base
         },
         readRemovedIds: () => new Set(this.removedIds),
         forgetRemovedIds: (ids) => ids.forEach((id) => this.removedIds.delete(id)),
-      }
-    )
+      },
+    })
   }
 
   get names(): string[] {
@@ -172,5 +177,33 @@ export class Device {
 
   setTokens(...tokens: DesignToken[]): void {
     this.board = { ...this.board, tokens: { ...this.board.tokens, tokens } }
+  }
+}
+
+// OneDrive にサインインした端末
+export class Device extends BaseDevice<CloudBoard> {
+  constructor(folder: CloudFolder) {
+    super(folder, createSharedList(folder))
+  }
+}
+
+export interface Disk {
+  lists: MemoryFolder
+  files: MemoryFolder
+}
+
+// 同期アプリのフォルダにつないだ端末
+export class FolderDevice extends BaseDevice<DeviceBoard> {
+  constructor(readonly disk: Disk) {
+    super(disk.files, createDeviceLists(disk.lists, disk.files))
+  }
+
+  // 画面を開き直す。控えとボードは残る
+  reopen(): FolderDevice {
+    const next = new FolderDevice(this.disk)
+    next.board = this.board
+    next.base = this.base
+    next.removedIds = this.removedIds
+    return next
   }
 }

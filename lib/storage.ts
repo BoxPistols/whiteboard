@@ -34,6 +34,7 @@ const PAGES: Place = { name: 'all', latest: 'twb-pages-latest', extra: 'twb-page
 const PROBE_KEY = 'twb-probe'
 const LIBRARY_PREFIX = 'twb-library-'
 const SYNC_NAME = 'twb-sync'
+const FOLDER_NAME = 'twb-sync-folder'
 const LATEST_SUFFIX = '-latest'
 
 const libraryPlace = (name: string): Place => {
@@ -359,6 +360,14 @@ export const saveSyncRecord = async (value: unknown): Promise<void> => {
 
 export const loadSyncRecord = (): Promise<unknown> =>
   access<unknown>('readonly', (store) => store.get(SYNC_NAME))
+
+// 同期するフォルダへの鍵。文字列にできず、localStorage には置けない
+export const saveFolderRecord = async (value: unknown): Promise<void> => {
+  await access('readwrite', (store) => store.put(value, FOLDER_NAME))
+}
+
+export const loadFolderRecord = (): Promise<unknown> =>
+  access<unknown>('readonly', (store) => store.get(FOLDER_NAME))
 
 export const saveLibraryRecord = (name: string, items: Item[]): Promise<void> =>
   save('library', libraryPlace(name), items)

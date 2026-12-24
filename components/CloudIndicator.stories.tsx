@@ -5,10 +5,15 @@ import CloudIndicator from './CloudIndicator'
 
 const withProblem = (cloudProblem: CloudProblem) =>
   withCanvasStore({
-    cloudLink: { id: 'link', account: { id: 'account', name: '' }, isActive: true },
+    cloudLink: {
+      id: 'link',
+      account: { place: 'folder', id: 'account', name: '' },
+      isActive: true,
+    },
+    cloudPlace: 'folder',
     cloudProblem,
     showCloudDialog: false,
-    isCloudSigningIn: false,
+    isCloudConnecting: false,
   })
 
 /** 同期が止まっている印。ボードの上の中央に出す */
@@ -22,7 +27,7 @@ const meta: Meta<typeof CloudIndicator> = {
 export default meta
 type Story = StoryObj<typeof CloudIndicator>
 
-/** 押すと、そのままサインインの画面へ移る */
+/** 押すと、フォルダを使ってよいか、ブラウザがその場で確かめる */
 export const Expired: Story = { decorators: [withProblem('expired')] }
 
 /** 押すと、理由とできることを出す */

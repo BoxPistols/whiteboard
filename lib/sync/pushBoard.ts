@@ -1,22 +1,20 @@
 import type { ComponentDefinition } from '../components/componentTypes'
-import { isUntouchedPage } from '../editor/pageList'
+import { isEmptyPage, isUntouchedPage } from '../editor/pageList'
 import type { Page } from '../storeHelpers'
-import { BOARD_FILE, filesOf, imagesOf, nextCloudBoard } from './cloudBoard'
+import { filesOf, imagesOf } from './cloudBoard'
 import { CloudError } from './cloudError'
-import type { CloudBoard, CloudComponent, CloudFile, CloudFolder, CloudPage } from './cloudTypes'
+import type { BoardContent, CloudComponent, CloudFile, CloudFolder, CloudPage } from './cloudTypes'
 import { writeContent, type ContentKind } from './contentFiles'
 import { toStableText } from './hash'
-import { componentRev } from './mergeBoard'
+import { componentRev, joinPast } from './mergeBoard'
 import { mergeLists } from './mergeLists'
-import type { BoardAccess, RemoteBoard, SyncMemory } from './syncTypes'
+import type { BoardAccess, OpenedBoard, SyncMemory } from './syncTypes'
 
 // 手元の変更をクラウドに送る。クラウドの変更を取り込んだ後に呼ぶ
 
 // 送ったファイルを、一覧に載せてよい時間。載せないまま残すと、ほかの端末が片付ける（UNUSED_LIFETIME_MS）。
 // 遅い回線でも一度に送り終えられるよう、それより少しだけ短くする
 const UPLOAD_LIFETIME_MS = 45 * 60 * 1000
-// 1ページごとに、一覧に残す前の版の数
-const MAX_PAST = 10
 
 interface Upload {
   file: CloudFile
@@ -29,17 +27,24 @@ interface Upload {
 type Send = (kind: ContentKind, id: string, rev: string, content: unknown) => Promise<CloudFile>
 
 const createPageEntry = async (
-  { id, name, notes, rev = '', canvasData, layers }: Page,
+  page: Page,
   known: CloudPage | undefined,
   send: Send
 ): Promise<CloudPage> => {
-  const meta = { id, name, ...(notes && { notes }), rev }
+  const { id, name, notes, rev = '', canvasData, layers } = page
   if (known?.rev === rev) {
-    const { file, images, past } = known
-    return { ...meta, past, file, images }
+    const { notes: _notes, ...entry } = known
+    return { ...entry, name, ...(notes && { notes }) }
   }
-  const past = known ? [known.rev, ...known.past].slice(0, MAX_PAST) : []
-  return { ...meta, past, ...(await send('page', id, rev, { canvasData, layers })) }
+  return {
+    id,
+    name,
+    ...(notes && { notes }),
+    rev,
+    past: known ? joinPast([known.rev], known.past) : [],
+    ...(isEmptyPage(page) && { isEmpty: true }),
+    ...(await send('page', id, rev, { canvasData, layers })),
+  }
 }
 
 const createComponentEntry = async (
@@ -93,7 +98,11 @@ const pickSettled = <C extends { id: string }>(
     (entry) => (isSettled(entry.id) ? entry : before.find(({ id }) => id === entry.id)) ?? []
   )
 
-export const createPush = (folder: CloudFolder, access: BoardAccess, memory: SyncMemory) => {
+export const createPush = <B extends BoardContent>(
+  folder: CloudFolder,
+  access: BoardAccess,
+  memory: SyncMemory<B>
+) => {
   // 送ったファイル。中身の版ごと。ほかの端末と重なって合わせ直すときに、送り直さずに使う
   const uploads = new Map<string, Upload>()
 
@@ -101,7 +110,7 @@ export const createPush = (folder: CloudFolder, access: BoardAccess, memory: Syn
 
   // images は、いまの一覧で使われていて、必ず置いてある写真
   const createSend =
-    (images: Set<string>): Send =>
+    (images: Set<string>, mark?: string): Send =>
     async (kind, id, rev, content) => {
       const key = `${id} ${rev}`
       const sent = uploads.get(key)
@@ -112,17 +121,16 @@ export const createPush = (folder: CloudFolder, access: BoardAccess, memory: Syn
       if (isUsable) return sent.file
       const before = new Set(images)
       const at = Date.now()
-      const file = await writeContent(folder, kind, content, images)
+      const file = await writeContent(folder, kind, content, images, mark)
       const added = file.images.filter((name) => !before.has(name))
       uploads.set(key, { file, added, at })
       return file
     }
 
   return async (
-    { board: remote, tag }: RemoteBoard,
-    base: CloudBoard | null,
+    { board: remote, base, fileMark, write }: OpenedBoard<B>,
     skippedIds: ReadonlySet<string>
-  ): Promise<RemoteBoard & { tag: string }> => {
+  ): Promise<void> => {
     const local = access.read()
     if (!local) throw new CloudError('postponed')
     const pages = local.pages.filter((page) => !isUntouchedPage(page))
@@ -130,7 +138,7 @@ export const createPush = (folder: CloudFolder, access: BoardAccess, memory: Syn
     if (pages.some(({ rev }) => !rev)) throw new CloudError('postponed')
     const removedIds = memory.readRemovedIds()
     const rules = { removedIds, skippedIds }
-    const send = createSend(imagesOf(remote))
+    const send = createSend(imagesOf(remote), fileMark)
     const content = {
       pages: await createEntries({ mine: pages, theirs: remote.pages, ...rules }, (page, known) =>
         createPageEntry(page, known, send)
@@ -142,21 +150,16 @@ export const createPush = (folder: CloudFolder, access: BoardAccess, memory: Syn
       tokens: local.tokens,
     }
 
-    const before = { pages: remote.pages, components: remote.components, tokens: remote.tokens }
-    const isCurrent = tag !== null && toStableText(content) === toStableText(before)
-    const board = isCurrent ? remote : nextCloudBoard(remote, content)
     // 端末が眠るなどして送り終えるまでに長くかかると、先に送った分は、片付けられていることがある。
     // 送り直してから載せる。いまの一覧にもう載っているものは、片付けられない
     const checkUploads = () => {
       const listed = filesOf(remote)
-      const files = filesOf(board)
+      const files = filesOf(content)
       const isLate = (sent: Upload) =>
         files.has(sent.file.file) && !listed.has(sent.file.file) && isExpired(sent)
       if ([...uploads.values()].some(isLate)) throw new CloudError('changed')
     }
-    const nextTag = isCurrent
-      ? tag
-      : await folder.write(BOARD_FILE, JSON.stringify(board), tag, checkUploads)
+    const board = await write(content, checkUploads)
     uploads.clear()
 
     const ids = new Set([...pages, ...local.components].map(({ id }) => id))
@@ -168,6 +171,5 @@ export const createPush = (folder: CloudFolder, access: BoardAccess, memory: Syn
     }
     if (toStableText(base) !== toStableText(nextBase)) await memory.writeBase(nextBase)
     memory.forgetRemovedIds(removedIds)
-    return { board, tag: nextTag }
   }
 }

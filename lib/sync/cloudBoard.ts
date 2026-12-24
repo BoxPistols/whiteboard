@@ -3,7 +3,7 @@ import { normalizeTokensData, readTokensData } from '../tokens/normalizeTokens'
 import { createEmptyTokensData } from '../tokens/tokenConstants'
 import type { TokensData } from '../tokens/tokenTypes'
 import { CloudError } from './cloudError'
-import type { CloudBoard, CloudComponent, CloudFile, CloudPage } from './cloudTypes'
+import type { BoardContent, CloudBoard, CloudComponent, CloudFile, CloudPage } from './cloudTypes'
 
 // クラウドに置く一覧の読み書き
 
@@ -45,17 +45,17 @@ const parse = (text: string): unknown => {
   }
 }
 
-// 読めない所が1つでもあれば、そこを消したものとして送り返さないよう、全体を読めなかったものとする
-export const readCloudBoard = (text: string): CloudBoard => {
+// 一覧に共通の部分。読めない所が1つでもあれば、そこを消したものとして送り返さないよう、
+// 全体を読めなかったものとする
+export const readBoardFile = (
+  text: string
+): { raw: Record<string, unknown>; content: BoardContent } => {
   const raw = parse(text)
   if (!isRecord(raw) || typeof raw.format !== 'number') throw new CloudError('failed')
   if (raw.format > CLOUD_FORMAT) throw new CloudError('newer')
-  const { format, rev, seq, lineage, pages, components } = raw
+  const { pages, components } = raw
   const tokens = readAllTokens(raw.tokens)
   if (
-    typeof rev !== 'string' ||
-    typeof seq !== 'number' ||
-    !isTexts(lineage) ||
     !Array.isArray(pages) ||
     !pages.every(isPage) ||
     !Array.isArray(components) ||
@@ -64,8 +64,23 @@ export const readCloudBoard = (text: string): CloudBoard => {
   ) {
     throw new CloudError('failed')
   }
-  return { format, rev, seq, lineage, pages, components, tokens: normalizeTokensData(tokens) }
+  return { raw, content: { pages, components, tokens: normalizeTokensData(tokens) } }
 }
+
+export const readCloudBoard = (text: string): CloudBoard => {
+  const { raw, content } = readBoardFile(text)
+  const { rev, seq, lineage } = raw
+  if (typeof rev !== 'string' || typeof seq !== 'number' || !isTexts(lineage)) {
+    throw new CloudError('failed')
+  }
+  return { format: CLOUD_FORMAT, rev, seq, lineage, ...content }
+}
+
+export const createBoardContent = (): BoardContent => ({
+  pages: [],
+  components: [],
+  tokens: normalizeTokensData(createEmptyTokensData()),
+})
 
 // まだ何も置いていない一覧
 export const createCloudBoard = (): CloudBoard => ({
@@ -73,21 +88,21 @@ export const createCloudBoard = (): CloudBoard => ({
   rev: '',
   seq: 0,
   lineage: [],
-  pages: [],
-  components: [],
-  tokens: normalizeTokensData(createEmptyTokensData()),
+  ...createBoardContent(),
 })
 
 // previous を書き換えた、次の版の一覧
 export const nextCloudBoard = (
   { rev, seq, lineage }: CloudBoard,
-  content: Pick<CloudBoard, 'pages' | 'components' | 'tokens'>
+  { pages, components, tokens }: BoardContent
 ): CloudBoard => ({
   format: CLOUD_FORMAT,
   rev: crypto.randomUUID(),
   seq: seq + 1,
   lineage: [rev, ...lineage].slice(0, MAX_LINEAGE),
-  ...content,
+  pages,
+  components,
+  tokens,
 })
 
 // remote が known より後に書かれたものか。違うときは、known を書いた後に、それを知らない端末が
@@ -100,8 +115,8 @@ export const isDescendant = (remote: CloudBoard, known: CloudBoard): boolean => 
   return steps > 0 && (recorded === undefined || recorded === known.rev)
 }
 
-export const filesOf = ({ pages, components }: CloudBoard): Set<string> =>
+export const filesOf = ({ pages, components }: BoardContent): Set<string> =>
   new Set([...pages, ...components].flatMap(({ file, images }) => [file, ...images]))
 
-export const imagesOf = ({ pages, components }: CloudBoard): Set<string> =>
+export const imagesOf = ({ pages, components }: BoardContent): Set<string> =>
   new Set([...pages, ...components].flatMap(({ images }) => images))

@@ -9,7 +9,7 @@ export const pickValue = <T>(mine: T, base: T | undefined, theirs: T): T =>
   theirs === base ? mine : theirs
 
 // main の並びに、other にしか無いものを、other での1つ前のものに続けて入れる
-const weave = (main: string[], other: string[]): string[] => {
+export const weave = (main: string[], other: string[]): string[] => {
   const result = [...main]
   other.forEach((id, i) => {
     if (!result.includes(id)) result.splice(result.indexOf(other[i - 1]) + 1, 0, id)

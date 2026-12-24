@@ -22,6 +22,8 @@ export interface CloudPage extends CloudEntry {
   notes?: string
   // これより前の版（新しい順）。端末の中身が、変えたものなのか、古いだけなのかを見分ける
   past: string[]
+  // 何も描いていないページ。もう片方に描いてあれば、残さなくてよい
+  isEmpty?: true
 }
 
 export interface CloudComponent extends CloudEntry {
@@ -29,17 +31,21 @@ export interface CloudComponent extends CloudEntry {
   version: number
 }
 
-export interface CloudBoard {
+// ボードの内容。ページと部品は、画面に並ぶ順
+export interface BoardContent {
+  pages: CloudPage[]
+  components: CloudComponent[]
+  tokens: TokensData
+}
+
+// どの端末も、同じ1つのファイルを書き換える一覧（OneDrive）
+export interface CloudBoard extends BoardContent {
   format: number
   // 一覧の版
   rev: string
   // 書き換えた回数と、これより前の版（新しい順）。自分の送った分が消されていないかを確かめる
   seq: number
   lineage: string[]
-  // 画面に並ぶ順
-  pages: CloudPage[]
-  components: CloudComponent[]
-  tokens: TokensData
 }
 
 export interface CloudItem {
@@ -73,8 +79,12 @@ export interface CloudFolder {
   remove: (name: string, tag: string) => Promise<void>
 }
 
+// つなぐ先。Microsoft にサインインして使う OneDrive か、パソコンのフォルダ
+export type CloudPlace = 'oneDrive' | 'folder'
+
 export interface CloudAccount {
+  place: CloudPlace
   id: string
-  // 画面に出す名前（メールアドレスのことが多い）
+  // 画面に出す名前。メールアドレスか、フォルダの名前
   name: string
 }

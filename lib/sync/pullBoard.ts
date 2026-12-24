@@ -5,9 +5,8 @@ import { readDefinitions } from '../components/library'
 import { createDefaultPages, isBlankPage } from '../editor/pageList'
 import { isRecord } from '../editor/rawValue'
 import type { Page } from '../storeHelpers'
-import { BOARD_FILE } from './cloudBoard'
 import { CloudError } from './cloudError'
-import type { CloudBoard, CloudFile, CloudFolder } from './cloudTypes'
+import type { BoardContent, CloudFile, CloudFolder } from './cloudTypes'
 import { forEachParallel, readContent } from './contentFiles'
 import { toStableText } from './hash'
 import {
@@ -17,7 +16,7 @@ import {
   type MergedComponent,
   type MergedPage,
 } from './mergeBoard'
-import type { BoardAccess, RemoteBoard, SyncMemory } from './syncTypes'
+import type { BoardAccess, OpenedBoard, SyncMemory } from './syncTypes'
 
 // クラウドの変更を手元に取り込む
 
@@ -92,7 +91,11 @@ const isSameList = <T>(a: T[], b: T[]): boolean =>
 const isSameBoard = (a: LocalBoard, b: LocalBoard): boolean =>
   isSameList(a.pages, b.pages) && isSameList(a.components, b.components) && a.tokens === b.tokens
 
-export const createPull = (folder: CloudFolder, access: BoardAccess, memory: SyncMemory) => {
+export const createPull = <B extends BoardContent>(
+  folder: CloudFolder,
+  access: BoardAccess,
+  memory: SyncMemory<B>
+) => {
   // 受け取ったファイルの中身。操作の途中で入れ替えられなかったとき、次に使う。読めなかったものは null
   const contents = new Map<string, unknown>()
 
@@ -104,10 +107,8 @@ export const createPull = (folder: CloudFolder, access: BoardAccess, memory: Syn
     return files.every(({ file }) => contents.get(file) !== null)
   }
 
-  const pull = async (
-    { board: remote, tag }: RemoteBoard,
-    base: CloudBoard | null
-  ): Promise<PullResult> => {
+  const pull = async (opened: OpenedBoard<B>): Promise<PullResult> => {
+    const { board: remote, base } = opened
     const local = access.read()
     if (!local) throw new CloudError('postponed')
     const merged = mergeBoard({ local, base, remote, removedIds: memory.readRemovedIds() })
@@ -117,12 +118,16 @@ export const createPull = (folder: CloudFolder, access: BoardAccess, memory: Syn
     if (files.length > 0) {
       const isComplete = await download(local, files)
       // 読んでいる間に一覧が新しくなって、前のファイルが片付けられていることがある
-      if (!isComplete && (await folder.open(BOARD_FILE))?.tag !== tag) {
+      if (!isComplete && !(await opened.isCurrent())) {
         contents.clear()
         throw new CloudError('changed')
       }
       // 待っている間に手元が変わっていることがあるため、いまの内容で決め直す
-      return pull({ board: remote, tag }, base)
+      return pull(opened)
+    }
+    const isAdded = (id: string) => !remote.pages.some((page) => page.id === id)
+    if (opened.isAfterOwn && [...merged.copies.values()].some(isAdded)) {
+      throw new CloudError('changed')
     }
     const { next, skippedIds } = buildLocal(local, merged, ({ file }) => contents.get(file))
     if (!isSameBoard(local, next)) await access.replace(next, merged.copies)
