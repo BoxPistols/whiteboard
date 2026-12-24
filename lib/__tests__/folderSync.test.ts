@@ -325,6 +325,65 @@ describe('片付け', () => {
     expect(textsOf(mac.page('ページ 1'))).toEqual(['はじめ', 'pc', 'pc2'])
     expectSame()
   })
+
+  it('片付ける直前に届いた、まだ取り込んでいない一覧は消さない', async () => {
+    const name = listNameOf(pc)
+    const { lists, files } = mac.disk
+    const { modifiedAt } = lists.files.get(name)!
+    pc.write('ページ 1', 'はじめ', 'pc')
+    await pc.sync()
+    pass(40 * DAY)
+    mac.add('B', 'b')
+    const listFiles = files.list
+    files.list = async () => {
+      app.transferAll()
+      // 同期アプリは、書いた端末での時刻のまま届ける
+      lists.files.set(name, { ...lists.files.get(name)!, modifiedAt })
+      return listFiles()
+    }
+    await mac.sync()
+    files.list = listFiles
+    expect(lists.files.has(name)).toBe(true)
+    await mac.sync()
+    expect(textsOf(mac.page('ページ 1'))).toEqual(['はじめ', 'pc'])
+  })
+
+  it('一覧を片付けられた端末が、ほかの端末の中身を待っていても、消したページは戻らない', async () => {
+    mac.add('A', 'a')
+    await syncAll(mac, pc, mac)
+    mac.remove('A')
+    pass(40 * DAY)
+    mac.add('B', 'b')
+    await mac.sync()
+    expect(mac.disk.lists.files.has(listNameOf(pc))).toBe(false)
+    // 一覧だけが先に届く
+    for (const path of app.pending(mac.disk)) app.transfer(mac.disk, path)
+    for (const path of app.pending(pc.disk)) {
+      if (path.startsWith('lists/')) app.transfer(pc.disk, path)
+    }
+    await expect(pc.sync()).rejects.toMatchObject({ kind: 'partial' })
+    app.transferAll()
+    await syncAll(pc, mac, pc)
+    expect(mac.names).toEqual(['ページ 1', 'B'])
+    expectSame()
+  })
+
+  it('前に届いていた中身が無くなったら、置き直すまで、そろったことにしない', async () => {
+    const third = new FolderDevice(app.addDisk())
+    app.transferAll()
+    await syncAll(third, mac, pc)
+    mac.write('ページ 1', 'はじめ', '続き')
+    await syncAll(mac, pc)
+    mac.disk.files.files.clear()
+    app.transferAll()
+    mac.update('page-1', { name: '名前' })
+    await syncAll(mac)
+    await expect(pc.sync()).rejects.toMatchObject({ kind: 'partial' })
+    pass(11 * MINUTE)
+    await syncAll(mac, pc, third)
+    expect(third.texts).toEqual([['はじめ', '続き']])
+    expectSame()
+  })
 })
 
 describe('でたらめな順で使っても', () => {

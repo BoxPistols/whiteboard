@@ -6,6 +6,7 @@ import { useCanvasStore } from '@/lib/store'
 import { CloudError } from '@/lib/sync/cloudError'
 import { readCloudLink, readRemovedIds, trackRemovals } from '@/lib/sync/cloudLink'
 import type { CloudAccount } from '@/lib/sync/cloudTypes'
+import { requestFolderAccess } from '@/lib/sync/pickedFolder'
 import type { BoardAccess } from '@/lib/sync/syncTypes'
 import { createEmptyTokensData } from '@/lib/tokens/tokenConstants'
 import { canvasOf, Device, MemoryFolder } from '@/tests/cloudDevices'
@@ -14,7 +15,7 @@ import { FakeDirectory } from '@/tests/fakeDirectory'
 const cloud = vi.hoisted(() => ({
   folder: null as unknown,
   record: undefined as unknown,
-  pickedRecord: undefined as unknown,
+  pickedRecords: new Map<string, unknown>(),
 }))
 const account = vi.hoisted(() => ({
   isOneDriveEnabled: true,
@@ -35,9 +36,9 @@ vi.mock('@/lib/storage', () => ({
   saveSyncRecord: vi.fn(async (record: unknown) => {
     cloud.record = record
   }),
-  loadFolderRecord: vi.fn(async () => cloud.pickedRecord),
-  saveFolderRecord: vi.fn(async (record: unknown) => {
-    cloud.pickedRecord = record
+  loadFolderRecords: vi.fn(async () => [...cloud.pickedRecords.values()]),
+  saveFolderRecord: vi.fn(async (id: string, record: unknown) => {
+    cloud.pickedRecords.set(id, record)
   }),
 }))
 
@@ -70,7 +71,7 @@ beforeEach(() => {
   folder = new MemoryFolder()
   cloud.folder = folder
   cloud.record = undefined
-  cloud.pickedRecord = undefined
+  cloud.pickedRecords.clear()
   account.isOneDriveEnabled = true
   account.isReturningFromSignIn.mockReturnValue(true)
   tablet = new Device(folder)
@@ -313,6 +314,36 @@ describe('パソコンのフォルダ', () => {
     store().removePage(store().pages[1].id)
     await pick(picked.pickAgain())
     expect(await boardsIn(picked)).toMatchObject([{ pages: [{ name: 'ページ 1' }] }])
+  })
+
+  it('許可を待つ間に、別のタブでつなぎ直していたら、前のフォルダの問題は見せない', async () => {
+    await pick(picked)
+    picked.requestPermission = async () => {
+      const link = { id: 'other', account: TARO, isActive: true }
+      localStorage.setItem('twb-cloud', JSON.stringify(link))
+      account.isOneDriveEnabled = true
+      store().reloadCloudLink()
+      return 'denied'
+    }
+    await store().renewCloud()
+    expect(store()).toMatchObject({ cloudLink: { id: 'other' }, cloudProblem: null })
+    expect(store().isCloudConnecting).toBe(false)
+  })
+
+  it('別のフォルダにつなげなくても、前のフォルダとの同期は、開き直した後も続く', async () => {
+    drawOn('mac')
+    await pick(picked)
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined)
+    vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    window.showDirectoryPicker = async () => FakeDirectory.create('iCloud').handle
+    await store().connectCloud('folder')
+    expect(store()).toMatchObject({
+      cloudLink: { account: { name: 'OneDrive' }, isActive: true },
+      cloudProblem: 'unsaved',
+    })
+    expect(await requestFolderAccess(store().cloudLink!.account.id)).toBe(true)
   })
 
   it('別のフォルダを選び直したら、手元の内容をすべて送る', async () => {

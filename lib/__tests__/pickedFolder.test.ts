@@ -7,14 +7,14 @@ import {
 } from '@/lib/sync/pickedFolder'
 import { FakeDirectory } from '@/tests/fakeDirectory'
 
-const saved = vi.hoisted(() => ({ record: undefined as unknown }))
+const saved = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('@/lib/storage', () => ({
-  loadFolderRecord: vi.fn(async () => saved.record),
-  saveFolderRecord: vi.fn(async (record: unknown) => {
-    saved.record = record
+  loadFolderRecords: vi.fn(async () => [...saved.values()]),
+  saveFolderRecord: vi.fn(async (id: string, record: unknown) => {
+    saved.set(id, record)
   }),
 }))
-const { saveFolderRecord } = await import('@/lib/storage')
+const { loadFolderRecords, saveFolderRecord } = await import('@/lib/storage')
 
 const picker = vi.fn<NonNullable<Window['showDirectoryPicker']>>()
 const choose = (directory: FakeDirectory) => {
@@ -30,7 +30,7 @@ const chooseNew = async (name = 'OneDrive') => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  saved.record = undefined
+  saved.clear()
   window.showDirectoryPicker = picker
   return () => delete window.showDirectoryPicker
 })
@@ -60,17 +60,46 @@ describe('フォルダを選ぶ', () => {
 
   it('名前を変えたこのアプリのフォルダも、中身で見分ける', async () => {
     const directory = FakeDirectory.create('ボード')
+    const devices = await directory.getDirectoryHandle('devices', { create: true })
+    const list = await devices.getFileHandle(`board-${crypto.randomUUID()}.json`, { create: true })
+    await (await list.createWritable()).close()
+    const account = await choose(directory)
+    await openPickedFolder(account!.id).lists.write('a.json', '一覧')
+    expect(directory.textAt('devices/a.json')).toBe('一覧')
+  })
+
+  it('同じ名前のフォルダがあるだけなら、このアプリのフォルダとは見なさない', async () => {
+    const directory = FakeDirectory.create('仕事')
     await directory.getDirectoryHandle('devices', { create: true })
     await directory.getDirectoryHandle('files', { create: true })
     const account = await choose(directory)
     await openPickedFolder(account!.id).lists.write('a.json', '一覧')
-    expect(directory.textAt('devices/a.json')).toBe('一覧')
+    expect(directory.textAt('devices/a.json')).toBeUndefined()
+    expect(directory.textAt('The White Board/devices/a.json')).toBe('一覧')
   })
 
   it('同じフォルダを選び直したら続きから、別のフォルダなら新しく始める', async () => {
     const { directory, account } = await chooseNew()
     expect((await choose(directory.pickAgain()))?.id).toBe(account.id)
     expect((await chooseNew()).account.id).not.toBe(account.id)
+    expect((await choose(directory.pickAgain()))?.id).toBe(account.id)
+  })
+
+  it('前に選んだフォルダの中の、このアプリのフォルダを選んでも、続きから始める', async () => {
+    const { directory, account } = await chooseNew()
+    const inner = await directory.getDirectoryHandle('The White Board')
+    expect((await choose(inner))?.id).toBe(account.id)
+    await openPickedFolder(account.id).lists.write('a.json', '一覧')
+    expect(directory.textAt('The White Board/devices/a.json')).toBe('一覧')
+    expect((await choose(directory.pickAgain()))?.id).toBe(account.id)
+  })
+
+  it('前に選んだフォルダを読めなければ、新しいフォルダとして始めない', async () => {
+    const { directory } = await chooseNew()
+    vi.mocked(saveFolderRecord).mockClear()
+    vi.mocked(loadFolderRecords).mockRejectedValueOnce(new Error('broken'))
+    await expect(choose(directory.pickAgain())).rejects.toMatchObject({ kind: 'unsaved' })
+    expect(saveFolderRecord).not.toHaveBeenCalled()
   })
 
   it('取りやめたら null', async () => {
@@ -113,7 +142,7 @@ describe('次に開いたとき', () => {
     const { account } = await chooseNew()
     const { lists } = openPickedFolder('other')
     await expect(lists.list()).rejects.toMatchObject({ kind: 'gone' })
-    saved.record = undefined
+    saved.clear()
     await expect(requestFolderAccess(account.id)).rejects.toMatchObject({ kind: 'gone' })
   })
 })

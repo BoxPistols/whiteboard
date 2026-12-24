@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { CloudPage } from '@/lib/sync/cloudTypes'
 import {
   createDeviceBoard,
@@ -55,6 +55,29 @@ describe('一覧を合わせる', () => {
     ])
     expect(joined.pages[0].past).toContain(loser)
     expect(join(b, a)).toMatchObject({ pages: joined.pages, stamps: joined.stamps })
+  })
+
+  it('続きのある前の版は、名前だけを後から変えていても、別のページにしない', () => {
+    const page1 = page('p', '1')
+    const pageA = page('p', '2a', { past: ['1'] })
+    vi.useFakeTimers({ now: 1000 })
+    const base = start('a', page1)
+    const b = joinBoards('b', [base])
+    const a = next(base, pageA)
+    vi.setSystemTime(2000)
+    const c = next(joinBoards('c', [a]), page('p', '3a', { past: ['2a', '1'] }))
+    vi.setSystemTime(3000)
+    const renamed = next(a, { ...pageA, name: '新しい名前' })
+    vi.setSystemTime(4000)
+    const drawn = next(b, page('p', '2b', { past: ['1'] }))
+    vi.useRealTimers()
+    const joined = join(renamed, drawn, c)
+    expect(joined.pages.map(({ id, name, rev }) => [id, name, rev])).toEqual([
+      ['p', '新しい名前', '2b'],
+      [copyIdOf('3a'), '新しい名前 (2)', '3a'],
+    ])
+    expect(joined.pages[0].past).toEqual(expect.arrayContaining(['2a', '3a']))
+    expect(join(c, drawn, renamed).pages).toEqual(joined.pages)
   })
 
   it('空のページと描いたページが重なったら、描いた方だけを残す', () => {

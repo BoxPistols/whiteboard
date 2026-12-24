@@ -1,7 +1,8 @@
 import { isRecord } from '../editor/rawValue'
-import { loadFolderRecord, saveFolderRecord } from '../storage'
+import { loadFolderRecords, saveFolderRecord } from '../storage'
 import { CloudError } from './cloudError'
 import type { CloudAccount, CloudFolder } from './cloudTypes'
+import { LIST_FILE } from './deviceLists'
 import { createLocalFolder, openSubfolder } from './localFolder'
 
 // 利用者が選んだ、パソコンのフォルダ。OneDrive や iCloud Drive などのアプリが、ほかの端末と同期する。
@@ -19,6 +20,8 @@ interface FolderRecord {
   handle: FileSystemDirectoryHandle
   // 選んだのが、このアプリのフォルダそのものか
   isAppFolder: boolean
+  // このアプリのフォルダ。同じ所を選び直したかを、これで見分ける
+  appFolder: FileSystemDirectoryHandle
 }
 
 export interface PickedFolder {
@@ -26,30 +29,31 @@ export interface PickedFolder {
   files: CloudFolder
 }
 
-const readRecord = async (): Promise<FolderRecord | null> => {
-  const raw = await loadFolderRecord()
-  if (!isRecord(raw) || typeof raw.accountId !== 'string' || !isRecord(raw.handle)) return null
-  const handle: unknown = raw.handle
-  return {
-    accountId: raw.accountId,
-    handle: handle as FileSystemDirectoryHandle,
-    isAppFolder: raw.isAppFolder === true,
-  }
-}
+const isFolderRecord = (raw: unknown): raw is FolderRecord =>
+  isRecord(raw) &&
+  typeof raw.accountId === 'string' &&
+  typeof raw.isAppFolder === 'boolean' &&
+  isRecord(raw.handle) &&
+  isRecord(raw.appFolder)
+
+const readRecords = async (): Promise<FolderRecord[]> =>
+  (await loadFolderRecords()).filter(isFolderRecord)
 
 const isNamed = (error: unknown, name: string): boolean =>
   error instanceof DOMException && error.name === name
 
-const hasFolder = async (parent: FileSystemDirectoryHandle, name: string): Promise<boolean> => {
+// 端末の一覧が中にあれば、名前を変えていても、このアプリのフォルダ
+const hasLists = async (folder: FileSystemDirectoryHandle): Promise<boolean> => {
   try {
-    await parent.getDirectoryHandle(name)
-    return true
+    const lists = await folder.getDirectoryHandle(LISTS_FOLDER)
+    for await (const [name] of lists.entries()) if (LIST_FILE.test(name)) return true
   } catch {
-    return false
+    // 無いか、読めない
   }
+  return false
 }
 
-const openAppFolder = ({ handle, isAppFolder }: Omit<FolderRecord, 'accountId'>) =>
+const openAppFolder = ({ handle, isAppFolder }: Pick<FolderRecord, 'handle' | 'isAppFolder'>) =>
   isAppFolder ? Promise.resolve(handle) : openSubfolder(handle, APP_FOLDER)
 
 const askForAccess = async (handle: FileSystemDirectoryHandle): Promise<boolean> =>
@@ -68,31 +72,38 @@ const showPicker = async (): Promise<FileSystemDirectoryHandle | null> => {
   }
 }
 
+// 前に選んだフォルダと同じ所か。親のフォルダを選んでも、中の「The White Board」を選んでも、同じ所になる
+const findRecord = async (
+  appFolder: FileSystemDirectoryHandle
+): Promise<FolderRecord | undefined> => {
+  for (const record of await readRecords()) {
+    // 比べられないほど壊れた記録のために、つなげなくなることが無いようにする
+    if (await record.appFolder.isSameEntry(appFolder).catch(() => false)) return record
+  }
+}
+
 // フォルダを選んでもらい、次に開いたときのために覚える。取りやめたら null。
 // ボタンを押したときなど、利用者の操作から呼ばないと、ブラウザに断られる
 export const pickFolder = async (): Promise<CloudAccount | null> => {
   const handle = await showPicker()
   if (!handle) return null
   if (!(await askForAccess(handle))) throw new CloudError('denied')
-  const isAppFolder =
-    handle.name === APP_FOLDER ||
-    ((await hasFolder(handle, LISTS_FOLDER)) && (await hasFolder(handle, FILES_FOLDER)))
-  await openAppFolder({ handle, isAppFolder })
-  const known = await readRecord().catch(() => null)
-  // 前と同じフォルダなら、続きから合わせる
-  const isSame = !!known && (await known.handle.isSameEntry(handle).catch(() => false))
-  const accountId = isSame ? known.accountId : crypto.randomUUID()
+  const isAppFolder = handle.name === APP_FOLDER || (await hasLists(handle))
+  const appFolder = await openAppFolder({ handle, isAppFolder })
   try {
-    await saveFolderRecord({ accountId, handle, isAppFolder } satisfies FolderRecord)
+    // 前と同じ所なら、続きから合わせる。前の記録を読めないまま、新しい所として始めない
+    const accountId = (await findRecord(appFolder))?.accountId ?? crypto.randomUUID()
+    const record: FolderRecord = { accountId, handle, isAppFolder, appFolder }
+    await saveFolderRecord(accountId, record)
+    return { place: 'folder', id: accountId, name: handle.name }
   } catch {
     throw new CloudError('unsaved')
   }
-  return { place: 'folder', id: accountId, name: handle.name }
 }
 
-const loadRecord = async (accountId: string): Promise<FolderRecord> => {
-  const record = await readRecord()
-  if (record?.accountId !== accountId) throw new CloudError('gone')
+const loadRecord = async (id: string): Promise<FolderRecord> => {
+  const record = (await readRecords()).find(({ accountId }) => accountId === id)
+  if (!record) throw new CloudError('gone')
   return record
 }
 

@@ -18,7 +18,7 @@ import type { BoardList, OpenedBoard } from './syncTypes'
 // 同期フォルダに、端末ごとの一覧を置く。自分の一覧だけを書き、ほかの端末の一覧は読むだけにする
 
 // 同期アプリが重複を避けて付けた名前（「… 2.json」など）のものは読まない
-const LIST_FILE = /^board-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json$/
+export const LIST_FILE = /^board-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json$/
 const CLEAN_UP_INTERVAL_MS = 10 * 60 * 1000
 // 長く使っていない端末の一覧や、ほかの端末が置いたファイルを、残しておく時間
 const IDLE_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000
@@ -66,8 +66,6 @@ export const createDeviceLists = (
   // この画面で最後に書いた一覧
   let written: DeviceBoard | null = null
   let cleanedAt = 0
-  // 届いていることを確かめた、中身のファイル
-  const arrivedNames = new Set<string>()
   // 前の片付けのときに、使われていなかったファイル
   let unusedNames: ReadonlySet<string> = new Set()
 
@@ -112,7 +110,8 @@ export const createDeviceLists = (
       : { device: crypto.randomUUID(), own: null }
   }
 
-  const hasFiles = async (entries: CloudFile[]): Promise<boolean> => {
+  // arrivedNames は、届いていることを確かめたファイル
+  const hasFiles = async (entries: CloudFile[], arrivedNames: Set<string>): Promise<boolean> => {
     const names = entries.flatMap(({ file, images }) => [file, ...images])
     const added = [...new Set(names)].filter((name) => !arrivedNames.has(name))
     await forEachParallel(added, async (name) => {
@@ -123,17 +122,20 @@ export const createDeviceLists = (
 
   // 一覧が、中身のファイルより先に届くことがある。そろうまでは、一覧も届いていないものとする。
   // 先に取り込むと、中身が届かないまま消えたとき、読めないページが一覧に残り続ける
+  // known は、中身が手元にある一覧
   const findArrived = async (
     boards: DeviceBoard[],
-    own: DeviceBoard | null
+    known: DeviceBoard[]
   ): Promise<DeviceBoard[]> => {
-    const arrived: DeviceBoard[] = own ? [own] : []
+    const arrived = [...known]
+    // 後で無くなることがあるため、次に合わせるときは確かめ直す
+    const arrivedNames = new Set<string>()
     let waiting = boards
     for (let count = -1; count !== waiting.length; ) {
       count = waiting.length
       const rest: DeviceBoard[] = []
       for (const board of waiting) {
-        const isArrived = await hasFiles(findNewEntries(board, arrived))
+        const isArrived = await hasFiles(findNewEntries(board, arrived), arrivedNames)
         ;(isArrived ? arrived : rest).push(board)
       }
       waiting = rest
@@ -166,10 +168,11 @@ export const createDeviceLists = (
     const items = await lists.list()
     // 端末の時計はずれていることがあるため、ファイルの時刻どうしで比べる
     const now = Math.max(...items.map(({ modifiedAt }) => modifiedAt))
-    const idle = items.filter(({ name, modifiedAt }) => {
-      const other = placed.boards.get(name)?.board
-      if (!other || other.device === current.device) return false
-      return now - modifiedAt > IDLE_LIFETIME_MS && isCovering(current.seen, other.seen)
+    const idle = items.filter(({ name, tag, modifiedAt }) => {
+      const other = placed.boards.get(name)
+      // 読んだ後に届いた一覧は、まだ取り込んでいない
+      if (other?.tag !== tag || other.board.device === current.device) return false
+      return now - modifiedAt > IDLE_LIFETIME_MS && isCovering(current.seen, other.board.seen)
     })
     await removeItems(lists, idle)
   }
@@ -183,8 +186,7 @@ export const createDeviceLists = (
     return {
       board,
       fileMark: device,
-      // 前にそろえた変更が、いまのフォルダに無ければ、別のフォルダか、消えた後のフォルダ
-      base: known && isCovering(board.seen, known.seen) ? known : null,
+      base: known,
       write: async (content, beforeSend) => {
         const next = nextDeviceBoard(board, content)
         if (own && isSameBoard(own, next)) return own
@@ -216,11 +218,16 @@ export const createDeviceLists = (
         .map(({ board }) => board)
         .filter(({ device }) => device !== identity.device)
         .sort((a, b) => (a.device < b.device ? -1 : 1))
-      const arrived = await findArrived(others, identity.own)
+      const { own } = identity
+      const isAfterOwn = !!known && own?.rev === known.rev
+      // 自分の一覧が前にそろえたときのものでなければ、控えも一緒に合わせる。控えの内容を、この端末で
+      // 新しく加えたものとして書くと、ほかの端末が消したページが戻る
+      const mine = [own, isAfterOwn ? null : known].flatMap((board) => board ?? [])
+      const arrived = await findArrived(others, mine)
       return {
         ...createOpened(identity, known, arrived),
         isPartial: isUnread(all) || others.some((board) => !arrived.includes(board)),
-        isAfterOwn: !!known && identity.own?.rev === known.rev,
+        isAfterOwn,
         isCurrent: async () => tagOf(await readAll()) === tag,
         cleanUp: async (local) => {
           const current = placed.boards.get(fileOf(identity.device))?.board

@@ -203,7 +203,7 @@
 - Chrome では IndexedDB の1件が約127MBまで。全ページを1件で持つため、写真の合計がこれを超えると保存できない
 - ほかの端末との同期は `lib/sync/`。パソコンのフォルダを選ぶ方式（[しくみ](docs/folder-sync.md)）と、OneDrive にサインインする方式（[しくみ](docs/onedrive-sync.md)。`NEXT_PUBLIC_MS_CLIENT_ID` が無ければ画面に出ない）があり、一覧の置き方（`BoardList`）だけが違う
 - フォルダの方式では、端末ごとに自分の一覧だけを書く。同じファイルを2台で書くと、同期アプリが「競合コピー」を作り、片方の変更が見えなくなる
-- フォルダへの鍵（handle）は文字列にできないため、IndexedDB の `twb-sync-folder` に置く。許可の確認は、利用者の操作から呼ばないと断られる
+- フォルダへの鍵（handle）は文字列にできないため、IndexedDB に、選んだフォルダごとに置く（`twb-sync-folder/…`）。許可の確認は、利用者の操作から呼ばないと断られる
 - 利用者がページの中身を変える処理は、`Page.rev` が新しくなるようにする（`markPageEdited`。ボードの操作は `usePageSync` が付ける）。付け忘れると、ほかの端末に届かない。色の決め直しなど、利用者の変更でないものには付けない（付けると、ほかの端末の変更と衝突したことになる）
 - ページと部品の削除は、`pagesSlice` の `commit` と `commitComponents` を通す。通さないと、クラウドから戻ってくる
 - localStorage は `lib/dom/safeStorage.ts` を通す（保存を禁じたブラウザでは、触るだけで例外になる）

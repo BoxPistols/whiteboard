@@ -200,13 +200,16 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
   // つなぐための操作を1つずつ行い、できなかったときは理由を残す
   const connect = async (cloudPlace: CloudPlace, task: () => Promise<void>) => {
     if (get().isCloudConnecting) return
+    const linkId = get().cloudLink?.id
     set({ isCloudConnecting: true, cloudPlace })
     // ほかの先でできなかった理由を残さない
     if (!isCloudActive(get())) set({ cloudProblem: null })
     try {
       await task()
     } catch (e) {
-      set({ cloudProblem: toCloudProblem(toError(e)) })
+      const cloudProblem = toCloudProblem(toError(e))
+      // 待っている間に、別のタブでつなぎ直していれば、もう関わりが無い
+      if (get().cloudLink?.id === linkId) set({ cloudProblem })
     } finally {
       set({ isCloudConnecting: false })
     }

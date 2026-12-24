@@ -136,8 +136,18 @@ const dropCovered = (cells: Cell[]): Cell[] => {
   )
 }
 
-const joinCells = (cells: Cell[], resolve: Resolve): Cell => {
-  const [first, ...rest] = dropCovered(sortCells(cells))
+// ほかの候補の前の版でしかないページは、先に外す。1つずつ比べる途中で、別のページとして残さないため
+const dropPast = (cells: Cell[]): Cell[] => {
+  const isPastOf = (a: PageBody, b: PageBody) =>
+    a.rev !== b.rev && b.past.includes(a.rev) && !a.past.includes(b.rev)
+  const latest = cells.filter(
+    ({ value }) => !cells.some((other) => isPastOf(value as PageBody, other.value as PageBody))
+  )
+  return latest.length > 0 ? latest : cells
+}
+
+const joinCells = (cells: Cell[], resolve: Resolve, pick = dropCovered): Cell => {
+  const [first, ...rest] = pick(sortCells(cells))
   return {
     value: rest.reduce(
       (value, other) =>
@@ -147,6 +157,8 @@ const joinCells = (cells: Cell[], resolve: Resolve): Cell => {
     stamps: sortStamps(cells.flatMap(({ stamps }) => stamps)),
   }
 }
+
+const pickPageBodies = (cells: Cell[]): Cell[] => dropPast(dropCovered(cells))
 
 interface Joined {
   row: Row
@@ -162,7 +174,9 @@ const joinRow = (sources: Source[], key: string, conflicts: Conflict[]): Joined 
     // 名前とメモは、ページごと消した端末があっても、残した端末のものを使う
     const live = part === 'body' ? bodies : findLiveCells(holders, key, part)
     const found = live.length > 0 ? live : findNewestCell(holders, key, part)
-    return [part, joinCells(found, createResolve(row, part, conflicts))]
+    const resolve = createResolve(row, part, conflicts)
+    const isPageBody = row.kind === 'page' && part === 'body'
+    return [part, joinCells(found, resolve, isPageBody ? pickPageBodies : dropCovered)]
   })
   return {
     row: { ...row, values: Object.fromEntries(cells.map(([part, { value }]) => [part, value])) },
