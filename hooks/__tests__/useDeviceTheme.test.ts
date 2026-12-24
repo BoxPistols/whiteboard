@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react'
 import { fabric } from 'fabric'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDeviceTheme } from '@/hooks/useDeviceTheme'
+import { useSavedSettings } from '@/hooks/useSavedSettings'
 import { setCustomAction } from '@/lib/canvas/pointerAction'
 import type { Theme } from '@/lib/slices/pageTheme'
 import { DARK_CANVAS_BG, LIGHT_CANVAS_BG } from '@/lib/slices/themeSlice'
@@ -92,6 +93,13 @@ describe('端末の明暗が、開いている間に変わったとき', () => {
     expect(store()).toMatchObject({ theme: 'light', canvasBackground: LIGHT_CANVAS_BG })
   })
 
+  it('別のタブで選んだ背景がまだ届いていなくても、消さない', () => {
+    renderHook(() => useDeviceTheme())
+    localStorage.setItem(BACKGROUND_KEY, '#FFFFFF')
+    setDevice('dark')
+    expect(localStorage.getItem(BACKGROUND_KEY)).toBe('#FFFFFF')
+  })
+
   it('画面を閉じた後は、知らせを受け取らない', () => {
     renderHook(() => useDeviceTheme()).unmount()
     expect(notify.size).toBe(0)
@@ -115,6 +123,19 @@ describe('操作の途中で、端末の明暗が変わったとき', () => {
     setCustomAction(canvas, false)
     vi.advanceTimersByTime(300)
     expect(store().theme).toBe('dark')
+  })
+
+  it('別のタブで設定を変えた知らせが届いても、描き終えるまで待つ', () => {
+    renderHook(() => useSavedSettings())
+    setCustomAction(canvas, true)
+    device = 'dark'
+    localStorage.setItem('twb-grid', '{}')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'twb-grid' }))
+    vi.advanceTimersByTime(1000)
+    expect(store().theme).toBe('light')
+    setCustomAction(canvas, false)
+    vi.advanceTimersByTime(300)
+    expect(store()).toMatchObject({ theme: 'dark', canvasBackground: DARK_CANVAS_BG })
   })
 
   it('文字を書き終えるまで待つ。その間に元へ戻れば、変わらない', () => {

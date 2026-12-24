@@ -56,7 +56,8 @@ export const createThemeSlice: StateCreator<CanvasStore, [], [], ThemeSlice> = (
     // 背景を選んでいなければ、明暗と一緒に変える
     const isDefault = isDefaultBackground(canvasBackground, previous)
     const background = isDefault ? getDefaultBackground(theme) : canvasBackground
-    if (isDefault) saveBackground(background, theme)
+    // 別のタブで選んだばかりの背景は、まだこのタブに届いていないことがあるため、消さない
+    if (isDefault && readItem(CANVAS_BG_KEY) === canvasBackground) removeItem(CANVAS_BG_KEY)
     set({ theme, canvasBackground: background })
   }
 
