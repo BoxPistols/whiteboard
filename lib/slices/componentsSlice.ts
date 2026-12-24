@@ -1,0 +1,228 @@
+import type { StateCreator } from 'zustand'
+import { nextNumberedName } from '../editor/numberedName'
+import type { fabric } from 'fabric'
+import type { CanvasStore } from '../store'
+import type {
+  ComponentDefinition,
+  InstancePlacement,
+  NodeOverride,
+} from '../components/componentTypes'
+import { captureNodes } from '../components/captureNodes'
+import { COMPONENTS_STORAGE_KEY, COMPONENT_LABELS } from '../components/componentConstants'
+import {
+  buildContent,
+  buildInstance,
+  changesText,
+  overrideNodes,
+  readPlacement,
+  resolveVariant,
+  syncInstances,
+} from '../components/instance'
+import { hasInstanceChanges, withColorTones } from '../components/instanceChanges'
+import { findRenames, isNamedAfter, renameLayersOnCanvas } from '../components/instanceNames'
+import { dependsOn, mergeDefinitions, readDefinitions } from '../components/library'
+import { isInstance } from '../components/nodePaths'
+import { getSameInstances } from '../components/selectedInstances'
+import { getViewCenter } from '../canvas/viewport'
+import { getBoardTone } from '../editor/boardTone'
+import { getObjectText } from '../editor/layerNames'
+import { isAspectLocked } from '../editor/objectProps'
+import { moveToOpenSpot } from '../editor/openSpot'
+import { selectObjects, takeSelectedRoots } from '../editor/objectGraph'
+import { withFrameMembers } from '../frames/frames'
+import { getSceneBox, unionBoxes } from '../geometry/absolute'
+import type { Point2D } from '../geometry/linear'
+import { loadLibraryRecord, saveLibraryRecord } from '../storage'
+import { getActiveTarget } from '../text/editingOwner'
+import {
+  applyCurrentStyles,
+  commitComponents,
+  isStillOnBoard,
+  needsRelayout,
+  placementAt,
+  relayoutInstances,
+  rebuildSelected,
+  renameOnOtherPages,
+  swapForInstance,
+  withInnerConnectors,
+} from './componentHelpers'
+import { detachInstance } from './detachInstance'
+
+// 再利用部品（コンポーネント）の登録・配置・上書きを扱うスライス。
+// 定義はボード全体で共有し、ページをまたいで配置・一括更新できる。
+export interface ComponentsSlice {
+  components: ComponentDefinition[]
+  // isReload なら、手元の内容を保存されている内容で置き換える（ほかのタブで変わったとき）
+  loadSavedComponents: (options?: { isReload?: boolean }) => Promise<void>
+  mergeComponents: (definitions: unknown) => Promise<void>
+  // 履歴をたどるとき、登録内容をその時点へ戻す
+  restoreComponents: (components: ComponentDefinition[]) => void
+  createComponentFromSelection: () => Promise<void>
+  insertInstance: (componentId: string, at?: Point2D, variantId?: string) => Promise<void>
+  renameComponent: (id: string, name: string) => void
+  removeComponent: (id: string) => void
+  // 選択中のインスタンスを、元コンポーネントとつながりのない通常の要素にする
+  detachInstance: () => void
+  // nodeKey は中の要素の指し方（nodePaths）。instanceId が無ければ選択中のインスタンスが対象
+  setInstanceOverride: (nodeKey: string, patch: NodeOverride, instanceId?: string) => Promise<void>
+  // 選択中のインスタンスの、置いた先で変えた文字・色・大きさをやめて、元の部品と同じにする
+  // （位置・回転・バリアントは残す）
+  resetInstance: () => Promise<void>
+  // 古い版のインスタンスを更新する（ページ読込・Undo 後に呼ぶ）
+  syncCanvasInstances: () => Promise<void>
+}
+
+// 登録した要素があった場所に、同じ見た目で置くための配置
+const placementOf = (roots: fabric.Object[]): InstancePlacement => {
+  const [first] = roots
+  const id = crypto.randomUUID()
+  if (roots.length === 1 && first.type === 'group') return { ...readPlacement(first), id }
+  // 単体図形の回転・不透明度は中身側に残るため、配置側では持たない
+  const { left, top } = unionBoxes(roots.map(getSceneBox))
+  return { id, left, top, angle: 0, opacity: 1, flipX: false, flipY: false }
+}
+
+export const createComponentsSlice: StateCreator<CanvasStore, [], [], ComponentsSlice> = (
+  set,
+  get
+) => ({
+  components: [],
+  loadSavedComponents: async ({ isReload = false } = {}) => {
+    const raw = await loadLibraryRecord(COMPONENTS_STORAGE_KEY)
+    const loaded = mergeDefinitions([], readDefinitions(raw))
+    // 読み込んでいる間に登録されたものは消さない
+    set((s) => ({ components: isReload ? loaded : mergeDefinitions(loaded, s.components) }))
+  },
+  mergeComponents: async (definitions) => {
+    const incoming = readDefinitions(definitions)
+    if (incoming.length === 0) return
+    const components = mergeDefinitions(get().components, incoming)
+    set({ components })
+    await saveLibraryRecord(COMPONENTS_STORAGE_KEY, components)
+  },
+  restoreComponents: (components) => {
+    // いまのページのレイヤーは、履歴がそのまま戻す
+    renameOnOtherPages(get, set, findRenames(get().components, components))
+    commitComponents(set, components)
+  },
+  createComponentFromSelection: async () => {
+    const { fabricCanvas: canvas, layers, components, currentPageId, componentEdit } = get()
+    if (!canvas || componentEdit) return
+    const selected = takeSelectedRoots(canvas)
+    if (selected.length === 0) return
+    // 配置済みインスタンスをそのまま再登録しても意味がないため、選択だけ戻す
+    if (selected.length === 1 && isInstance(selected[0])) {
+      selectObjects(canvas, selected)
+      return
+    }
+    const roots = withInnerConnectors(canvas, withFrameMembers(canvas, layers, selected))
+    const layer = layers.find((l) => l.objectId === selected[0].data?.id)
+    const only = selected.length === 1 ? selected[0] : null
+    const hasOwnName = !!only && !!layer && (!layer.isAutoNamed || !!getObjectText(only))
+    const definition: ComponentDefinition = {
+      ...(await buildContent(captureNodes(roots, get()))),
+      id: crypto.randomUUID(),
+      name: hasOwnName ? layer.name : nextNumberedName(COMPONENT_LABELS.defaultName, components),
+      version: 1,
+      lockAspect: roots.length === 1 ? isAspectLocked(roots[0]) : false,
+    }
+    const instance = await buildInstance(definition, placementOf(roots))
+    if (get().fabricCanvas !== canvas || get().currentPageId !== currentPageId) return
+    if (!isStillOnBoard(get, roots)) return
+    commitComponents(set, [...get().components, definition])
+    swapForInstance(get, set, roots, instance, { name: definition.name, parentId: layer?.parentId })
+    get().saveHistory()
+  },
+  insertInstance: async (componentId, at, variantId) => {
+    const { fabricCanvas: canvas, components, currentPageId, componentEdit } = get()
+    const definition = components.find((c) => c.id === componentId)
+    if (!canvas || !definition) return
+    // 編集中の部品の中に、その部品（を含む部品）を置くと、入れ子が終わらなくなる
+    if (componentEdit && dependsOn(components, componentId, componentEdit.componentId)) return
+    const placement = placementAt(
+      resolveVariant(definition, variantId),
+      at ?? getViewCenter(canvas),
+      variantId
+    )
+    const instance = await buildInstance(definition, placement)
+    if (get().fabricCanvas !== canvas || get().currentPageId !== currentPageId) return
+    // 画像の読み込みを待つ間に、続けて置いたものが先に並んでいることがある
+    moveToOpenSpot(canvas, [instance])
+    get().insertObjects([instance], { name: definition.name, record: false })
+    applyCurrentStyles(get, canvas)
+    get().saveHistory()
+  },
+  renameComponent: (id, name) => {
+    const { components, fabricCanvas: canvas, layers, componentEdit: session } = get()
+    const next = components.map((c) => (c.id === id ? { ...c, name } : c))
+    const renames = findRenames(components, next)
+    commitComponents(set, next)
+    renameOnOtherPages(get, set, renames)
+    if (canvas) set({ layers: renameLayersOnCanvas(canvas, layers, renames) })
+    // 編集のために広げているものは、終えたときに置き直すレイヤーの名前を変えておく
+    if (
+      session?.componentId === id &&
+      renames.some((r) => isNamedAfter(session.layerName, r.from))
+    ) {
+      get().restoreEditSession({ ...session, layerName: name })
+    }
+    get().scheduleHistory()
+  },
+  removeComponent: (id) => {
+    if (get().componentEdit?.componentId === id) return
+    commitComponents(
+      set,
+      get().components.filter((c) => c.id !== id)
+    )
+    get().scheduleHistory()
+  },
+  detachInstance: () => {
+    get().commitEdits()
+    const canvas = get().fabricCanvas
+    if (!canvas || getSameInstances(getActiveTarget(canvas)).length === 0) return
+    const detached = takeSelectedRoots(canvas).flatMap((instance) =>
+      detachInstance(get, set, canvas, instance)
+    )
+    get().syncLayerOrder()
+    get().settleFrames()
+    selectObjects(canvas, detached)
+    get().saveHistory()
+  },
+  setInstanceOverride: async (nodeKey, patch, instanceId) => {
+    const canvas = get().fabricCanvas
+    const target = instanceId
+      ? canvas?.getObjects().find((o) => o.data?.id === instanceId)
+      : getActiveTarget(canvas)
+    if (!canvas || !isInstance(target) || !target.data) return
+    overrideNodes(target, { [nodeKey]: withColorTones(patch, getBoardTone(get())) })
+    if (changesText(patch) && needsRelayout(canvas, target)) {
+      await relayoutInstances(get, canvas, [target])
+    }
+    target.setCoords()
+    canvas.requestRenderAll()
+    canvas.fire('object:modified', { target })
+  },
+  resetInstance: () =>
+    rebuildSelected(
+      get,
+      { overrides: undefined, size: undefined, styleScale: undefined },
+      hasInstanceChanges
+    ),
+  syncCanvasInstances: async () => {
+    const canvas = get().fabricCanvas
+    if (!canvas) return
+    // まとめて選んでいる要素の位置は、選択の枠からの相対になっている。
+    // そのまま作り直すと離れた所へ動くため、枠を外してから作り直し、後で選び直す
+    const isMultiple = canvas.getActiveObject()?.type === 'activeSelection'
+    const selected = isMultiple ? takeSelectedRoots(canvas) : []
+    const selectedIds = new Set(selected.flatMap((o) => o.data?.id ?? []))
+    await syncInstances(canvas, get().components)
+    applyCurrentStyles(get, canvas)
+    // 待っている間に別の要素が選ばれていたら、そちらを残す
+    if (selectedIds.size === 0 || canvas.getActiveObject()) return
+    selectObjects(
+      canvas,
+      canvas.getObjects().filter((o) => selectedIds.has(o.data?.id ?? ''))
+    )
+  },
+})

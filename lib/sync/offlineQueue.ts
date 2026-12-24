@@ -2,10 +2,14 @@
 // ボードごとに最新状態だけを push すれば良いため、キューは boardId の集合（重複排除）で十分。
 // localStorage に永続化し、リロードを跨いで pending を保持する。
 
+import { readItem, removeItem, writeItem } from '../dom/safeStorage'
+
 const STORAGE_KEY = 'twb-sync-queue'
 
 // テスト容易性のため Storage を注入可能にする（既定はブラウザの localStorage）。
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+const LOCAL_STORAGE: StorageLike = { getItem: readItem, setItem: writeItem, removeItem }
 
 export interface OfflineQueue {
   enqueue(boardId: string): void
@@ -36,7 +40,7 @@ function write(storage: StorageLike, ids: string[]): void {
 
 export function createOfflineQueue(storage?: StorageLike): OfflineQueue {
   const store: StorageLike | null =
-    storage ?? (typeof window !== 'undefined' ? window.localStorage : null)
+    storage ?? (typeof window !== 'undefined' ? LOCAL_STORAGE : null)
 
   // SSR 等で storage が無い場合はメモリのみ（永続化なし）で動作
   let memory: string[] = store ? read(store) : []

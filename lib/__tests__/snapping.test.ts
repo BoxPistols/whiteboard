@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeSnap, toScreenGuides } from '../snapping'
+import { computeSnap } from '../snapping'
 import type { SnapBox } from '../snapping'
 
 describe('computeSnap', () => {
@@ -37,19 +37,5 @@ describe('computeSnap', () => {
     expect(r.dx).toBe(-2)
     expect(r.dy).toBe(-3)
     expect(r.guides).toHaveLength(2) // 縦・横ガイド
-  })
-})
-
-describe('toScreenGuides', () => {
-  it('converts a vertical scene guide to screen coordinates via zoom + pan', () => {
-    const screen = toScreenGuides([{ orientation: 'v', pos: 100, start: 50, end: 150 }], 2, 10, 20)
-    // x = 100*2+10 = 210, y1 = 50*2+20 = 120, y2 = 150*2+20 = 320
-    expect(screen[0]).toEqual({ x1: 210, y1: 120, x2: 210, y2: 320 })
-  })
-
-  it('converts a horizontal scene guide to screen coordinates', () => {
-    const screen = toScreenGuides([{ orientation: 'h', pos: 80, start: 0, end: 200 }], 1, 5, 7)
-    // y = 80+7 = 87, x1 = 0+5 = 5, x2 = 200+5 = 205
-    expect(screen[0]).toEqual({ x1: 5, y1: 87, x2: 205, y2: 87 })
   })
 })

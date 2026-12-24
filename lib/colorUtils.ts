@@ -1,5 +1,4 @@
-// カラー変換ユーティリティ
-// Figma風のvariable collectionを実現するための色変換機能
+// 色の読み書きと、明るさ・差の計算
 
 /**
  * HEXをRGBに変換
@@ -38,6 +37,25 @@ export function parseRgba(rgba: string): { r: number; g: number; b: number; a: n
   }
 }
 
+export interface Rgba {
+  r: number
+  g: number
+  b: number
+  a: number
+}
+
+const HEX_COLOR = /^#(?:[a-f\d]{3}|[a-f\d]{6}|[a-f\d]{8})$/i
+
+// 色の文字列を読む。透明と、読めない書き方（色の名前など）は null
+export const readRgba = (color: unknown): Rgba | null => {
+  if (typeof color !== 'string' || color === '' || color === 'transparent') return null
+  if (!HEX_COLOR.test(color)) return parseRgba(color)
+  const digits = color.length === 4 ? color.replace(/[a-f\d]/gi, '$&$&') : color
+  const rgb = hexToRgb(digits.slice(0, 7))
+  const a = digits.length === 9 ? parseInt(digits.slice(7), 16) / 255 : 1
+  return rgb && { ...rgb, a }
+}
+
 /**
  * 色文字列（HEX、RGBA、RGB）を解析してHEXとアルファ値を返す
  */
@@ -62,229 +80,98 @@ export function parseColor(color: string): { hex: string; alpha: number } {
 }
 
 /**
- * RGBをHSLに変換
- */
-export function rgbToHsl(r: number, g: number, b: number): { h: number; s: number; l: number } {
-  r /= 255
-  g /= 255
-  b /= 255
-
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  let h = 0
-  let s = 0
-  const l = (max + min) / 2
-
-  if (max !== min) {
-    const d = max - min
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
-
-    switch (max) {
-      case r:
-        h = ((g - b) / d + (g < b ? 6 : 0)) / 6
-        break
-      case g:
-        h = ((b - r) / d + 2) / 6
-        break
-      case b:
-        h = ((r - g) / d + 4) / 6
-        break
-    }
-  }
-
-  return {
-    h: Math.round(h * 360),
-    s: Math.round(s * 100),
-    l: Math.round(l * 100),
-  }
-}
-
-/**
- * HSLをRGBに変換
- */
-export function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: number } {
-  h /= 360
-  s /= 100
-  l /= 100
-
-  let r, g, b
-
-  if (s === 0) {
-    r = g = b = l
-  } else {
-    const hue2rgb = (p: number, q: number, t: number) => {
-      if (t < 0) t += 1
-      if (t > 1) t -= 1
-      if (t < 1 / 6) return p + (q - p) * 6 * t
-      if (t < 1 / 2) return q
-      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6
-      return p
-    }
-
-    const q = l < 0.5 ? l * (1 + s) : l + s - l * s
-    const p = 2 * l - q
-
-    r = hue2rgb(p, q, h + 1 / 3)
-    g = hue2rgb(p, q, h)
-    b = hue2rgb(p, q, h - 1 / 3)
-  }
-
-  return {
-    r: Math.round(r * 255),
-    g: Math.round(g * 255),
-    b: Math.round(b * 255),
-  }
-}
-
-/**
  * RGBをHEXに変換
  */
 export function rgbToHex(r: number, g: number, b: number): string {
   return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase()
 }
 
-/**
- * HEXをHSLに変換
- */
-export function hexToHsl(hex: string): { h: number; s: number; l: number } | null {
-  const rgb = hexToRgb(hex)
-  if (!rgb) return null
-  return rgbToHsl(rgb.r, rgb.g, rgb.b)
+const toChannel = (value: number): number => Math.round(Math.min(1, Math.max(0, value)) * 255)
+
+const toLinear = (channel: number): number => {
+  const c = channel / 255
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+const fromLinear = (c: number): number =>
+  c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055
+
+// 半透明の色を、下の色に重ねたときに見える色
+export const mixOver = (top: Rgba | null, base: Rgba): Rgba => {
+  if (!top) return base
+  const mix = (a: number, b: number) => a * top.a + b * (1 - top.a)
+  return { r: mix(top.r, base.r), g: mix(top.g, base.g), b: mix(top.b, base.b), a: 1 }
 }
 
-/**
- * HSLをHEXに変換
- */
-export function hslToHex(h: number, s: number, l: number): string {
-  const rgb = hslToRgb(h, s, l)
-  return rgbToHex(rgb.r, rgb.g, rgb.b)
+// 白い文字と黒い文字のどちらが読みやすいかで分ける、色の明るさ
+const LUMINANCE_THRESHOLD = 0.5
+
+export const isDarkColor = ({ r, g, b }: Rgba): boolean =>
+  (0.299 * r + 0.587 * g + 0.114 * b) / 255 < LUMINANCE_THRESHOLD
+
+const luminanceOf = ({ r, g, b }: Rgba): number =>
+  0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b)
+
+// 2つの色の差（WCAG のコントラスト比）。1 なら同じ明るさで、3 以上あれば線や大きな文字を見分けられる
+export const contrastBetween = (a: Rgba, b: Rgba): number => {
+  const [x, y] = [luminanceOf(a), luminanceOf(b)]
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
-/**
- * lightモードのカラーからdarkモードのカラーを自動生成
- * 明度を反転させつつ、彩度を微調整することで自然なdark modeカラーを生成
- */
-export function generateDarkModeColor(lightHex: string): string {
-  const hsl = hexToHsl(lightHex)
-  if (!hsl) return lightHex
+// 明るさの感じ方が均一な色の表し方（oklch）。l は明るさ、c は鮮やかさ、h は色合い
+export interface Oklch {
+  l: number
+  c: number
+  h: number
+}
 
-  // 明度を反転（100 - l）して、ダークモードに適した明度に調整
-  // 明るい色（l > 50）は暗く、暗い色（l < 50）は明るくする
-  let newLightness: number
-
-  if (hsl.l > 90) {
-    // 非常に明るい色（50-90番台）→ 中程度の暗さ（600-800番台）
-    newLightness = 20 + (100 - hsl.l) * 2
-  } else if (hsl.l > 70) {
-    // 明るい色（100-300番台）→ 暗い色（700-900番台）
-    newLightness = 15 + (100 - hsl.l) * 1.5
-  } else if (hsl.l > 50) {
-    // やや明るい色（400番台）→ やや暗い色（600番台）
-    newLightness = 25 + (100 - hsl.l) * 1.2
-  } else if (hsl.l > 30) {
-    // やや暗い色（500-600番台）→ やや明るい色（400-500番台）
-    newLightness = 40 + (50 - hsl.l) * 1.5
-  } else {
-    // 暗い色（700-900番台）→ 明るい色（200-400番台）
-    newLightness = 50 + (50 - hsl.l) * 2
+export const toOklch = (color: Rgba): Oklch => {
+  const [r, g, b] = [toLinear(color.r), toLinear(color.g), toLinear(color.b)]
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  const x = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+  const y = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  return {
+    l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    c: Math.hypot(x, y),
+    h: Math.atan2(y, x),
   }
-
-  // 明度を0-100の範囲に制限
-  newLightness = Math.max(10, Math.min(90, newLightness))
-
-  // 彩度を微調整（ダークモードでは彩度をやや抑える）
-  const newSaturation = Math.max(0, Math.min(100, hsl.s * 0.9))
-
-  return hslToHex(hsl.h, newSaturation, newLightness)
 }
 
-/**
- * darkモードのカラーからlightモードのカラーを自動生成
- */
-export function generateLightModeColor(darkHex: string): string {
-  const hsl = hexToHsl(darkHex)
-  if (!hsl) return darkHex
-
-  // darkモードの色から明度を反転
-  // 基本的には 100 - lightness だが、極端な変換を避けるため調整
-  let newLightness: number
-
-  if (hsl.l < 20) {
-    // 非常に暗い色（900番台） → 非常に明るい色（50-100番台）
-    newLightness = 90 + (20 - hsl.l) * 0.5
-  } else if (hsl.l < 35) {
-    // 暗い色（700-800番台） → 明るい色（200-300番台）
-    newLightness = 75 + (35 - hsl.l) * 1
-  } else if (hsl.l < 50) {
-    // やや暗い色（500-600番台） → やや明るい色（400-500番台）
-    newLightness = 60 + (50 - hsl.l) * 1.2
-  } else if (hsl.l < 70) {
-    // やや明るい色（300-400番台） → やや暗い色（600-700番台）
-    newLightness = 50 - (hsl.l - 50) * 1.2
-  } else {
-    // 明るい色（100-200番台） → 暗い色（800-900番台）
-    newLightness = 35 - (hsl.l - 70) * 1
-  }
-
-  newLightness = Math.max(10, Math.min(95, newLightness))
-
-  // 彩度をやや上げる
-  const newSaturation = Math.max(0, Math.min(100, hsl.s * 1.1))
-
-  return hslToHex(hsl.h, newSaturation, newLightness)
+const oklchToLinear = ({ l, c, h }: Oklch): [number, number, number] => {
+  const [x, y] = [c * Math.cos(h), c * Math.sin(h)]
+  const lc = (l + 0.3963377774 * x + 0.2158037573 * y) ** 3
+  const mc = (l - 0.1055613458 * x - 0.0638541728 * y) ** 3
+  const sc = (l - 0.0894841775 * x - 1.291485548 * y) ** 3
+  return [
+    4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc,
+    -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc,
+    -0.0041960863 * lc - 0.7034186147 * mc + 1.707614701 * sc,
+  ]
 }
 
-/**
- * 色がどのテーマに適しているかを判定
- * 明度が50以上ならlight、50未満ならdark
- */
-export function detectColorTheme(hex: string): 'light' | 'dark' {
-  const hsl = hexToHsl(hex)
-  if (!hsl) return 'light'
-  return hsl.l >= 50 ? 'light' : 'dark'
-}
+const GAMUT_EPSILON = 0.0005
+const SEARCH_STEPS = 20
 
-/**
- * 色文字列（HEX、RGBA、RGB、名前付き色、fabricのPattern/Gradient）をHEX形式に変換する
- */
-export function colorToHex(color: unknown): string {
-  if (!color || typeof color !== 'string') return ''
-
-  // すでにhex形式の場合
-  if (color.startsWith('#')) {
-    // 短縮形（#ABC）を標準形（#AABBCC）に変換
-    if (color.length === 4) {
-      return `#${color[1]}${color[1]}${color[2]}${color[2]}${color[3]}${color[3]}`.toUpperCase()
+// 画面に出せない鮮やかさは、明るさと色合いを保ったまま、出せる所まで落とす
+export const fromOklch = (color: Oklch, a = 1): Rgba => {
+  const isShowable = (c: number) =>
+    oklchToLinear({ ...color, c }).every((v) => v >= -GAMUT_EPSILON && v <= 1 + GAMUT_EPSILON)
+  let c = color.c
+  if (!isShowable(c)) {
+    let [low, high] = [0, c]
+    for (let i = 0; i < SEARCH_STEPS; i += 1) {
+      const middle = (low + high) / 2
+      if (isShowable(middle)) low = middle
+      else high = middle
     }
-    return color.toUpperCase()
+    c = low
   }
-
-  // rgb/rgba形式の場合
-  const rgbaMatch = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
-  if (rgbaMatch) {
-    const r = parseInt(rgbaMatch[1], 10)
-    const g = parseInt(rgbaMatch[2], 10)
-    const b = parseInt(rgbaMatch[3], 10)
-    return rgbToHex(r, g, b)
-  }
-
-  // 名前付き色の場合、ブラウザに一時的な要素を作らせて計算させるか、
-  // あるいは既知の色名ならそのまま。ここでは簡易的にそのまま返す（ブラウザが処理）
-  return color
+  const [r, g, b] = oklchToLinear({ ...color, c }).map((v) => toChannel(fromLinear(Math.max(0, v))))
+  return { r, g, b, a }
 }
 
-/**
- * 現在のテーマに適した色に変換
- */
-export function convertColorForTheme(color: string, targetTheme: 'light' | 'dark'): string {
-  // transparentや特殊な色はそのまま返す
-  if (color === 'transparent' || color === '') return color
-
-  const currentTheme = detectColorTheme(color)
-
-  // すでに適切なテーマならそのまま返す
-  if (currentTheme === targetTheme) return color
-
-  // テーマに応じて変換
-  return targetTheme === 'dark' ? generateDarkModeColor(color) : generateLightModeColor(color)
+export const formatRgba = ({ r, g, b, a }: Rgba): string => {
+  const hex = rgbToHex(r, g, b)
+  return a === 1 ? hex : hexToRgba(hex, a)
 }

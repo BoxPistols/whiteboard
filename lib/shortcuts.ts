@@ -1,365 +1,253 @@
-import type { ShortcutConfig } from '@/types'
+import type { ShortcutCategory, ShortcutConfig, ShortcutModifiers } from '@/types'
+import { isMac } from './dom/platform'
+import { HELP_LABELS } from './editor/labels'
 
-// デフォルトのショートカット設定
-export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
-  // ツール系
-  {
-    id: 'tool-select',
-    action: 'setTool:select',
-    defaultKey: 'v',
-    modifiers: {},
-    category: 'tools',
-    label: '選択ツール',
-    description: 'オブジェクトを選択・移動',
-  },
-  {
-    id: 'tool-rectangle',
-    action: 'setTool:rectangle',
-    defaultKey: 'r',
-    modifiers: {},
-    category: 'tools',
-    label: '矩形ツール',
-    description: '四角形を描画',
-  },
-  {
-    id: 'tool-circle',
-    action: 'setTool:circle',
-    defaultKey: 'o',
-    modifiers: {},
-    category: 'tools',
-    label: '楕円ツール',
-    description: '円・楕円を描画',
-  },
-  {
-    id: 'tool-line',
-    action: 'setTool:line',
-    defaultKey: 'l',
-    modifiers: {},
-    category: 'tools',
-    label: '線ツール',
-    description: '直線を描画',
-  },
-  {
-    id: 'tool-arrow',
-    action: 'setTool:arrow',
-    defaultKey: 'l',
-    modifiers: { shift: true },
-    category: 'tools',
-    label: '矢印ツール',
-    description: '矢印付きの線を描画',
-  },
-  {
-    id: 'tool-text',
-    action: 'setTool:text',
-    defaultKey: 't',
-    modifiers: {},
-    category: 'tools',
-    label: 'テキストツール',
-    description: 'テキストを追加',
-  },
-  {
-    id: 'tool-pencil',
-    action: 'setTool:pencil',
-    defaultKey: 'p',
-    modifiers: {},
-    category: 'tools',
-    label: 'ペンシルツール',
-    description: '自由に描画',
-  },
-
-  // 編集系
-  {
-    id: 'edit-undo',
-    action: 'undo',
-    defaultKey: 'z',
-    modifiers: { meta: true },
-    category: 'edit',
-    label: '元に戻す',
-    description: '直前の操作を元に戻す',
-  },
-  {
-    id: 'edit-redo',
-    action: 'redo',
-    defaultKey: 'z',
-    modifiers: { meta: true, shift: true },
-    category: 'edit',
-    label: 'やり直し',
-    description: '元に戻した操作をやり直す',
-  },
-  {
-    id: 'edit-copy',
-    action: 'copy',
-    defaultKey: 'c',
-    modifiers: { meta: true },
-    category: 'edit',
-    label: 'コピー',
-    description: '選択オブジェクトをコピー',
-  },
-  {
-    id: 'edit-paste',
-    action: 'paste',
-    defaultKey: 'v',
-    modifiers: { meta: true },
-    category: 'edit',
-    label: 'ペースト',
-    description: 'クリップボードから貼り付け',
-  },
-  {
-    id: 'edit-paste-in-place',
-    action: 'pasteInPlace',
-    defaultKey: 'v',
-    modifiers: { meta: true, shift: true },
-    category: 'edit',
-    label: 'その場に貼り付け',
-    description: '元の座標そのままで貼り付け (⌘⇧V)',
-  },
-  {
-    id: 'edit-duplicate',
-    action: 'duplicate',
-    defaultKey: 'd',
-    modifiers: { meta: true },
-    category: 'edit',
-    label: '複製',
-    description: '選択オブジェクトを複製',
-  },
-  {
-    id: 'edit-select-all',
-    action: 'selectAll',
-    defaultKey: 'a',
-    modifiers: { meta: true },
-    category: 'edit',
-    label: '全選択',
-    description: 'すべてのオブジェクトを選択',
-  },
-  {
-    id: 'edit-delete',
-    action: 'delete',
-    defaultKey: 'backspace',
-    modifiers: {},
-    category: 'edit',
-    label: '削除',
-    description: '選択オブジェクトを削除 (Backspace / Delete)',
-  },
-  {
-    id: 'edit-deselect',
-    action: 'deselect',
-    defaultKey: 'escape',
-    modifiers: {},
-    category: 'edit',
-    label: '選択解除',
-    description: '選択を解除 (Esc)',
-  },
-  // 矢印キー移動（ナッジ）
-  {
-    id: 'nudge-up',
-    action: 'nudge:up',
-    defaultKey: 'arrowup',
-    modifiers: {},
-    category: 'edit',
-    label: '上へ移動',
-    description: '選択オブジェクトを上へ1px移動',
-  },
-  {
-    id: 'nudge-down',
-    action: 'nudge:down',
-    defaultKey: 'arrowdown',
-    modifiers: {},
-    category: 'edit',
-    label: '下へ移動',
-    description: '選択オブジェクトを下へ1px移動',
-  },
-  {
-    id: 'nudge-left',
-    action: 'nudge:left',
-    defaultKey: 'arrowleft',
-    modifiers: {},
-    category: 'edit',
-    label: '左へ移動',
-    description: '選択オブジェクトを左へ1px移動',
-  },
-  {
-    id: 'nudge-right',
-    action: 'nudge:right',
-    defaultKey: 'arrowright',
-    modifiers: {},
-    category: 'edit',
-    label: '右へ移動',
-    description: '選択オブジェクトを右へ1px移動',
-  },
-  {
-    id: 'nudge-up-big',
-    action: 'nudge:up:big',
-    defaultKey: 'arrowup',
-    modifiers: { shift: true },
-    category: 'edit',
-    label: '上へ大きく移動',
-    description: '選択オブジェクトを上へナッジ量移動',
-  },
-  {
-    id: 'nudge-down-big',
-    action: 'nudge:down:big',
-    defaultKey: 'arrowdown',
-    modifiers: { shift: true },
-    category: 'edit',
-    label: '下へ大きく移動',
-    description: '選択オブジェクトを下へナッジ量移動',
-  },
-  {
-    id: 'nudge-left-big',
-    action: 'nudge:left:big',
-    defaultKey: 'arrowleft',
-    modifiers: { shift: true },
-    category: 'edit',
-    label: '左へ大きく移動',
-    description: '選択オブジェクトを左へナッジ量移動',
-  },
-  {
-    id: 'nudge-right-big',
-    action: 'nudge:right:big',
-    defaultKey: 'arrowright',
-    modifiers: { shift: true },
-    category: 'edit',
-    label: '右へ大きく移動',
-    description: '選択オブジェクトを右へナッジ量移動',
-  },
-
-  // グループ系
-  {
-    id: 'group-create',
-    action: 'group',
-    defaultKey: 'g',
-    modifiers: { meta: true },
-    category: 'group',
-    label: 'グループ化',
-    description: '選択オブジェクトをグループ化',
-  },
-  {
-    id: 'group-ungroup',
-    action: 'ungroup',
-    defaultKey: 'g',
-    modifiers: { meta: true, shift: true },
-    category: 'group',
-    label: 'グループ解除',
-    description: 'グループを解除',
-  },
-
-  // 配置系
-  {
-    id: 'arrange-front',
-    action: 'bringToFront',
-    defaultKey: '}',
-    modifiers: { shift: true },
-    category: 'arrange',
-    label: '最前面へ',
-    description: 'オブジェクトを最前面に移動 (Shift+])',
-  },
-  {
-    id: 'arrange-back',
-    action: 'sendToBack',
-    defaultKey: '{',
-    modifiers: { shift: true },
-    category: 'arrange',
-    label: '最背面へ',
-    description: 'オブジェクトを最背面に移動 (Shift+[)',
-  },
-  {
-    id: 'arrange-forward',
-    action: 'bringForward',
-    defaultKey: ']',
-    modifiers: {},
-    category: 'arrange',
-    label: '前面へ',
-    description: 'オブジェクトを1レベル前面に移動',
-  },
-  {
-    id: 'arrange-backward',
-    action: 'sendBackward',
-    defaultKey: '[',
-    modifiers: {},
-    category: 'arrange',
-    label: '背面へ',
-    description: 'オブジェクトを1レベル背面に移動',
-  },
-
-  // 表示/ズーム系
-  {
-    id: 'view-resetView',
-    action: 'resetView',
-    defaultKey: '0',
-    modifiers: { meta: true },
-    category: 'view',
-    label: '初期表示',
-    description: 'ズーム100%、位置リセット、全体俯瞰',
-  },
-  {
-    id: 'view-zoom100',
-    action: 'resetZoom',
-    defaultKey: '0',
-    modifiers: { shift: true },
-    category: 'view',
-    label: '100%表示',
-    description: 'ズームを100%にリセット',
-  },
-  {
-    id: 'view-zoom-in',
-    action: 'zoomIn',
-    defaultKey: '=',
-    modifiers: { meta: true },
-    category: 'view',
-    label: 'ズームイン',
-    description: '25%拡大 (⌘=)',
-  },
-  {
-    id: 'view-zoom-out',
-    action: 'zoomOut',
-    defaultKey: '-',
-    modifiers: { meta: true },
-    category: 'view',
-    label: 'ズームアウト',
-    description: '25%縮小 (⌘-)',
-  },
-  {
-    id: 'view-zoomFit',
-    action: 'zoomToFit',
-    defaultKey: '1',
-    modifiers: { shift: true },
-    category: 'view',
-    label: '全体表示',
-    description: 'すべてのオブジェクトが見えるようにズーム',
-  },
-  {
-    id: 'view-zoomSelection',
-    action: 'zoomToSelection',
-    defaultKey: '2',
-    modifiers: { shift: true },
-    category: 'view',
-    label: '選択範囲にズーム',
-    description: '選択オブジェクトにフォーカス',
-  },
-  {
-    id: 'view-shortcuts',
-    action: 'showShortcuts',
-    defaultKey: '/',
-    modifiers: { meta: true, shift: true },
-    category: 'view',
-    label: 'ショートカット一覧',
-    description: 'ショートカットキーの一覧を表示',
-  },
+type Definition = [
+  id: string,
+  action: string,
+  key: string,
+  modifiers: string,
+  label: string,
+  description: string,
 ]
 
-// カテゴリの表示名
-export const CATEGORY_LABELS: Record<string, string> = {
+// 押さえておくキー。meta は、Mac では ⌘、それ以外では Ctrl を指す
+export type Modifier = 'meta' | 'shift' | 'alt'
+
+// 画面に並べる順と、その表示（Mac では記号、それ以外では Ctrl などの名前）
+const MAC_MODIFIERS: [Modifier, string][] = [
+  ['alt', '⌥'],
+  ['shift', '⇧'],
+  ['meta', '⌘'],
+]
+const OTHER_MODIFIERS: [Modifier, string][] = [
+  ['meta', 'Ctrl'],
+  ['alt', 'Alt'],
+  ['shift', 'Shift'],
+]
+
+const toModifiers = (isHeld: (modifier: Modifier) => boolean): ShortcutModifiers =>
+  Object.fromEntries(MAC_MODIFIERS.filter(([m]) => isHeld(m)).map(([m]) => [m, true]))
+
+const define = (category: ShortcutCategory, definitions: Definition[]): ShortcutConfig[] =>
+  definitions.map(([id, action, defaultKey, modifiers, label, description]) => ({
+    id,
+    action,
+    defaultKey,
+    modifiers: toModifiers((m) => modifiers.includes(m)),
+    category,
+    label,
+    description,
+  }))
+
+// キー操作の一覧。id は、利用者が変えたキーを覚えておくために使うため、変えないこと
+export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
+  ...define('tools', [
+    ['tool-select', 'setTool:select', 'v', '', '選択', '要素を選んで動かす'],
+    ['tool-hand', 'setTool:hand', 'h', '', '手のひら', '画面を動かす（Space を押しながらでも可）'],
+    ['tool-sticky', 'setTool:sticky', 's', '', '付箋', '付箋を貼る'],
+    ['tool-rectangle', 'setTool:rectangle', 'r', '', '四角', '四角を描く'],
+    ['tool-circle', 'setTool:circle', 'o', '', '丸', '丸を描く'],
+    ['tool-diamond', 'setTool:diamond', 'd', '', 'ひし形', 'ひし形を描く'],
+    ['tool-triangle', 'setTool:triangle', 'g', '', '三角', '三角を描く'],
+    ['tool-arrow', 'setTool:arrow', 'l', 'shift', '矢印', '矢印を引く。図形につながる'],
+    ['tool-line', 'setTool:line', 'l', '', '線', '線を引く。図形につながる'],
+    ['tool-text', 'setTool:text', 't', '', '文字', '文字を書く'],
+    ['tool-pencil', 'setTool:pencil', 'p', '', 'ペン', '自由に描く'],
+    ['tool-eraser', 'setTool:eraser', 'e', '', '消しゴム', 'なぞった要素を消す'],
+    ['tool-frame', 'setTool:frame', 'f', '', 'フレーム', '中の要素と一緒に動く枠を作る'],
+    ['tool-scale', 'toggleScaleMode', 'k', '', '拡大縮小', '線の太さや文字も含めて、比例で変える'],
+  ]),
+  ...define('edit', [
+    ['edit-undo', 'undo', 'z', 'meta', '元に戻す', '直前の操作を取り消す'],
+    ['edit-redo', 'redo', 'z', 'meta shift', 'やり直す', '取り消した操作をもう一度行う'],
+    ['edit-cut', 'cut', 'x', 'meta', '切り取り', '選んだ要素を切り取る'],
+    ['edit-copy', 'copy', 'c', 'meta', 'コピー', '選んだ要素をコピーする'],
+    [
+      'edit-copy-image',
+      'copyAsImage',
+      'c',
+      'meta shift',
+      '画像としてコピー',
+      '選んだ要素を、ほかのアプリに貼れる画像にする',
+    ],
+    ['edit-paste', 'paste', 'v', 'meta', '貼り付け', 'ポインターの位置に貼り付ける'],
+    [
+      'edit-paste-in-place',
+      'pasteInPlace',
+      'v',
+      'meta shift',
+      '同じ位置に貼る',
+      '元の座標に貼り付ける',
+    ],
+    ['edit-duplicate', 'duplicate', 'd', 'meta', '複製', '続けて押すと、同じ間隔で並ぶ'],
+    ['edit-delete', 'delete', 'backspace', '', '削除', '選んだ要素を消す'],
+    ['edit-save', 'save', 's', 'meta', '保存', 'すぐに保存する（ふだんは自動で保存）'],
+    ['edit-bold', 'toggleBold', 'b', 'meta', '太字', '文字を太くする。もう一度押すと戻る'],
+  ]),
+  ...define('select', [
+    ['edit-select-all', 'selectAll', 'a', 'meta', 'すべて選択', 'ボードの要素をすべて選ぶ'],
+    [
+      'edit-deselect',
+      'deselect',
+      'escape',
+      '',
+      'やめる・選択解除',
+      '操作の中止、ツールの解除、選択の解除',
+    ],
+    [
+      'edit-open',
+      'openSelection',
+      'enter',
+      '',
+      '文字を書く・中へ入る',
+      'グループの中や、図形の文字を編集する',
+    ],
+    [
+      'edit-close',
+      'closeSelection',
+      'enter',
+      'shift',
+      '外へ出る',
+      '1つ外側のグループやフレームを選ぶ',
+    ],
+    ['edit-next', 'selectNext', 'tab', '', '次の要素を選ぶ', '同じ階層の次の要素へ移る'],
+    [
+      'edit-previous',
+      'selectPrevious',
+      'tab',
+      'shift',
+      '前の要素を選ぶ',
+      '同じ階層の前の要素へ移る',
+    ],
+    [
+      'focus-bar',
+      'focusSelectionBar',
+      'f10',
+      'alt',
+      '操作バーへ移る',
+      '選んだ要素の色や線を変える。←→ で移り、Esc で戻る',
+    ],
+    ['nudge-up', 'nudge:up', 'arrowup', '', '上へ動かす', '1px 動かす'],
+    ['nudge-down', 'nudge:down', 'arrowdown', '', '下へ動かす', '1px 動かす'],
+    ['nudge-left', 'nudge:left', 'arrowleft', '', '左へ動かす', '1px 動かす'],
+    ['nudge-right', 'nudge:right', 'arrowright', '', '右へ動かす', '1px 動かす'],
+    ['nudge-up-big', 'nudge:up:big', 'arrowup', 'shift', '上へ大きく動かす', '設定した幅で動かす'],
+    [
+      'nudge-down-big',
+      'nudge:down:big',
+      'arrowdown',
+      'shift',
+      '下へ大きく動かす',
+      '設定した幅で動かす',
+    ],
+    [
+      'nudge-left-big',
+      'nudge:left:big',
+      'arrowleft',
+      'shift',
+      '左へ大きく動かす',
+      '設定した幅で動かす',
+    ],
+    [
+      'nudge-right-big',
+      'nudge:right:big',
+      'arrowright',
+      'shift',
+      '右へ大きく動かす',
+      '設定した幅で動かす',
+    ],
+  ]),
+  ...define('group', [
+    ['group-create', 'group', 'g', 'meta', 'グループにする', '選んだ要素をまとめる'],
+    ['group-ungroup', 'ungroup', 'g', 'meta shift', 'グループを解除', 'グループをほどく'],
+    [
+      'frame-selection',
+      'frameSelection',
+      'g',
+      'meta alt',
+      'フレームで囲む',
+      '選んだ要素を囲む枠を作る',
+    ],
+    [
+      'frame-layout',
+      'autoLayout',
+      'a',
+      'shift',
+      '自動で並べる',
+      '中の要素を、同じ間隔で並べ続ける',
+    ],
+    [
+      'component-create',
+      'createComponent',
+      'k',
+      'meta alt',
+      '部品にする',
+      '選んだ要素を、使い回せる部品にする',
+    ],
+  ]),
+  ...define('arrange', [
+    ['arrange-front', 'bringToFront', ']', 'shift', '最前面へ', 'いちばん手前に出す'],
+    ['arrange-forward', 'bringForward', ']', '', '前面へ', '1つ手前に出す'],
+    ['arrange-backward', 'sendBackward', '[', '', '背面へ', '1つ奥へ送る'],
+    ['arrange-back', 'sendToBack', '[', 'shift', '最背面へ', 'いちばん奥へ送る'],
+    ['arrange-lock', 'lock', 'l', 'meta shift', 'ロック', '選んだ要素を動かないようにする'],
+    ['arrange-hide', 'hide', 'h', 'meta shift', '隠す', '選んだ要素を見えなくする'],
+  ]),
+  ...define('view', [
+    ['view-zoom-in', 'zoomIn', '=', 'meta', '拡大', '1段階大きく表示する'],
+    ['view-zoom-out', 'zoomOut', '-', 'meta', '縮小', '1段階小さく表示する'],
+    ['view-zoom100', 'resetZoom', '0', 'meta', '100%で表示', '実寸で表示する'],
+    ['view-zoomFit', 'zoomToFit', '1', 'shift', '全体を表示', 'すべての要素が見えるようにする'],
+    [
+      'view-zoomSelection',
+      'zoomToSelection',
+      '2',
+      'shift',
+      '選択範囲を表示',
+      '選んだ要素を画面いっぱいに見る',
+    ],
+    [
+      'view-panels',
+      'togglePanels',
+      '\\',
+      'meta',
+      'パネルの表示・非表示',
+      '左右のパネルをまとめて切り替える',
+    ],
+    ['view-shortcuts', 'showShortcuts', '?', 'shift', HELP_LABELS.open, 'この画面を開く'],
+  ]),
+]
+
+// ほかのツールに慣れた人のために、一覧には出さずに受け付けるキー
+const ALIASES: ShortcutConfig[] = define('tools', [
+  ['alias-arrow', 'setTool:arrow', 'a', '', '', ''],
+  ['alias-sticky', 'setTool:sticky', 'n', '', '', ''],
+  ['alias-redo', 'redo', 'y', 'meta', '', ''],
+  ['alias-zoom100', 'resetZoom', '0', 'shift', '', ''],
+  // ⇧⌘/ は、環境によって「/」とも「?」とも届く
+  ['alias-shortcuts', 'showShortcuts', '/', 'meta shift', '', ''],
+  ['alias-shortcuts-shifted', 'showShortcuts', '?', 'meta shift', '', ''],
+  ['alias-forward', 'bringForward', ']', 'meta', '', ''],
+  ['alias-backward', 'sendBackward', '[', 'meta', '', ''],
+  ['alias-front', 'bringToFront', ']', 'meta alt', '', ''],
+  ['alias-back', 'sendToBack', '[', 'meta alt', '', ''],
+  // Mac のブラウザでは「戻る・進む」になり、ボードから離れてしまうため、受け取って何もしない
+  ['alias-history-back', 'none', 'arrowleft', 'meta', '', ''],
+  ['alias-history-forward', 'none', 'arrowright', 'meta', '', ''],
+])
+
+export const CATEGORY_LABELS: Record<ShortcutCategory, string> = {
   tools: 'ツール',
   edit: '編集',
-  group: 'グループ',
-  arrange: '配置',
+  select: '選ぶ・動かす',
+  group: 'まとめる',
+  arrange: '重なりと状態',
   view: '表示',
 }
 
-// キーの表示名マッピング
-export const KEY_DISPLAY_NAMES: Record<string, string> = {
-  backspace: 'Backspace',
-  delete: 'Delete',
+const KEY_DISPLAY_NAMES: Record<string, string> = {
+  backspace: 'Delete',
   ' ': 'Space',
   arrowup: '↑',
   arrowdown: '↓',
@@ -368,58 +256,155 @@ export const KEY_DISPLAY_NAMES: Record<string, string> = {
   enter: 'Enter',
   escape: 'Esc',
   tab: 'Tab',
+  home: 'Home',
+  end: 'End',
+  pageup: 'PageUp',
+  pagedown: 'PageDown',
+  '-': '−',
+}
+// 記号そのものを打つために Shift が要るキー。画面では Shift を重ねて書かない
+const SHIFTED_KEYS = new Set(['?'])
+
+// 角かっこのキーから届く文字と、刻印の文字。Shift では波かっこ、Mac の Option では引用符になる。
+// 配列によって場所が違うため、キーの位置（e.code）では見分けられない
+const BRACKETS: Record<string, string> = {
+  '{': '[',
+  '“': '[',
+  '”': '[',
+  '}': ']',
+  '‘': ']',
+  '’': ']',
+}
+const toPrintedKey = (key: string): string => BRACKETS[key] ?? key.toLowerCase()
+
+const keyOf = ({ customKey, defaultKey }: ShortcutConfig): string =>
+  toPrintedKey(customKey || defaultKey)
+
+// 拡大のはじめのキー（⌘ と「=」）か。画面には「+」と書く。
+// 日本語配列では「+」が Shift+; にあるため、Shift の有無や位置の違いを問わず受け付ける
+const isPlusShortcut = (shortcut: ShortcutConfig): boolean =>
+  keyOf(shortcut) === '=' && !!shortcut.modifiers.meta && !shortcut.modifiers.shift
+const PLUS_KEYS = new Set(['=', '+', ';'])
+
+// 押さえておくキーの表示
+export const getModifierKeys = (modifiers: ShortcutModifiers): string[] =>
+  (isMac() ? MAC_MODIFIERS : OTHER_MODIFIERS).filter(([m]) => modifiers[m]).map(([, name]) => name)
+
+// キーの組み合わせを、1つずつの表示に分ける
+export const getShortcutKeys = (shortcut: ShortcutConfig): string[] => {
+  const key = keyOf(shortcut)
+  const { modifiers } = shortcut
+  const name = isPlusShortcut(shortcut) ? '+' : KEY_DISPLAY_NAMES[key]
+  return [
+    ...getModifierKeys(SHIFTED_KEYS.has(key) ? { ...modifiers, shift: false } : modifiers),
+    name ?? key.toUpperCase(),
+  ]
 }
 
-// ショートカットの表示文字列を生成
-export function formatShortcut(shortcut: ShortcutConfig): string {
-  const parts: string[] = []
+export const formatShortcut = (shortcut: ShortcutConfig): string =>
+  getShortcutKeys(shortcut).join(isMac() ? '' : '+')
 
-  if (shortcut.modifiers.meta) {
-    parts.push('⌘')
-  }
-  if (shortcut.modifiers.ctrl) {
-    parts.push('Ctrl')
-  }
-  if (shortcut.modifiers.alt) {
-    parts.push('Alt')
-  }
-  if (shortcut.modifiers.shift) {
-    parts.push('⇧')
-  }
-
-  const key = shortcut.customKey || shortcut.defaultKey
-  const displayKey = KEY_DISPLAY_NAMES[key.toLowerCase()] || key.toUpperCase()
-  parts.push(displayKey)
-
-  return parts.join(' + ')
+// 押された英字。並びはキーボードによって違うため、打った文字で見る。
+// 文字からは分からないとき（かな入力や、Mac の Option で変わったとき）だけ、キーの位置から求める
+const letterFromEvent = ({ key, code, altKey }: KeyboardEvent): string | undefined => {
+  if (/^[a-z]$/i.test(key)) return key.toLowerCase()
+  const isSymbolKey = /^[!-~]$/.test(key) && !altKey
+  return isSymbolKey ? undefined : /^Key([A-Z])$/.exec(code)?.[1].toLowerCase()
 }
 
-// キーイベントがショートカットにマッチするかチェック
+// 押されたキーが、ショートカットに当てはまるか
 export function matchesShortcut(e: KeyboardEvent, shortcut: ShortcutConfig): boolean {
-  const key = shortcut.customKey || shortcut.defaultKey
+  const { modifiers } = shortcut
+  const key = keyOf(shortcut)
+  const isMetaMatch = modifiers.meta ? e.metaKey || e.ctrlKey : !e.metaKey && !e.ctrlKey
+  const isAltMatch = !!modifiers.alt === e.altKey
+  if (!isMetaMatch || !isAltMatch) return false
+  if (isPlusShortcut(shortcut)) return PLUS_KEYS.has(e.key)
+  if (!!modifiers.shift !== e.shiftKey) return false
 
-  // e.codeを使用して物理キーをチェック（Shift+数字で特殊文字になる問題を回避）
-  // 数字キーの場合: e.code = "Digit0", "Digit1" など
-  // 文字キーの場合: e.code = "KeyV", "KeyC" など
-  let keyMatches = false
+  if (/^[a-z]$/.test(key)) return letterFromEvent(e) === key
+  // Shift や Option を押すと入力される文字が変わるため、数字はキーの位置でも調べる
+  if (/^[0-9]$/.test(key)) return e.code === `Digit${key}` || e.key === key
+  // Backspace と Delete は、どちらも削除に使う
+  if (key === 'backspace') return e.key === 'Backspace' || e.key === 'Delete'
+  // JIS 配列の Mac では、¥ キーが円記号を入力する
+  if (key === '\\') return ['\\', '¥', '|'].includes(e.key) || e.code === 'IntlYen'
+  return toPrintedKey(e.key) === key
+}
 
-  if (/^[0-9]$/.test(key)) {
-    // 数字キーの場合はe.codeでチェック
-    keyMatches = e.code === `Digit${key}`
-  } else if (/^[a-zA-Z]$/.test(key)) {
-    // アルファベットキーの場合はe.codeまたはe.keyでチェック
-    keyMatches = e.code === `Key${key.toUpperCase()}` || e.key.toLowerCase() === key.toLowerCase()
-  } else if (key === 'backspace') {
-    // Figma 同様、Backspace と前方 Delete の両方を削除キーとして扱う
-    keyMatches = e.key === 'Backspace' || e.key === 'Delete'
-  } else {
-    // その他のキー（[, ] など）はe.keyでチェック
-    keyMatches = e.key.toLowerCase() === key.toLowerCase()
-  }
+// 文字を入力しないキーのうち、割り当ててよいもの。
+// 修飾キーや「英数」「かな」などは、ほかのキーを押す前に触れるため含めない
+const NAMED_KEY = /^(Enter|Arrow(Up|Down|Left|Right)|Home|End|Page(Up|Down)|F\d{1,2})$/
 
-  const metaMatches = shortcut.modifiers.meta ? e.metaKey || e.ctrlKey : !e.metaKey && !e.ctrlKey
-  const shiftMatches = shortcut.modifiers.shift ? e.shiftKey : !e.shiftKey
-  const altMatches = shortcut.modifiers.alt ? e.altKey : !e.altKey
+const keyFromEvent = (e: KeyboardEvent): string | null => {
+  const { key, code } = e
+  const character = letterFromEvent(e) ?? /^Digit(\d)$/.exec(code)?.[1]
+  if (character) return character
+  if (key === 'Backspace' || key === 'Delete') return 'backspace'
+  return key.length === 1 || NAMED_KEY.test(key) ? toPrintedKey(key) : null
+}
 
-  return keyMatches && metaMatches && shiftMatches && altMatches
+// 押されたキーから、保存する形を作る。割り当てられないキー（修飾キーだけなど）と、
+// 日本語の変換中は null
+export const shortcutFromEvent = (
+  e: KeyboardEvent
+): { key: string; modifiers: ShortcutModifiers } | null => {
+  if (e.isComposing || e.key === 'Process') return null
+  const key = keyFromEvent(e)
+  if (!key) return null
+  // ⌘ と Ctrl は、押されたときに区別しないため、どちらも meta として保存する
+  const held = { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey, alt: e.altKey }
+  return { key, modifiers: toModifiers((m) => held[m]) }
+}
+
+// 変えられないキー。コピー・切り取り・貼り付けはブラウザが決めたキーで動くため、
+// Esc と Tab はキーの変更をやめる操作に使うため、変えると元に戻せない
+const FIXED_ACTIONS = /^(copy|cut|paste|deselect|selectNext|selectPrevious|nudge:.+)$/
+
+export const canChangeKey = ({ action }: ShortcutConfig): boolean => !FIXED_ACTIONS.test(action)
+
+// 押されたキーを使っている、ほかの操作の名前を返す
+export const findKeyOwner = (
+  e: KeyboardEvent,
+  shortcuts: ShortcutConfig[],
+  id: string
+): string | undefined => {
+  // Space は、押している間に画面を動かせるキーとして決まっている
+  if (e.code === 'Space') return HELP_LABELS.pan
+  return shortcuts.find((s) => s.id !== id && matchesShortcut(e, s))?.label
+}
+
+// 利用者が変えたキー
+export interface CustomKey {
+  id: string
+  customKey: string
+  modifiers: ShortcutModifiers
+}
+
+// 利用者が変えたキーを、はじめの一覧に当てはめる
+export const applyCustomKeys = (customKeys: CustomKey[]): ShortcutConfig[] =>
+  DEFAULT_SHORTCUTS.map((shortcut) => {
+    const custom = customKeys.find(({ id }) => id === shortcut.id)
+    if (!custom || !canChangeKey(shortcut)) return shortcut
+    // 以前は Ctrl を meta と分けて保存していて、変えたキーが効かなかった
+    const { ctrl, ...held } = custom.modifiers
+    const modifiers = toModifiers((m) => !!held[m] || (m === 'meta' && !!ctrl))
+    const changed = { ...shortcut, customKey: custom.customKey, modifiers }
+    // はじめと同じキーに戻したら、変えていないものとして扱う
+    return formatShortcut(changed) === formatShortcut(shortcut) ? shortcut : changed
+  })
+
+// 押されたキーに割り当てられた操作を探す。利用者が変えたキーを、はじめのキーと別名より優先する
+export const findShortcutAction = (
+  e: KeyboardEvent,
+  shortcuts: ShortcutConfig[]
+): string | null => {
+  const matches = [...shortcuts, ...ALIASES].filter((s) => matchesShortcut(e, s))
+  return (matches.find((s) => s.customKey) ?? matches[0])?.action ?? null
+}
+
+// 操作に割り当てられたキーを、画面に出す形で返す
+export const getShortcutLabel = (action: string, shortcuts: ShortcutConfig[]): string => {
+  const shortcut = shortcuts.find((s) => s.action === action)
+  return shortcut ? formatShortcut(shortcut) : ''
 }

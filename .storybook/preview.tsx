@@ -1,5 +1,15 @@
+import { createRoot } from 'react-dom/client'
 import type { Preview } from '@storybook/nextjs'
+import Tooltip from '@/components/ui/Tooltip'
+import { useCanvasStore } from '@/lib/store'
+import { withTheme } from './decorators'
 import '../app/globals.css'
+
+const VIEWPORTS = {
+  phone: { name: 'スマホ', styles: { width: '390px', height: '844px' } },
+  tablet: { name: 'タブレット', styles: { width: '768px', height: '1024px' } },
+  desktop: { name: 'パソコン', styles: { width: '1440px', height: '900px' } },
+}
 
 const preview: Preview = {
   parameters: {
@@ -9,46 +19,15 @@ const preview: Preview = {
         date: /Date$/i,
       },
     },
-    backgrounds: {
-      default: 'light',
-      values: [
-        {
-          name: 'light',
-          value: '#ffffff',
-        },
-        {
-          name: 'dark',
-          value: '#1f2937',
-        },
-      ],
-    },
-    viewport: {
-      viewports: {
-        mobile: {
-          name: 'Mobile',
-          styles: { width: '375px', height: '667px' },
-        },
-        tablet: {
-          name: 'Tablet',
-          styles: { width: '768px', height: '1024px' },
-        },
-        desktop: {
-          name: 'Desktop',
-          styles: { width: '1280px', height: '800px' },
-        },
-        widesceen: {
-          name: 'Widescreen',
-          styles: { width: '1920px', height: '1080px' },
-        },
-      },
-    },
+    // 背景は、製品と同じ名前付きの色で塗る（withTheme）
+    backgrounds: { disable: true },
+    viewport: { options: VIEWPORTS },
   },
-  // グローバルツールバーにダークモード切り替えを追加
   globalTypes: {
     darkMode: {
-      description: 'ダークモード切り替え',
+      description: '画面の明るさ',
       toolbar: {
-        title: 'Dark Mode',
+        title: '画面の明るさ',
         icon: 'moon',
         items: [
           { value: 'light', title: 'ライトモード', icon: 'sun' },
@@ -58,19 +37,20 @@ const preview: Preview = {
       },
     },
   },
-  decorators: [
-    // Tailwindのdarkクラスを切り替えるデコレータ
-    (Story, context) => {
-      const isDark = context.globals.darkMode === 'dark'
-      return (
-        <div className={isDark ? 'dark' : ''}>
-          <div className={isDark ? 'bg-gray-900 min-h-screen' : 'bg-white min-h-screen'}>
-            <Story />
-          </div>
-        </div>
-      )
-    },
-  ],
+  initialGlobals: { darkMode: 'light' },
+  decorators: [withTheme],
+  // ボタンの説明は、製品と同じように画面に1つだけ置く（1ページに story がいくつ並んでも、重ねて出さない）
+  beforeAll: () => {
+    const root = createRoot(document.body.appendChild(document.createElement('div')))
+    root.render(<Tooltip />)
+    return () => root.unmount()
+  },
+  // トークンの色なども、選んだ明るさに合わせる
+  beforeEach: ({ globals }) => {
+    useCanvasStore.setState({ theme: globals.darkMode === 'dark' ? 'dark' : 'light' })
+    // story の中で変えた状態を、次に開く story へ持ち越さない
+    return () => useCanvasStore.setState(useCanvasStore.getInitialState(), true)
+  },
 }
 
 export default preview

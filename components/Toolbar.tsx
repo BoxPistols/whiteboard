@@ -1,555 +1,252 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
-import { useCanvasStore, DARK_CANVAS_BG, LIGHT_CANVAS_BG } from '@/lib/store'
-import type { Tool } from '@/types'
-import ExportImportControls from './ExportImportControls'
-import MobileHelpModal from './MobileHelpModal'
-import ZoomControl from './ZoomControl'
+import { useEffect, useRef, useState, type ComponentType, type MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import {
-  SelectIcon,
-  RectangleIcon,
-  CircleIcon,
-  LineIcon,
   ArrowIcon,
-  TextIcon,
+  ChevronDownIcon,
+  CircleIcon,
+  DiamondIcon,
+  EraserIcon,
+  FrameIcon,
+  HandIcon,
+  LineIcon,
+  LockIcon,
   PencilIcon,
+  RectangleIcon,
+  ScaleIcon,
+  SelectIcon,
   StickyIcon,
-  SunIcon,
-  MoonIcon,
+  TextIcon,
+  TriangleIcon,
+  type IconProps,
 } from '@/components/icons'
+import IconButton from '@/components/ui/IconButton'
+import Popover from '@/components/ui/Popover'
+import { FLOATING_CLASS } from '@/components/ui/styles'
+import { useShortcutText } from '@/hooks/useShortcutText'
+import { runCommand } from '@/lib/commands/commands'
+import { focusBoard } from '@/lib/dom/focus'
+import { handleToolbarKeys } from '@/lib/dom/toolbarKeys'
+import { EDITOR_LABELS } from '@/lib/editor/labels'
+import { isStarterTool } from '@/lib/editor/starters'
+import { TOOL_GROUPS, type ToolGroupId } from '@/lib/editor/toolGroups'
+import { useCanvasStore } from '@/lib/store'
+import type { Tool } from '@/types'
 
-const tools: {
-  id: Tool
-  label: string
-  icon: React.ComponentType<{ className?: string }>
-}[] = [
-  { id: 'select', label: '選択', icon: SelectIcon },
-  { id: 'rectangle', label: '矩形', icon: RectangleIcon },
-  { id: 'circle', label: '円', icon: CircleIcon },
-  { id: 'line', label: '線', icon: LineIcon },
-  { id: 'arrow', label: '矢印', icon: ArrowIcon },
-  { id: 'text', label: 'テキスト', icon: TextIcon },
-  { id: 'sticky', label: '付箋', icon: StickyIcon },
-  { id: 'pencil', label: '鉛筆', icon: PencilIcon },
-]
+interface ToolItem {
+  tool: Tool
+  Icon: ComponentType<IconProps>
+}
 
-// ハンバーガーメニューアイコン
-const MenuIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <line x1="3" y1="6" x2="21" y2="6" />
-    <line x1="3" y1="12" x2="21" y2="12" />
-    <line x1="3" y1="18" x2="21" y2="18" />
-  </svg>
-)
+const GROUP_ICONS: Partial<Record<Tool, ComponentType<IconProps>>> = {
+  rectangle: RectangleIcon,
+  circle: CircleIcon,
+  diamond: DiamondIcon,
+  triangle: TriangleIcon,
+  arrow: ArrowIcon,
+  line: LineIcon,
+}
 
-// 閉じるアイコン
-const CloseIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
-  </svg>
-)
+// 狭い画面でも1列に収まるよう、ボタンの幅は縮められるようにする
+const TOOL_CLASS =
+  'touch:!min-w-0 touch:w-11 touch:!flex-shrink [@media(pointer:fine)]:[@container_(max-width:22rem)]:w-10 [@container_(max-width:22rem)]:!min-w-0 [@container_(max-width:22rem)]:!flex-shrink'
 
-export default function Toolbar() {
-  const {
-    selectedTool,
-    setSelectedTool,
-    theme,
-    toggleTheme,
-    loadSavedTheme,
-    resetAll,
-    canvasBackground,
-    setCanvasBackground,
-    loadSavedCanvasBackground,
-    resetView,
-    zoomToFit,
-    setShowShortcutsModal,
-    setShowTokenManager,
-    gridEnabled,
-    toggleGrid,
-    loadSavedGridSettings,
-    undo,
-    redo,
-    canUndo,
-    canRedo,
-    loadSavedStyleDefaults,
-    duplicateMode,
-    setDuplicateMode,
-    duplicateSelected,
-    selectedObjectId,
-    loadSavedAutoInvertText,
-  } = useCanvasStore()
-  const [showHelp, setShowHelp] = useState(false)
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
+// ツールを固定していることを示す印
+const LockBadge = () => <LockIcon size={10} className="absolute right-1 top-1" />
 
-  useEffect(() => {
-    // Load saved theme, canvas background, and grid settings from localStorage after mount
-    loadSavedTheme()
-    loadSavedCanvasBackground()
-    loadSavedGridSettings()
-    loadSavedStyleDefaults()
-    loadSavedAutoInvertText()
-  }, [
-    loadSavedTheme,
-    loadSavedCanvasBackground,
-    loadSavedGridSettings,
-    loadSavedStyleDefaults,
-    loadSavedAutoInvertText,
-  ])
+// 拡大縮小の間は、選択ツールではなく「拡大縮小」を選んでいる見え方にする
+const useSelectedTool = (): Tool | null =>
+  useCanvasStore((s) => (s.scaleMode ? null : s.selectedTool))
 
-  // メニュー外クリックで閉じる
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMobileMenuOpen(false)
-      }
-    }
-    if (mobileMenuOpen) {
-      document.addEventListener('mousedown', handleClickOutside)
-      document.addEventListener('touchstart', handleClickOutside as unknown as EventListener)
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('touchstart', handleClickOutside as unknown as EventListener)
-    }
-  }, [mobileMenuOpen])
+function ToolButton({ tool, Icon }: ToolItem) {
+  const isActive = useSelectedTool() === tool
+  const isLocked = useCanvasStore((s) => s.isToolLocked)
+  const setSelectedTool = useCanvasStore((s) => s.setSelectedTool)
+  const { label, keys } = useShortcutText()(`setTool:${tool}`)
+  // 1つ描くと選択に戻るツールは、もう一度押すと固定され、続けて使える
+  const isSingleUse = isStarterTool(tool)
 
-  const handleReset = () => {
-    if (window.confirm('全てのデータをリセットしますか？この操作は取り消せません。')) {
-      resetAll()
-    }
+  const choose = () => {
+    setSelectedTool(tool, { isLocked: isSingleUse && isActive && !isLocked })
+    // キーで選んだときに、続けて Enter で置けるようにする
+    if (isSingleUse) focusBoard()
   }
-
-  const handleToolSelect = (tool: Tool) => {
-    setSelectedTool(tool)
-    setMobileMenuOpen(false)
-  }
-
-  // 現在選択されているツールのアイコンを取得
-  const SelectedToolIcon = tools.find((t) => t.id === selectedTool)?.icon || SelectIcon
 
   return (
-    <div className="bg-gray-900 md:bg-white md:dark:bg-gray-900 border-b border-gray-700 md:border-gray-200 md:dark:border-gray-700 px-2 md:px-3 py-1.5">
-      <div className="flex items-center justify-between">
-        {/* 左側: タイトル + ツール */}
-        <div className="flex items-center gap-1 md:gap-2">
-          {/* モバイル: ハンバーガーメニュー */}
-          <div className="relative md:hidden" ref={menuRef}>
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded hover:bg-gray-800 text-gray-300 transition-colors touch-manipulation"
-              aria-label="メニュー"
-            >
-              {mobileMenuOpen ? <CloseIcon /> : <MenuIcon />}
-            </button>
+    <IconButton
+      label={label}
+      value={isSingleUse && isActive && isLocked ? EDITOR_LABELS.lockTool : undefined}
+      shortcut={keys}
+      size="lg"
+      tone="solid"
+      isActive={isActive}
+      onClick={choose}
+      className={TOOL_CLASS}
+    >
+      <Icon />
+      {isSingleUse && isActive && isLocked && <LockBadge />}
+    </IconButton>
+  )
+}
 
-            {/* モバイルドロップダウンメニュー */}
-            {mobileMenuOpen && (
-              <div className="absolute top-full left-0 mt-1 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-2 z-50">
-                {/* ツール選択 */}
-                <div className="px-3 py-1 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                  ツール
-                </div>
-                {tools.map((tool) => {
-                  const Icon = tool.icon
-                  return (
-                    <button
-                      key={tool.id}
-                      onClick={() => handleToolSelect(tool.id)}
-                      className={`w-full px-3 py-2 flex items-center gap-3 text-left transition-colors touch-manipulation ${
-                        selectedTool === tool.id
-                          ? 'bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400'
-                          : 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300'
-                      }`}
-                    >
-                      <Icon />
-                      <span className="text-sm">{tool.label}</span>
-                    </button>
-                  )
-                })}
+interface ToolGroupProps {
+  group: ToolGroupId
+}
 
-                {/* 区切り線 */}
-                <div className="my-2 border-t border-gray-200 dark:border-gray-700" />
+// 似たツールをまとめたボタン。押すと前回使ったものを選び、ほかの候補を上に出す
+function ToolGroup({ group }: ToolGroupProps) {
+  const label = EDITOR_LABELS[group]
+  const tools: readonly Tool[] = TOOL_GROUPS[group]
+  const selectedTool = useSelectedTool()
+  const isLocked = useCanvasStore((s) => s.isToolLocked)
+  const setSelectedTool = useCanvasStore((s) => s.setSelectedTool)
+  const textOf = useShortcutText()
+  const last = useCanvasStore((s) => s.lastTools[group])
+  const [opener, setOpener] = useState<HTMLElement | null>(null)
+  const isActive = !!selectedTool && tools.includes(selectedTool)
+  const Icon = GROUP_ICONS[last] ?? RectangleIcon
+  const value = [
+    textOf(`setTool:${last}`).label,
+    ...(isActive && isLocked ? [EDITOR_LABELS.lockTool] : []),
+  ].join(EDITOR_LABELS.separator)
 
-                {/* ビュー操作 */}
-                <div className="px-3 py-1 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                  ビュー
-                </div>
-                <button
-                  onClick={() => {
-                    resetView()
-                    setMobileMenuOpen(false)
-                  }}
-                  className="w-full px-3 py-2 flex items-center gap-3 text-left hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors touch-manipulation"
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                    <path d="M3 3v5h5" />
-                  </svg>
-                  <span className="text-sm">位置をリセット</span>
-                </button>
-                <button
-                  onClick={() => {
-                    zoomToFit()
-                    setMobileMenuOpen(false)
-                  }}
-                  className="w-full px-3 py-2 flex items-center gap-3 text-left hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors touch-manipulation"
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-                  </svg>
-                  <span className="text-sm">全体を表示</span>
-                </button>
+  // 小窓を開いたまま、キーなどでほかのツールに変えたら閉じる
+  const openedTool = useRef<Tool | null>(null)
+  const isClosing = useRef(false)
+  useEffect(() => {
+    if (opener && openedTool.current !== selectedTool) {
+      isClosing.current = true
+      setOpener(null)
+    } else if (!opener && isClosing.current) {
+      isClosing.current = false
+      // 閉じた小窓は、元のボタンへフォーカスを戻す。続けて Enter で置けるよう、ボードへ返す
+      focusBoard()
+    }
+  }, [opener, selectedTool])
 
-                {/* 区切り線 */}
-                <div className="my-2 border-t border-gray-200 dark:border-gray-700" />
+  const toggle = (e: MouseEvent<HTMLElement>) => {
+    openedTool.current = last
+    if (!isActive) setSelectedTool(last)
+    setOpener(opener ? null : e.currentTarget)
+  }
+  const choose = (tool: Tool) => {
+    setSelectedTool(tool, { isLocked })
+    // 小窓が閉じると、フォーカスは元のボタンへ戻る。続けて Enter で置けるよう、その後でボードへ返す
+    flushSync(() => setOpener(null))
+    focusBoard()
+  }
 
-                {/* その他のアクション */}
-                <div className="px-3 py-1 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                  アクション
-                </div>
-                <div className="px-3 py-2">
-                  <ExportImportControls />
-                </div>
-                <button
-                  onClick={() => {
-                    handleReset()
-                    setMobileMenuOpen(false)
-                  }}
-                  className="w-full px-3 py-2 flex items-center gap-3 text-left hover:bg-red-50 dark:hover:bg-red-900/20 text-red-600 dark:text-red-400 transition-colors touch-manipulation"
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M3 6h18M8 6V4h8v2M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                  </svg>
-                  <span className="text-sm">全てリセット</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* モバイル: 現在のツールを表示 */}
-          <div className="md:hidden flex items-center gap-1">
-            <div className="p-1.5 rounded bg-blue-900 text-blue-400">
-              <SelectedToolIcon />
-            </div>
-            <span className="text-xs text-gray-400">
-              {tools.find((t) => t.id === selectedTool)?.label}
-            </span>
-          </div>
-
-          {/* デスクトップ: ロゴ + タイトル */}
-          <div className="hidden md:flex items-center gap-2 mr-3">
-            <svg width="22" height="22" viewBox="0 0 32 32" className="flex-shrink-0">
-              <defs>
-                <linearGradient id="toolbar-bg" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#0f0a2a" />
-                  <stop offset="100%" stopColor="#3730a3" />
-                </linearGradient>
-                <linearGradient id="toolbar-stroke" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#06b6d4" />
-                  <stop offset="100%" stopColor="#818cf8" />
-                </linearGradient>
-              </defs>
-              <rect width="32" height="32" fill="url(#toolbar-bg)" rx="7" />
-              <polyline
-                points="7,23 13,13 19,20 25,9"
-                fill="none"
-                stroke="url(#toolbar-stroke)"
-                strokeWidth="2.2"
-                strokeLinejoin="bevel"
-              />
-            </svg>
-            <h1 className="text-sm font-medium tracking-wide text-gray-800 dark:text-gray-200">
-              The White Board
-            </h1>
-            <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 ml-1" />
-          </div>
-
-          {/* デスクトップ: ツールバー */}
-          <div className="hidden md:flex gap-0.5">
-            {tools.map((tool) => {
-              const Icon = tool.icon
-              return (
-                <button
-                  key={tool.id}
-                  onClick={() => setSelectedTool(tool.id)}
-                  className={`p-2 md:p-1.5 rounded transition-colors touch-manipulation ${
-                    selectedTool === tool.id
-                      ? 'bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400'
-                      : 'hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
-                  }`}
-                  title={tool.label}
-                  aria-label={tool.label}
-                >
-                  <Icon />
-                </button>
-              )
-            })}
-          </div>
-
-          {/* デスクトップ: Undo/Redo */}
-          <div className="hidden md:flex items-center gap-0.5 ml-2">
-            <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 mr-1" />
-            <button
-              onClick={undo}
-              disabled={!canUndo()}
-              className="p-1.5 rounded transition-colors touch-manipulation disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
-              title="元に戻す (⌘Z)"
-              aria-label="元に戻す"
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+  return (
+    <>
+      <IconButton
+        label={label}
+        value={value}
+        size="lg"
+        tone="solid"
+        isActive={isActive}
+        aria-haspopup="dialog"
+        aria-expanded={!!opener}
+        hasTip={!opener}
+        onClick={toggle}
+        className={TOOL_CLASS}
+      >
+        <Icon />
+        <ChevronDownIcon size={10} className="absolute bottom-0.5 right-0.5 rotate-180" />
+        {isActive && isLocked && <LockBadge />}
+      </IconButton>
+      {opener && (
+        <Popover
+          label={label}
+          anchor={opener}
+          side="top"
+          gap={12}
+          onClose={() => setOpener(null)}
+          className="flex items-center gap-0.5 !p-1"
+        >
+          {tools.map((tool) => {
+            const ItemIcon = GROUP_ICONS[tool] ?? RectangleIcon
+            return (
+              <IconButton
+                key={tool}
+                label={textOf(`setTool:${tool}`).label}
+                shortcut={textOf(`setTool:${tool}`).keys}
+                size="lg"
+                isActive={tool === selectedTool}
+                onClick={() => choose(tool)}
               >
-                <polyline points="1 4 1 10 7 10" />
-                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-              </svg>
-            </button>
-            <button
-              onClick={redo}
-              disabled={!canRedo()}
-              className="p-1.5 rounded transition-colors touch-manipulation disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
-              title="やり直し (⌘⇧Z)"
-              aria-label="やり直し"
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <polyline points="23 4 23 10 17 10" />
-                <path d="M20.49 15a9 9 0 1 1-2.13-9.36L23 10" />
-              </svg>
-            </button>
-            <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-1" />
-            {/* 選択中オブジェクトを複製 */}
-            <button
-              onClick={duplicateSelected}
-              disabled={!selectedObjectId}
-              className="p-1.5 rounded transition-colors touch-manipulation disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300"
-              title="複製 (⌘D)"
-              aria-label="選択オブジェクトを複製"
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
-            </button>
-            {/* 複製モード: オンにすると Alt を押さなくても選択中オブジェクトのドラッグで複製 */}
-            <button
-              onClick={() => setDuplicateMode(!duplicateMode)}
-              className={`p-1.5 rounded transition-colors touch-manipulation ${
-                duplicateMode
-                  ? 'bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400'
-                  : 'hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
-              }`}
-              title={`複製モード ${duplicateMode ? 'ON' : 'OFF'}（ドラッグで常に複製 / Altでも複製）`}
-              aria-label="複製モードを切り替え"
-              aria-pressed={duplicateMode}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M8 17l4 4 4-4" />
-                <path d="M12 12v9" />
-                <path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29" />
-              </svg>
-            </button>
-          </div>
-        </div>
+                <ItemIcon />
+              </IconButton>
+            )
+          })}
+          <span className="mx-0.5 h-6 w-px bg-line" />
+          <IconButton
+            label={EDITOR_LABELS.lockTool}
+            size="lg"
+            isActive={isLocked}
+            onClick={() => setSelectedTool(last, { isLocked: !isLocked })}
+          >
+            <LockIcon size={18} />
+          </IconButton>
+        </Popover>
+      )}
+    </>
+  )
+}
 
-        {/* 右側: ズームコントロール + その他ボタン */}
-        <div className="flex items-center gap-1 md:gap-2">
-          {/* ズームコントロール（±ステッパー + クリックで % ポップオーバー） */}
-          <ZoomControl />
+function ScaleButton() {
+  const isActive = useCanvasStore((s) => s.scaleMode)
+  const { label, keys } = useShortcutText()('toggleScaleMode')
+  return (
+    <IconButton
+      label={label}
+      shortcut={keys}
+      size="lg"
+      tone="solid"
+      isActive={isActive}
+      onClick={() => runCommand('toggleScaleMode')}
+    >
+      <ScaleIcon />
+    </IconButton>
+  )
+}
 
-          {/* デスクトップのみ: エクスポート・インポート */}
-          <div className="hidden md:block">
-            <ExportImportControls />
-          </div>
-          <button
-            onClick={handleReset}
-            className="hidden md:block px-2 md:px-3 py-1 text-xs md:text-sm bg-red-500 hover:bg-red-600 text-white rounded transition-colors touch-manipulation"
-            title="全てのデータをリセット"
-            aria-label="全てのデータをリセット"
-          >
-            ALL Reset
-          </button>
-          {/* グリッド表示切り替えボタン */}
-          <button
-            onClick={toggleGrid}
-            className={`hidden md:flex p-2 md:p-1.5 rounded transition-colors touch-manipulation ${
-              gridEnabled
-                ? 'bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400'
-                : 'hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
-            }`}
-            title={`グリッド ${gridEnabled ? 'OFF' : 'ON'}`}
-            aria-label="グリッド表示を切り替え"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <rect x="3" y="3" width="7" height="7" />
-              <rect x="14" y="3" width="7" height="7" />
-              <rect x="3" y="14" width="7" height="7" />
-              <rect x="14" y="14" width="7" height="7" />
-            </svg>
-          </button>
-          {/* デザイントークン管理ボタン */}
-          <button
-            onClick={() => setShowTokenManager(true)}
-            className="hidden md:flex p-2 md:p-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors touch-manipulation"
-            title="デザイントークン"
-            aria-label="デザイントークンを管理"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <rect x="3" y="3" width="18" height="18" rx="4" />
-              <path d="M12 3v18" />
-            </svg>
-          </button>
-          {/* ショートカット/設定ボタン */}
-          <button
-            onClick={() => setShowShortcutsModal(true)}
-            className="hidden md:flex p-2 md:p-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors touch-manipulation"
-            title="ショートカット・設定 (⌘+Shift+/)"
-            aria-label="ショートカット・設定を表示"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-          </button>
-          <button
-            onClick={() => setShowHelp(true)}
-            className="p-2 md:p-1.5 rounded hover:bg-gray-800 md:hover:bg-gray-100 md:dark:hover:bg-gray-800 text-gray-300 md:text-gray-700 md:dark:text-gray-300 transition-colors touch-manipulation"
-            title="ヘルプ"
-            aria-label="ヘルプを表示"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-              <circle cx="12" cy="17" r="1" fill="currentColor" />
-            </svg>
-          </button>
-          {/* デスクトップ: Canvas背景色切り替えボタン */}
-          <button
-            onClick={() =>
-              setCanvasBackground(
-                canvasBackground === DARK_CANVAS_BG ? LIGHT_CANVAS_BG : DARK_CANVAS_BG
-              )
-            }
-            className="hidden md:flex p-2 md:p-1.5 rounded border border-gray-200 dark:border-gray-700 transition-colors touch-manipulation"
-            title="Canvas背景色を切替"
-            aria-label="Canvas背景色を切替"
-            style={{ backgroundColor: canvasBackground }}
-          >
-            <span className="block w-4 h-4 rounded" style={{ backgroundColor: canvasBackground }} />
-          </button>
-          {/* モバイル: Canvas背景色切り替え（太陽/月アイコン） */}
-          <button
-            onClick={() =>
-              setCanvasBackground(
-                canvasBackground === DARK_CANVAS_BG ? LIGHT_CANVAS_BG : DARK_CANVAS_BG
-              )
-            }
-            className="md:hidden p-2 rounded hover:bg-gray-800 text-gray-300 transition-colors touch-manipulation"
-            title={canvasBackground === DARK_CANVAS_BG ? 'Canvasをライトに' : 'Canvasをダークに'}
-            aria-label={
-              canvasBackground === DARK_CANVAS_BG
-                ? 'Canvasをライトモードに'
-                : 'Canvasをダークモードに'
-            }
-          >
-            {canvasBackground === DARK_CANVAS_BG ? <SunIcon /> : <MoonIcon />}
-          </button>
-          {/* デスクトップ: テーマ切り替えボタン */}
-          <button
-            onClick={toggleTheme}
-            className="hidden md:block p-2 md:p-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors touch-manipulation"
-            title={theme === 'dark' ? 'ライトモード' : 'ダークモード'}
-            aria-label={theme === 'dark' ? 'ライトモードに切り替え' : 'ダークモードに切り替え'}
-          >
-            {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-          </button>
-        </div>
-      </div>
-      <MobileHelpModal isOpen={showHelp} onClose={() => setShowHelp(false)} />
+const Divider = () => (
+  <span className="mx-0.5 h-6 w-px flex-shrink-0 bg-line touch:hidden [@container_(max-width:27rem)]:hidden" />
+)
+
+interface ToolbarProps {
+  // 拡大縮小も出す。指の端末と狭い窓では省く
+  isRoomy?: boolean
+}
+
+// 描く道具を選ぶバー（画面の下の中央）
+export default function Toolbar({ isRoomy = true }: ToolbarProps) {
+  return (
+    <div
+      role="toolbar"
+      aria-label={EDITOR_LABELS.toolbar}
+      onKeyDown={handleToolbarKeys}
+      className={`pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl p-1 touch:gap-0 ${
+        isRoomy
+          ? 'flex-shrink-0 flex-wrap justify-center stacked:flex-shrink'
+          : 'min-w-0 touch:[@container_(max-width:24rem)]:px-0'
+      } ${FLOATING_CLASS}`}
+    >
+      <ToolButton tool="select" Icon={SelectIcon} />
+      {/* 指では2本指でも画面を動かせるため、ほかのツールと1列に並ばない幅では省く */}
+      <span className={isRoomy ? 'contents' : 'hidden [@container_(min-width:28rem)]:contents'}>
+        <ToolButton tool="hand" Icon={HandIcon} />
+      </span>
+      {isRoomy && <ScaleButton />}
+      <Divider />
+      <ToolButton tool="sticky" Icon={StickyIcon} />
+      <ToolGroup group="shapes" />
+      <ToolGroup group="lines" />
+      <ToolButton tool="text" Icon={TextIcon} />
+      <ToolButton tool="pencil" Icon={PencilIcon} />
+      <ToolButton tool="eraser" Icon={EraserIcon} />
+      <ToolButton tool="frame" Icon={FrameIcon} />
     </div>
   )
 }

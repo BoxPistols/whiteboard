@@ -2,67 +2,24 @@ import { Meta } from '@storybook/addon-docs/blocks'
 
 <Meta title="The White Board" />
 
-# The White Board - コンポーネントカタログ
+# The White Board の画面の部品
 
-ブラウザベースのホワイトボード/デザインツール「The White Board」のUIコンポーネント一覧です。
+左の分類は、ファイルの置き場所と対応している。
 
----
+| 分類       | 置き場所               | 内容                                                               |
+| ---------- | ---------------------- | ------------------------------------------------------------------ |
+| UI         | `components/ui/`       | ボタン、入力欄、メニュー、小窓など、どの画面でも使う部品           |
+| Color      | `components/color/`    | 色の見本と、色を選ぶ小窓                                           |
+| Controls   | `components/controls/` | 線・文字・並べ方など、選んだ要素の設定を変える部品                 |
+| Board      | `components/board/`    | ボードの上に浮かせる道具（メニュー、ページの切り替え、ズームなど） |
+| Components | `components/`          | ツールバー、左右のパネル、使い方の画面、アイコンの一覧             |
 
-## 技術スタック
+## 明るい画面と暗い画面
 
-| カテゴリ       | 技術         |
-| -------------- | ------------ |
-| フレームワーク | Next.js 15   |
-| キャンバス描画 | fabric.js v5 |
-| 状態管理       | Zustand      |
-| スタイリング   | Tailwind CSS |
-| 言語           | TypeScript   |
+上のツールバーの「画面の明るさ」で切り替える。色は `app/globals.css` に名前付きで定義していて、明暗で値だけが変わる。
+部品では `bg-panel` や `text-sub` のような名前を使い、`dark:` で色を分けない。
 
----
+## 画面の状態
 
-## コンポーネント構成
-
-### ツールバー・操作系
-
-- **Toolbar** - 描画ツール（選択、矩形、円、線、矢印、テキスト、ペンシル）の切り替えUI
-- **ExportImportControls** - JSON / SVG / PNG エクスポートとJSONインポート
-
-### パネル系
-
-- **LayersPanel** - レイヤー管理（表示/非表示、ロック、並び替え、グループ）とページナビゲーション
-- **PropertiesPanel** - 選択オブジェクトのプロパティ編集（色、サイズ、位置、透明度）
-- **AlignmentPanel** - オブジェクトの整列操作
-- **PagePanel** - ページの追加・切り替え・削除
-
-### カラー系
-
-- **ColorPalette** - 塗り・線の色選択パレット
-
-### コンテキスト・モーダル系
-
-- **ContextMenu** - 右クリックメニュー（コピー、ペースト、削除、配置変更）
-- **ShortcutsModal** - キーボードショートカット一覧・カスタマイズ・設定（ナッジ、グリッド）
-- **MobileHelpModal** - モバイルデバイス向け操作ガイド
-
-### アイコン
-
-- **Icons** - アプリ内で使用するSVGアイコンコンポーネント群
-
----
-
-## ダークモード対応
-
-全コンポーネントはTailwind CSSの `dark:` クラスによるダークモードに対応しています。
-Storybookのツールバーから「Dark Mode」を切り替えて確認できます。
-
-各ストーリーの `DarkMode` バリエーションでも個別に確認可能です。
-
----
-
-## 状態管理
-
-Zustandストアでグローバル状態を管理しています。
-Storybook上では `withCanvasStore` デコレータを使い、必要な状態を注入してコンポーネントを表示します。
-
-`fabricCanvas` に依存する操作（エクスポート、レイヤー選択等）は
-Storybook上では `null` を注入しているため、一部操作が制限されます。
+状態は zustand のストアに1つだけある。story では、必要な状態を `.storybook/decorators.tsx` の道具で用意する。
+書き方は `STORYBOOK.md` にある。

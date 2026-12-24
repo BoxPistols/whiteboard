@@ -74,17 +74,9 @@ describe('PanelSlice', () => {
     })
   })
 
-  it('toggleLeftPanel / toggleRightPanel は表示状態を反転する', () => {
-    useCanvasStore.getState().toggleLeftPanel()
-    expect(useCanvasStore.getState().showLeftPanel).toBe(false)
-
-    useCanvasStore.getState().toggleRightPanel()
-    expect(useCanvasStore.getState().showRightPanel).toBe(false)
-  })
-
-  it('setLeftPanelWidth は 200〜400 にクランプする', () => {
+  it('setLeftPanelWidth は 232〜400 にクランプする', () => {
     useCanvasStore.getState().setLeftPanelWidth(100)
-    expect(useCanvasStore.getState().leftPanelWidth).toBe(200)
+    expect(useCanvasStore.getState().leftPanelWidth).toBe(232)
 
     useCanvasStore.getState().setLeftPanelWidth(999)
     expect(useCanvasStore.getState().leftPanelWidth).toBe(400)
@@ -144,7 +136,8 @@ describe('ShortcutsSlice', () => {
 
     const merged = useCanvasStore.getState().shortcuts.find((s) => s.id === id)
     expect(merged?.customKey).toBe('z')
-    expect(merged?.modifiers).toEqual({ ctrl: true })
+    // Ctrl は、押されたかを調べるときの形（meta）にそろえる
+    expect(merged?.modifiers).toEqual({ meta: true })
   })
 })
 

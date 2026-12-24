@@ -1,382 +1,246 @@
 import type { StateCreator } from 'zustand'
 import type { fabric } from 'fabric'
 import type { CanvasStore, ObjectProperties } from '../store'
-import { isBackgroundDark } from '../storeHelpers'
-import { DARK_CANVAS_BG, LIGHT_CANVAS_BG } from './themeSlice'
-import { resolveToken, coerceForProp, applyResolvedValue } from '../tokens/tokenResolver'
+import { isInstance } from '../components/nodePaths'
+import { disconnect } from '../connectors/connectors'
+import { readItem, writeItem } from '../dom/safeStorage'
+import { applyProperty, styleToRemember, type PropertyChange } from '../editor/applyProperty'
+import {
+  getPaintedColorKeys,
+  canBindToken,
+  holdsProperty,
+  listTokenTargets,
+  readSelectionProps,
+  selectedObjectsOf,
+} from '../editor/objectProps'
+import { getBoardTone } from '../editor/boardTone'
+import { rememberChosen } from '../editor/chosenColor'
+import { refitSelection } from '../editor/objectGraph'
+import { findLayoutFrame, stepInFrame } from '../frames/boardLayout'
+import { getFollowers } from '../frames/followers'
+import { getSceneBox, moveInScene } from '../geometry/absolute'
+import type { Point2D } from '../geometry/linear'
+import { walkObjects } from '../geometry/resize'
+import { refitAncestors } from '../groups/containers'
+import { isSticky, markDirty, resolveLabelFill, setLabel } from '../label/shapeLabel'
+import { getActiveTarget } from '../text/editingOwner'
+import { isTextObject } from '../text/textTypes'
+import { dropTokenRefs, refKeysFor } from '../tokens/refKeys'
 import type { BindableProp } from '../tokens/tokenConstants'
+import { applyResolvedValue, coerceForProp, resolveToken } from '../tokens/tokenResolver'
+import { hasResizedText, needsRelayout, relayoutInstances, settleColors } from './componentHelpers'
 
-// autoInvertText は「既定色（白/黒系）」のテキストだけを反転対象にする
-const isDefaultTextColor = (fill: string): boolean => {
-  const c = fill.trim().toLowerCase()
-  return (
-    c === '#000000' ||
-    c === '#000' ||
-    c === 'black' ||
-    c === '#ffffff' ||
-    c === '#fff' ||
-    c === 'white'
-  )
-}
+const AUTO_INVERT_KEY = 'twb-auto-invert-text'
+const WHOLE_KEYS = new Set<keyof ObjectProperties>(['left', 'top', 'width', 'height'])
+const DIRECTIONS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const
 
-// 選択オブジェクトへの操作（プロパティ編集 / ナッジ移動 / 複製 / テキスト自動反転）のスライス。
-// store.ts(モノリス)からの段階的分割（fabric 依存）。fabricCanvas/selectedObjectProps/theme 等は
-// get() 経由で参照する。
+// 選択オブジェクトへの操作（プロパティ編集 / ナッジ移動 / トークン参照 / テキスト自動反転）のスライス。
 export interface ObjectOpsSlice {
-  // 複製モード（Alt+ドラッグ用インジケーター）
-  duplicateMode: boolean
   // テキスト色を背景色に応じて自動反転する設定（既定色のみ対象、カスタム色は触らない）
   autoInvertText: boolean
-  updateObjectProperty: (key: keyof ObjectProperties, value: number | string) => void
-  // 選択オブジェクトのプロパティをトークンへバインド/解除（fill/stroke/strokeWidth/fontSize）
+  // 関数を渡すと、要素ごとに、いまの値から次の値を決める
+  updateObjectProperty: (key: keyof ObjectProperties, value: PropertyChange) => void
+  setLockAspect: (on: boolean) => void
+  // グループ内の特定の色を、使われている箇所すべてで差し替える
+  replaceGroupColor: (from: string, to: string) => void
+  // 選択オブジェクトのプロパティをトークンへバインド/解除（複数選択は対応する要素すべてに適用）
   bindObjectProperty: (key: BindableProp, tokenId: string) => void
   unbindObjectProperty: (key: BindableProp) => void
-  moveSelectedObject: (direction: 'up' | 'down' | 'left' | 'right', useNudge: boolean) => void
-  setDuplicateMode: (on: boolean) => void
-  duplicateSelected: () => void
+  moveSelectedObject: (direction: keyof typeof DIRECTIONS, useNudge: boolean) => void
   setAutoInvertText: (on: boolean) => void
   loadSavedAutoInvertText: () => void
-  applyAutoInvertText: () => void
+  // 要素の色を、ボードの明るさと、後ろにあるものに合わせて決め直す
+  settleColors: () => void
+  // 大きさを変えた部品のうち、中の文字を変えてあるものを、元の部品から組み直す
+  settleResized: (obj: fabric.Object) => void
 }
 
 export const createObjectOpsSlice: StateCreator<CanvasStore, [], [], ObjectOpsSlice> = (
   set,
   get
-) => ({
-  duplicateMode: false,
-  // デフォルト ON（既定色テキストのみ背景に応じて自動反転）
-  autoInvertText: true,
-  updateObjectProperty: (key, value) => {
-    const { fabricCanvas, selectedObjectProps, theme } = get()
-    if (!fabricCanvas) return
+) => {
+  // 変更を画面・保存・履歴・パネルの表示へ反映する
+  const commit = (canvas: fabric.Canvas, active: fabric.Object) => {
+    refitSelection(canvas)
+    active.setCoords()
+    markDirty(active)
+    canvas.requestRenderAll()
+    canvas.fire('object:modified', { target: active })
+    // 縦横比の固定などで連動して変わる値も含め、実際の状態から読み直す
+    set({ selectedObjectProps: readSelectionProps(active) })
+  }
 
-    const activeObject = fabricCanvas.getActiveObject()
-    if (!activeObject) return
+  // 中にある部品のうち、isTarget に合うものを、元の部品から並べ直す
+  const relayoutWithin = async (
+    canvas: fabric.Canvas,
+    active: fabric.Object,
+    isTarget: (instance: fabric.Object) => boolean
+  ) => {
+    const instances: fabric.Object[] = []
+    // まとめて選んでいるときは、選んだもの1つずつの中を見る
+    selectedObjectsOf(active).forEach((selected) =>
+      walkObjects(selected, (o) => {
+        if (isInstance(o) && isTarget(o)) instances.push(o)
+      })
+    )
+    if (instances.length === 0) return
+    await relayoutInstances(get, canvas, instances)
+    commit(canvas, active)
+  }
 
-    // fill/stroke 変更時にテーマ追従用の元色(baseFill/baseStroke)と baseTheme を data へ記録する。
-    // 3箇所で重複していたロジックを集約（theme はこのクロージャから参照）。
-    const applyBaseColorData = (
-      obj: fabric.Object,
-      patch: { baseFill?: string; baseStroke?: string }
-    ) => {
-      const currentData = obj.data || { id: crypto.randomUUID() }
-      obj.set({ data: { ...currentData, ...patch, baseTheme: theme } })
-    }
+  // 自動で並べるフレームの中では、並べる向きの矢印で、となりと順を入れ替える
+  const stepInLayout = (
+    canvas: fabric.Canvas,
+    active: fabric.Object,
+    frame: fabric.Object,
+    { x, y }: Point2D
+  ) => {
+    const step = frame.data?.layout?.direction === 'row' ? x : y
+    if (step === 0) return
+    // 続けて押しても、1回ずつ取り消せるようにする
+    get().flushHistory()
+    const objects = selectedObjectsOf(active)
+    if (!stepInFrame(canvas, get().layers, frame, objects, step > 0 ? 1 : -1)) return
+    get().settleFrames()
+    commit(canvas, active)
+  }
 
-    // 単一オブジェクトのプロパティを更新するヘルパー関数
-    const updateSingleObject = (obj: fabric.Object) => {
-      // 生の値で編集したら、そのプロパティのトークン参照は解除する（raw edit wins）
-      if (
-        (key === 'fill' || key === 'stroke' || key === 'strokeWidth' || key === 'fontSize') &&
-        obj.data?.tokenRefs?.[key]
-      ) {
-        const { [key]: _removed, ...restRefs } = obj.data.tokenRefs
-        obj.data.tokenRefs = restRefs
+  return {
+    // デフォルト ON（既定色テキストのみ背景に応じて自動反転）
+    autoInvertText: true,
+    updateObjectProperty: (key, value) => {
+      const { fabricCanvas: canvas, layers, scaleMode: isScale } = get()
+      const tone = getBoardTone(get())
+      const active = getActiveTarget(canvas)
+      if (!canvas || !active) return
+      // 位置と大きさは、つまみで変えたときと同じく、選んだ範囲全体で変える
+      const targets = WHOLE_KEYS.has(key) ? [active] : selectedObjectsOf(active)
+      targets.forEach((obj) => {
+        const before = getSceneBox(obj)
+        applyProperty(obj, key, value, tone, { isScale })
+        if (key === 'left' || key === 'top') {
+          // フレームの中の要素や、要素の上の書き込みも、一緒に動かす
+          const after = getSceneBox(obj)
+          getFollowers(canvas, layers, selectedObjectsOf(obj)).forEach((o) =>
+            moveInScene(o, after.left - before.left, after.top - before.top)
+          )
+        }
+        refitAncestors(obj.group?.type === 'group' ? obj.group : null)
+      })
+      // 最後に使ったスタイルを記憶（次回の新規作成で引き継ぎ）
+      if (typeof value !== 'function') {
+        const style = Object.assign({}, ...targets.map((o) => styleToRemember(o, key, value)))
+        if (Object.keys(style).length > 0) get().setStyleDefaults(style)
       }
-      // 矢印（Path）の場合、fillとstrokeを連動させる
-      if (obj.data?.type === 'arrow' && (key === 'fill' || key === 'stroke')) {
-        const colorValue = value as string
-        obj.set('fill', colorValue)
-        obj.set('stroke', colorValue)
-        obj.dirty = true
-
-        applyBaseColorData(obj, { baseFill: colorValue, baseStroke: colorValue })
-      } else if (
-        obj.type === 'group' &&
-        (key === 'fill' || key === 'stroke' || key === 'strokeWidth')
-      ) {
-        // Groupオブジェクトの場合、子要素のプロパティを更新
-        const group = obj as fabric.Group
-        const items = group.getObjects()
-        items.forEach((item) => {
-          if (key === 'fill') item.set('fill', value as string)
-          else if (key === 'stroke') item.set('stroke', value as string)
-          else if (key === 'strokeWidth') item.set('strokeWidth', value as number)
-          item.dirty = true
-        })
-        obj.dirty = true
-
-        // 色が変更された場合、baseColorとbaseThemeを更新
-        if (key === 'fill' || key === 'stroke') {
-          applyBaseColorData(obj, {
-            ...(key === 'fill' && { baseFill: value as string }),
-            ...(key === 'stroke' && { baseStroke: value as string }),
+      commit(canvas, active)
+      // 太さが変わると文字の幅も変わるため、部品の中を並べ直す
+      if (key === 'bold') void relayoutWithin(canvas, active, (o) => needsRelayout(canvas, o))
+      if (key === 'width' || key === 'height') get().settleResized(active)
+    },
+    settleResized: (obj) => {
+      const canvas = get().fabricCanvas
+      if (canvas) void relayoutWithin(canvas, obj, hasResizedText)
+    },
+    replaceGroupColor: (from, to) => {
+      const canvas = get().fabricCanvas
+      const tone = getBoardTone(get())
+      const active = getActiveTarget(canvas)
+      if (!canvas || active?.type !== 'group' || from === to) return
+      walkObjects(active, (obj) => {
+        if (obj.type === 'group') return
+        if (obj.data?.label?.fill && resolveLabelFill(obj) === from) {
+          setLabel(obj, { fill: to, baseFill: to, baseTheme: tone })
+          dropTokenRefs(obj, 'textFill')
+        }
+        getPaintedColorKeys(obj)
+          .filter((key) => obj[key] === from)
+          .forEach((key) => {
+            obj.set({ [key]: to })
+            dropTokenRefs(obj, isTextObject(obj) ? 'textFill' : key)
+            if (isSticky(obj)) obj.data = { ...obj.data, stickyColor: to }
+            else rememberChosen(obj, key, to, tone)
           })
-        }
-      } else if (key === 'width' || key === 'height') {
-        // 幅と高さはスケールを考慮して設定
-        if (key === 'width' && obj.width) {
-          obj.scaleX = (value as number) / obj.width
-        } else if (key === 'height' && obj.height) {
-          obj.scaleY = (value as number) / obj.height
-        }
-      } else {
-        // 色や他のプロパティを直接設定
-        if (key === 'fill') obj.set('fill', value as string)
-        else if (key === 'stroke') obj.set('stroke', value as string)
-        else if (key === 'strokeWidth') obj.set('strokeWidth', value as number)
-        else if (key === 'fontSize') (obj as fabric.IText).set('fontSize', value as number)
-        else if (key === 'opacity') obj.set('opacity', value as number)
-        else if (key === 'left') obj.set('left', value as number)
-        else if (key === 'top') obj.set('top', value as number)
-
-        // 色が変更された場合、baseColorとbaseThemeを更新
-        if (key === 'fill' || key === 'stroke') {
-          applyBaseColorData(obj, {
-            ...(key === 'fill' && { baseFill: value as string }),
-            ...(key === 'stroke' && { baseStroke: value as string }),
-          })
-        }
-      }
-
-      obj.setCoords()
-      obj.dirty = true
-    }
-
-    // 複数選択の場合、すべてのオブジェクトを更新
-    if (activeObject.type === 'activeSelection') {
-      const selection = activeObject as fabric.ActiveSelection
-      const objects = selection.getObjects()
-      objects.forEach((obj) => {
-        updateSingleObject(obj)
+        markDirty(obj)
       })
-    } else {
-      // 単一選択の場合
-      updateSingleObject(activeObject)
-    }
-
-    // 変更を反映
-    activeObject.setCoords()
-    activeObject.dirty = true
-    fabricCanvas.requestRenderAll()
-
-    // 最後に使ったスタイルを記憶（次回の新規作成で引き継ぎ）
-    // テキストの fill は shape の fill と別枠で保存する
-    if (key === 'fill' && typeof value === 'string') {
-      const isText =
-        activeObject.type === 'i-text' ||
-        activeObject.type === 'text' ||
-        activeObject.type === 'textbox'
-      get().setStyleDefaults(isText ? { textFill: value } : { fill: value })
-    } else if (key === 'stroke' && typeof value === 'string') {
-      get().setStyleDefaults({ stroke: value })
-    } else if (key === 'strokeWidth' && typeof value === 'number') {
-      get().setStyleDefaults({ strokeWidth: value })
-    }
-
-    // 自動保存は object:modified 経由（500ms デバウンス）に委譲する。
-    // ここで毎回 toJSON すると、スライダードラッグ等の連続呼び出しで巨大 JSON を
-    // 大量にアロケートし OOM／クラッシュの原因になっていた
-    fabricCanvas.fire('object:modified', { target: activeObject })
-
-    // ストアのプロパティも即座に更新
-    if (selectedObjectProps) {
-      const updatedProps = { ...selectedObjectProps, [key]: value }
-
-      // width/heightが変更された場合、scaleも更新
-      if (key === 'width' && activeObject.width) {
-        updatedProps.scaleX = (value as number) / activeObject.width
-      } else if (key === 'height' && activeObject.height) {
-        updatedProps.scaleY = (value as number) / activeObject.height
-      }
-
-      // 生編集で参照解除した場合はパネル表示の tokenRefs も即座にクリア
-      if (
-        (key === 'fill' || key === 'stroke' || key === 'strokeWidth' || key === 'fontSize') &&
-        updatedProps.tokenRefs?.[key]
-      ) {
-        const { [key]: _removed, ...restRefs } = updatedProps.tokenRefs
-        updatedProps.tokenRefs = restRefs
-      }
-
-      set({ selectedObjectProps: updatedProps })
-    }
-  },
-  bindObjectProperty: (key, tokenId) => {
-    const { fabricCanvas, tokensData, theme, selectedObjectProps } = get()
-    if (!fabricCanvas) return
-    const activeObject = fabricCanvas.getActiveObject()
-    // activeSelection への一括バインドは曖昧なため非対応（個別選択で実行）
-    if (!activeObject || activeObject.type === 'activeSelection') return
-
-    // 参照を記録
-    const data = activeObject.data ?? { id: crypto.randomUUID() }
-    activeObject.set({
-      data: { ...data, tokenRefs: { ...data.tokenRefs, [key]: tokenId } },
-    })
-
-    // 即時解決して反映
-    const raw = resolveToken(tokensData, tokenId, theme)
-    if (raw !== undefined) {
-      applyResolvedValue(activeObject, key, coerceForProp(raw, key), theme)
-    }
-    activeObject.setCoords()
-    fabricCanvas.requestRenderAll()
-    // バインドは実編集 → 通常の自動保存/履歴に乗せる
-    fabricCanvas.fire('object:modified', { target: activeObject })
-
-    if (selectedObjectProps) {
-      set({
-        selectedObjectProps: {
-          ...selectedObjectProps,
-          ...(raw !== undefined ? { [key]: coerceForProp(raw, key) } : {}),
-          tokenRefs: { ...selectedObjectProps.tokenRefs, [key]: tokenId },
-        },
+      commit(canvas, active)
+    },
+    setLockAspect: (on) => {
+      const canvas = get().fabricCanvas
+      const active = getActiveTarget(canvas)
+      if (!canvas || !active) return
+      selectedObjectsOf(active).forEach((obj) => {
+        obj.data = { ...obj.data, lockAspect: on }
       })
-    }
-  },
-  unbindObjectProperty: (key) => {
-    const { fabricCanvas, selectedObjectProps } = get()
-    if (!fabricCanvas) return
-    const activeObject = fabricCanvas.getActiveObject()
-    if (!activeObject || activeObject.type === 'activeSelection') return
-
-    // 現在値は維持したまま参照だけ外す
-    if (activeObject.data?.tokenRefs?.[key]) {
-      const { [key]: _removed, ...restRefs } = activeObject.data.tokenRefs
-      activeObject.data.tokenRefs = restRefs
-    }
-    fabricCanvas.fire('object:modified', { target: activeObject })
-
-    if (selectedObjectProps?.tokenRefs?.[key]) {
-      const { [key]: _r, ...rest } = selectedObjectProps.tokenRefs
-      set({ selectedObjectProps: { ...selectedObjectProps, tokenRefs: rest } })
-    }
-  },
-  moveSelectedObject: (direction, useNudge) => {
-    const { fabricCanvas, nudgeAmount, selectedObjectProps } = get()
-    if (!fabricCanvas) return
-
-    const activeObject = fabricCanvas.getActiveObject()
-    if (!activeObject) return
-
-    // 移動量を決定（通常は1px、Shift押下時はnudgeAmount）
-    const moveAmount = useNudge ? nudgeAmount : 1
-
-    let deltaX = 0
-    let deltaY = 0
-
-    switch (direction) {
-      case 'up':
-        deltaY = -moveAmount
-        break
-      case 'down':
-        deltaY = moveAmount
-        break
-      case 'left':
-        deltaX = -moveAmount
-        break
-      case 'right':
-        deltaX = moveAmount
-        break
-    }
-
-    // 現在の位置を取得
-    const currentLeft = activeObject.left || 0
-    const currentTop = activeObject.top || 0
-
-    // 新しい位置を設定
-    activeObject.set({
-      left: currentLeft + deltaX,
-      top: currentTop + deltaY,
-    })
-
-    activeObject.setCoords()
-    fabricCanvas.requestRenderAll()
-    fabricCanvas.fire('object:modified', { target: activeObject })
-
-    // ストアのプロパティも更新
-    if (selectedObjectProps) {
-      set({
-        selectedObjectProps: {
-          ...selectedObjectProps,
-          left: currentLeft + deltaX,
-          top: currentTop + deltaY,
-        },
-      })
-    }
-  },
-  setDuplicateMode: (on) => set({ duplicateMode: on }),
-  setAutoInvertText: (on) => {
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('twb-auto-invert-text', on ? '1' : '0')
-      } catch (e) {
-        console.error('Failed to save auto-invert-text:', e)
-      }
-    }
-    set({ autoInvertText: on })
-    // トグル直後に既存テキストへ反映（ON 化時に反転、OFF 化時は何もしない）
-    if (on) get().applyAutoInvertText()
-  },
-  loadSavedAutoInvertText: () => {
-    if (typeof window === 'undefined') return
-    const saved = localStorage.getItem('twb-auto-invert-text')
-    if (saved === null) return
-    set({ autoInvertText: saved === '1' })
-  },
-  applyAutoInvertText: () => {
-    const { fabricCanvas, autoInvertText, canvasBackground, theme } = get()
-    if (!fabricCanvas || !autoInvertText) return
-    const bg = canvasBackground || (theme === 'dark' ? DARK_CANVAS_BG : LIGHT_CANVAS_BG)
-    const bgIsDark = isBackgroundDark(bg)
-    const targetColor = bgIsDark ? '#ffffff' : '#000000'
-    let changed = false
-    fabricCanvas.getObjects().forEach((obj) => {
-      const type = obj.type
-      if (type !== 'i-text' && type !== 'text' && type !== 'textbox') return
-      const fill = typeof obj.fill === 'string' ? obj.fill.toLowerCase() : ''
-      // 既定色（白/黒）のみ対象。ユーザーが任意色を選んだテキストは触らない
-      if (!isDefaultTextColor(fill)) return
-      if (fill === targetColor) return
-      obj.set('fill', targetColor)
-      obj.dirty = true
-      changed = true
-    })
-    if (changed) fabricCanvas.requestRenderAll()
-  },
-  duplicateSelected: () => {
-    const { fabricCanvas } = get()
-    if (!fabricCanvas) return
-    const activeObject = fabricCanvas.getActiveObject()
-    if (!activeObject) return
-    // activeSelection はクローンが壊れるため未対応（個別選択の後に実行してもらう）
-    if (activeObject.type === 'activeSelection') return
-    // 元オブジェクトの z-index を控えて、複製を直上に挿入する
-    const originalIndex = fabricCanvas.getObjects().indexOf(activeObject)
-    activeObject.clone((cloned: fabric.Object) => {
-      const objectId = crypto.randomUUID()
-      const layerId = crypto.randomUUID()
-      cloned.set({
-        left: (cloned.left || 0) + 10,
-        top: (cloned.top || 0) + 10,
-        data: { ...cloned.data, id: objectId },
-        selectable: true,
-        evented: true,
-      })
-      fabricCanvas.add(cloned)
-      if (originalIndex >= 0) {
-        fabricCanvas.moveTo(cloned, originalIndex + 1)
-      }
-      fabricCanvas.setActiveObject(cloned)
-      fabricCanvas.renderAll()
-
-      const { layers: currentLayers } = get()
-      const originalObjectId = activeObject.data?.id
-      const originalLayer = currentLayers.find((l) => l.objectId === originalObjectId)
-      if (originalLayer) {
-        get().addLayer({
-          id: layerId,
-          name: `${originalLayer.name} copy`,
-          visible: true,
-          locked: false,
-          objectId,
-          type: originalLayer.type,
-          parentId: originalLayer.parentId,
+      commit(canvas, active)
+    },
+    bindObjectProperty: (key, tokenId) => {
+      const { fabricCanvas: canvas, tokensData } = get()
+      const tone = getBoardTone(get())
+      const active = getActiveTarget(canvas)
+      if (!canvas || !active) return
+      const raw = resolveToken(tokensData, tokenId, tone)
+      selectedObjectsOf(active)
+        .flatMap(listTokenTargets)
+        .filter((obj) => canBindToken(obj, key))
+        .forEach((obj) => {
+          // 参照を記録し、即時解決して反映する
+          const keys = refKeysFor(obj, key)
+          const refs = Object.fromEntries(keys.map((k) => [k, tokenId]))
+          obj.data = { ...obj.data, tokenRefs: { ...obj.data?.tokenRefs, ...refs } }
+          if (raw === undefined) return
+          keys.forEach((k) => applyResolvedValue(obj, k, coerceForProp(raw, k), tone))
+          obj.setCoords()
+          markDirty(obj)
+          refitAncestors(obj.group?.type === 'group' ? obj.group : null)
         })
+      commit(canvas, active)
+    },
+    unbindObjectProperty: (key) => {
+      const canvas = get().fabricCanvas
+      const active = getActiveTarget(canvas)
+      if (!canvas || !active) return
+      // 現在値は維持したまま参照だけ外す
+      selectedObjectsOf(active)
+        .flatMap(listTokenTargets)
+        // 以前の版で結び付いていた付箋の塗りからも、外せるようにする
+        .filter((obj) => holdsProperty(obj, key))
+        .forEach((obj) => dropTokenRefs(obj, key))
+      commit(canvas, active)
+    },
+    moveSelectedObject: (direction, useNudge) => {
+      const { fabricCanvas: canvas, nudgeAmount, layers } = get()
+      const active = getActiveTarget(canvas)
+      // ロック中の要素は、矢印キーでも動かさない
+      if (!canvas || !active || active.selectable === false) return
+      const [x, y] = DIRECTIONS[direction]
+      const frame = findLayoutFrame(canvas, layers, selectedObjectsOf(active))
+      if (frame) {
+        stepInLayout(canvas, active, frame, { x, y })
+        return
       }
-      set({ selectedObjectId: objectId })
-      // saveHistory は canvas の object:added リスナー経由で自動記録されるため明示呼び出し不要
-    })
-  },
-})
+      const step = useNudge ? nudgeAmount : 1
+      disconnect(active)
+      const followers = getFollowers(canvas, layers, selectedObjectsOf(active))
+      ;[active, ...followers].forEach((obj) => moveInScene(obj, x * step, y * step))
+      commit(canvas, active)
+    },
+    setAutoInvertText: (on) => {
+      writeItem(AUTO_INVERT_KEY, on ? '1' : '0')
+      set({ autoInvertText: on })
+      // トグル直後に既存テキストへ反映（ON 化時に反転、OFF 化時は何もしない）
+      if (on) get().settleColors()
+    },
+    loadSavedAutoInvertText: () => {
+      const saved = readItem(AUTO_INVERT_KEY)
+      if (saved === null) return
+      set({ autoInvertText: saved === '1' })
+    },
+    settleColors: () => {
+      const { fabricCanvas: canvas, selectedObjectProps } = get()
+      if (!canvas || !settleColors(get, canvas)) return
+      canvas.requestRenderAll()
+      const active = getActiveTarget(canvas)
+      if (active && selectedObjectProps) set({ selectedObjectProps: readSelectionProps(active) })
+    },
+  }
+}

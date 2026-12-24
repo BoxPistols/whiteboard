@@ -1,4 +1,4 @@
-import type { PageData } from '../storage'
+import type { Page } from '../storeHelpers'
 
 // クラウド同期の provider 非依存な型定義。
 // OneDrive(MS Graph) を第一実装に、同じインターフェースで Google Drive 等を後から追加できる。
@@ -6,7 +6,7 @@ import type { PageData } from '../storage'
 // 1ボード = 1 JSON ファイル（AppFolder/whiteboard/<boardId>.json）。
 export interface BoardSnapshot {
   boardId: string
-  pages: PageData[]
+  pages: Page[]
   // 楽観ロック用の版数（push のたびに +1）。リモートでは ETag 等にマップする。
   rev: number
   // 最終更新時刻（epoch ms）。表示・タイブレーク用。rev が権威。

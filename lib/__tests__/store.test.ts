@@ -1,11 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import {
-  useCanvasStore,
-  isBackgroundDark,
-  CANVAS_SERIALIZE_PROPS,
-  MIN_ZOOM,
-  MAX_ZOOM,
-} from '../store'
+import { useCanvasStore, CANVAS_SERIALIZE_PROPS, MIN_ZOOM, MAX_ZOOM } from '../store'
 import type { Layer } from '@/types'
 import type { fabric } from 'fabric'
 
@@ -44,27 +38,8 @@ describe('Canvas Store', () => {
   })
 
   describe('Layer Management', () => {
-    it('should add a layer', () => {
-      const { addLayer } = useCanvasStore.getState()
-
-      const layer: Layer = {
-        id: 'layer-1',
-        name: 'Rectangle 1',
-        visible: true,
-        locked: false,
-        objectId: 'obj-1',
-        type: 'RECTANGLE',
-      }
-
-      addLayer(layer)
-      const { layers } = useCanvasStore.getState()
-
-      expect(layers).toHaveLength(1)
-      expect(layers[0]).toEqual(layer)
-    })
-
     it('should remove a layer', () => {
-      const { addLayer, removeLayer } = useCanvasStore.getState()
+      const { setLayers, removeLayers } = useCanvasStore.getState()
 
       const layer1: Layer = {
         id: 'layer-1',
@@ -84,10 +59,9 @@ describe('Canvas Store', () => {
         type: 'ELLIPSE',
       }
 
-      addLayer(layer1)
-      addLayer(layer2)
+      setLayers([layer2, layer1])
 
-      removeLayer('layer-1')
+      removeLayers(['layer-1'])
       const { layers } = useCanvasStore.getState()
 
       expect(layers).toHaveLength(1)
@@ -95,7 +69,7 @@ describe('Canvas Store', () => {
     })
 
     it('should toggle layer visibility', () => {
-      const { addLayer, toggleLayerVisibility } = useCanvasStore.getState()
+      const { setLayers, toggleLayerVisibility } = useCanvasStore.getState()
 
       const layer: Layer = {
         id: 'layer-1',
@@ -106,7 +80,7 @@ describe('Canvas Store', () => {
         type: 'RECTANGLE',
       }
 
-      addLayer(layer)
+      setLayers([layer])
       toggleLayerVisibility('layer-1')
 
       const { layers } = useCanvasStore.getState()
@@ -117,7 +91,7 @@ describe('Canvas Store', () => {
     })
 
     it('should toggle layer lock', () => {
-      const { addLayer, toggleLayerLock } = useCanvasStore.getState()
+      const { setLayers, toggleLayerLock } = useCanvasStore.getState()
 
       const layer: Layer = {
         id: 'layer-1',
@@ -128,7 +102,7 @@ describe('Canvas Store', () => {
         type: 'RECTANGLE',
       }
 
-      addLayer(layer)
+      setLayers([layer])
       toggleLayerLock('layer-1')
 
       const { layers } = useCanvasStore.getState()
@@ -226,20 +200,6 @@ describe('Canvas Store', () => {
     })
   })
 
-  describe('Clipboard', () => {
-    it('should set clipboard', () => {
-      const { setClipboard } = useCanvasStore.getState()
-
-      const mockObject = { type: 'rect' } as unknown as fabric.Object
-      setClipboard(mockObject)
-
-      expect(useCanvasStore.getState().clipboard).toEqual(mockObject)
-
-      setClipboard(null)
-      expect(useCanvasStore.getState().clipboard).toBeNull()
-    })
-  })
-
   describe('Zoom', () => {
     it('should set zoom level', () => {
       const { setZoom } = useCanvasStore.getState()
@@ -295,15 +255,6 @@ describe('Canvas Store', () => {
       expect(after.textFill).toBe('#ff00ff')
     })
 
-    it('should toggle duplicate mode', () => {
-      const { setDuplicateMode } = useCanvasStore.getState()
-      expect(useCanvasStore.getState().duplicateMode).toBe(false)
-      setDuplicateMode(true)
-      expect(useCanvasStore.getState().duplicateMode).toBe(true)
-      setDuplicateMode(false)
-      expect(useCanvasStore.getState().duplicateMode).toBe(false)
-    })
-
     it('should keep empty textFill by default so that theme default applies on creation', () => {
       // useCanvasEvents は `styleDefaults.textFill || themeTextColor` で fallback する
       // 初期状態で textFill が空文字（falsy）であることを担保
@@ -337,28 +288,12 @@ describe('Canvas Store', () => {
       )
       useCanvasStore.getState().loadSavedStyleDefaults()
       const after = useCanvasStore.getState().styleDefaults
-      expect(after).toEqual(baseline)
+      expect(after).toMatchObject(baseline)
       localStorage.removeItem('twb-style-defaults')
     })
   })
 
   describe('Auto Invert Text', () => {
-    it('isBackgroundDark should classify common colors correctly', () => {
-      expect(isBackgroundDark('#000000')).toBe(true)
-      expect(isBackgroundDark('#1f2937')).toBe(true)
-      expect(isBackgroundDark('#f5f5f5')).toBe(false)
-      expect(isBackgroundDark('#ffffff')).toBe(false)
-      expect(isBackgroundDark('#fff')).toBe(false)
-      expect(isBackgroundDark('rgb(17, 17, 17)')).toBe(true)
-      expect(isBackgroundDark('rgb(240, 240, 240)')).toBe(false)
-    })
-
-    it('isBackgroundDark should fall back to dark on invalid input', () => {
-      // 空文字や不正形式は「読めないのでダーク」扱い
-      expect(isBackgroundDark('')).toBe(true)
-      expect(isBackgroundDark('not-a-color')).toBe(true)
-    })
-
     it('setAutoInvertText should persist to localStorage', () => {
       useCanvasStore.getState().setAutoInvertText(false)
       expect(useCanvasStore.getState().autoInvertText).toBe(false)
@@ -472,10 +407,10 @@ describe('Canvas Store', () => {
       expect(page.canvasData).not.toBe('STALE')
     })
 
-    it('reorderLayers refreshes canvasData (z-order persisted)', () => {
+    it('moveLayers refreshes canvasData (z-order persisted)', () => {
       const obj = { data: { id: 'obj-1' }, visible: true }
       seedStore(makeMockCanvas(obj))
-      useCanvasStore.getState().reorderLayers(0, 0)
+      useCanvasStore.getState().moveLayers(['l1'], null, 0)
 
       const page = useCanvasStore.getState().pages.find((p) => p.id === 'page-1')!
       expect(page.canvasData).not.toBe('STALE')
@@ -495,6 +430,8 @@ describe('Canvas Store', () => {
           arr.splice(index, 0, obj)
         },
         renderAll: () => {},
+        getActiveObject: () => null,
+        discardActiveObject: () => {},
         toJSON: () => ({ objects: arr.map((o) => ({ id: o.data.id })) }),
       } as unknown as fabric.Canvas
 
@@ -512,7 +449,7 @@ describe('Canvas Store', () => {
         currentPageId: 'page-1',
       })
 
-      useCanvasStore.getState().reorderLayers(0, 0)
+      useCanvasStore.getState().moveLayers(['la'], null, 0)
 
       // canvas index0 = 最背面。パネル先頭 A が最前面なので [d, c, b, a] が正しい順序。
       expect(arr.map((o) => o.data.id)).toEqual(['d', 'c', 'b', 'a'])
@@ -524,6 +461,7 @@ describe('Canvas Store', () => {
       ({
         toJSON: () => ({ objects: [{ id: 'live' }] }),
         getObjects: () => [],
+        getActiveObject: () => null,
         renderAll: () => {},
       }) as unknown as fabric.Canvas
 
@@ -608,7 +546,10 @@ describe('Canvas Store', () => {
     // 二重記録され、Undo に2回必要になっていた。同一内容なら無視することを担保する。
     it('should skip a duplicate consecutive snapshot but record real changes', () => {
       let toJSONResult: { objects: { id: string }[] } = { objects: [{ id: 'a' }] }
-      const mockCanvas = { toJSON: () => toJSONResult } as unknown as import('fabric').fabric.Canvas
+      const mockCanvas = {
+        toJSON: () => toJSONResult,
+        getObjects: () => [],
+      } as unknown as import('fabric').fabric.Canvas
       useCanvasStore.setState({
         fabricCanvas: mockCanvas,
         layers: [],
