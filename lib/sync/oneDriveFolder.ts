@@ -67,10 +67,20 @@ const readItem = (raw: unknown): CloudItem & { url?: string } => {
   }
 }
 
+interface RequestOptions {
+  timeoutMs?: number
+  beforeSend?: () => void
+}
+
 export const createOneDriveFolder = (getToken: GetToken): CloudFolder => {
-  const request = async (url: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS) => {
+  const request = async (
+    url: string,
+    init: RequestInit = {},
+    { timeoutMs = REQUEST_TIMEOUT_MS, beforeSend }: RequestOptions = {}
+  ) => {
     const attempt = async (isForced: boolean) => {
       const headers = { ...init.headers, Authorization: `Bearer ${await getToken({ isForced })}` }
+      beforeSend?.()
       return send(url, { ...init, headers }, timeoutMs)
     }
     const first = await attempt(false)
@@ -103,7 +113,7 @@ export const createOneDriveFolder = (getToken: GetToken): CloudFolder => {
         throw error
       }
     },
-    write: async (name, text, tag) => {
+    write: async (name, text, tag, beforeSend) => {
       const query = tag === null ? '?@microsoft.graph.conflictBehavior=fail' : ''
       const response = await request(
         `${itemUrl(name)}:/content${query}`,
@@ -112,7 +122,7 @@ export const createOneDriveFolder = (getToken: GetToken): CloudFolder => {
           headers: { 'Content-Type': 'text/plain; charset=utf-8', ...(tag && { 'If-Match': tag }) },
           body: text,
         },
-        CONTENT_TIMEOUT_MS
+        { timeoutMs: CONTENT_TIMEOUT_MS, beforeSend }
       )
       return readItem(await response.json()).tag
     },

@@ -37,8 +37,9 @@ export class MemoryFolder implements CloudFolder {
     return { tag: file.tag, readText: async () => file.text }
   }
 
-  write = async (name: string, text: string, tag?: string | null) => {
+  write: CloudFolder['write'] = async (name, text, tag, beforeSend) => {
     await this.onWrite?.(name)
+    beforeSend?.()
     const current = this.files.get(name)
     if (tag !== undefined && (current?.tag ?? null) !== tag) throw new CloudError('changed')
     this.writes.push(name)

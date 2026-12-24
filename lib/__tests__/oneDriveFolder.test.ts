@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CloudError } from '@/lib/sync/cloudError'
 import { createOneDriveFolder } from '@/lib/sync/oneDriveFolder'
 
 const ITEM = {
@@ -57,6 +58,17 @@ describe('読む', () => {
 })
 
 describe('書く・消す', () => {
+  it('許可を受け取るのを待った後、送る直前に、やめられる', async () => {
+    const beforeSend = vi.fn(() => {
+      expect(getToken).toHaveBeenCalled()
+      throw new CloudError('changed')
+    })
+    await expect(folder.write('board.json', '本文', 'tag-1', beforeSend)).rejects.toMatchObject({
+      kind: 'changed',
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('読んだときから変わっていないときだけ書く', async () => {
     fetchMock.mockResolvedValueOnce(json({ ...ITEM, eTag: 'tag-2' }))
     expect(await folder.write('board.json', '本文', 'tag-1')).toBe('tag-2')

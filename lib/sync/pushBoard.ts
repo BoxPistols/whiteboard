@@ -12,8 +12,9 @@ import type { BoardAccess, RemoteBoard, SyncMemory } from './syncTypes'
 
 // 手元の変更をクラウドに送る。クラウドの変更を取り込んだ後に呼ぶ
 
-// 送ったファイルを、一覧に載せ直すときにも使う時間。使われないまま残すと、ほかの端末が片付ける
-const UPLOAD_LIFETIME_MS = 30 * 60 * 1000
+// 送ったファイルを、一覧に載せてよい時間。載せないまま残すと、ほかの端末が片付ける（UNUSED_LIFETIME_MS）。
+// 遅い回線でも一度に送り終えられるよう、それより少しだけ短くする
+const UPLOAD_LIFETIME_MS = 45 * 60 * 1000
 // 1ページごとに、一覧に残す前の版の数
 const MAX_PAST = 10
 
@@ -145,12 +146,17 @@ export const createPush = (folder: CloudFolder, access: BoardAccess, memory: Syn
     const isCurrent = tag !== null && toStableText(content) === toStableText(before)
     const board = isCurrent ? remote : nextCloudBoard(remote, content)
     // 端末が眠るなどして送り終えるまでに長くかかると、先に送った分は、片付けられていることがある。
-    // 送り直してから載せる
-    const files = filesOf(board)
-    if ([...uploads.values()].some((sent) => files.has(sent.file.file) && isExpired(sent))) {
-      throw new CloudError('changed')
+    // 送り直してから載せる。いまの一覧にもう載っているものは、片付けられない
+    const checkUploads = () => {
+      const listed = filesOf(remote)
+      const files = filesOf(board)
+      const isLate = (sent: Upload) =>
+        files.has(sent.file.file) && !listed.has(sent.file.file) && isExpired(sent)
+      if ([...uploads.values()].some(isLate)) throw new CloudError('changed')
     }
-    const nextTag = isCurrent ? tag : await folder.write(BOARD_FILE, JSON.stringify(board), tag)
+    const nextTag = isCurrent
+      ? tag
+      : await folder.write(BOARD_FILE, JSON.stringify(board), tag, checkUploads)
     uploads.clear()
 
     const ids = new Set([...pages, ...local.components].map(({ id }) => id))

@@ -55,14 +55,16 @@ export interface MergeSource {
 export const componentRev = ({ version, variants = [] }: ComponentDefinition): string =>
   toStableText([version, ...variants.map(({ id, name }) => [id, name])])
 
-// どちらも利用者の書いた文なので、両方で変えていたら続けて残す
+const paragraphsOf = (text: string): string[] => text.split(/\n{2,}/).filter(Boolean)
+
+// どちらも利用者の書いた文なので、両方で変えていたら、クラウドの文に、手元で足した段落を続ける
 const mergeNotes = (mine = '', base = '', theirs = ''): string => {
   if (mine === theirs || theirs === base) return mine
   if (mine === base) return theirs
-  // 片方に、もう片方の文がすべて入っていれば足りる（取り込んだ後、送る前にやり直したときなど）
-  if (mine.includes(theirs)) return mine
-  if (theirs.includes(mine)) return theirs
-  return [theirs, mine].filter(Boolean).join('\n\n')
+  // 取り込んだ後、送る前にやり直すことがあるため、クラウドにもある段落は重ねない
+  const known = new Set([...paragraphsOf(base), ...paragraphsOf(theirs)])
+  const added = paragraphsOf(mine).filter((paragraph) => !known.has(paragraph))
+  return [theirs, ...added].filter(Boolean).join('\n\n')
 }
 
 // 中身が、known のときのままか、それより古いか

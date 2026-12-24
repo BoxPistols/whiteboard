@@ -223,6 +223,33 @@ describe('両方で変えたとき', () => {
     expect(mac.page('ページ 1').notes).toBe('mac\n\ntablet')
   })
 
+  it('メモを取り込んだ後、送る前にもう片方がまた変えても、前の文を重ねない', async () => {
+    const { id } = mac.page('ページ 1')
+    mac.update(id, { notes: 'mac' })
+    tablet.update(id, { notes: 'tablet' })
+    await mac.sync()
+    folder.onWrite = async (name) => {
+      if (name !== 'board.json') return
+      folder.onWrite = null
+      mac.update(id, { notes: 'mac\n\nmac 2' })
+      await mac.sync()
+    }
+    await syncAll(tablet, mac)
+    expect(tablet.page('ページ 1').notes).toBe('mac\n\nmac 2\n\ntablet')
+    expect(mac.page('ページ 1').notes).toBe('mac\n\nmac 2\n\ntablet')
+  })
+
+  it('同じメモに、それぞれ段落を足したら、足した分だけを続ける。片方で消した段落は戻さない', async () => {
+    const { id } = mac.page('ページ 1')
+    mac.update(id, { notes: '消す\n\n残す' })
+    await syncAll(mac, tablet)
+    mac.update(id, { notes: '残す\n\nmac' })
+    tablet.update(id, { notes: '消す\n\n残す\n\ntablet' })
+    await syncAll(mac, tablet, mac)
+    expect(tablet.page('ページ 1').notes).toBe('残す\n\nmac\n\ntablet')
+    expect(mac.page('ページ 1').notes).toBe('残す\n\nmac\n\ntablet')
+  })
+
   it('片方で消したページを、もう片方で変えていたら残す', async () => {
     mac.add('B', 'b')
     await syncAll(mac, tablet)
@@ -508,6 +535,42 @@ describe('使わなくなったファイル', () => {
     folder.onWrite = null
     expect(folder.board.pages.every(({ file }) => folder.files.has(file))).toBe(true)
     await tablet.sync()
+    expect(tablet.texts).toEqual([['a'], ['b']])
+  })
+
+  it('一覧を送る直前に長く止まっても、片付けられたファイルを載せない', async () => {
+    await share()
+    mac.write('ページ 1', 'a')
+    const start = Date.now()
+    folder.onWrite = async (name) => {
+      if (name !== 'board.json') return
+      folder.onWrite = null
+      folder.now += 2 * HOUR
+      vi.spyOn(Date, 'now').mockReturnValue(start + 2 * HOUR)
+      // ほかの端末が、一覧を変えずにファイルだけを置き、別の端末が片付ける
+      await folder.write('page-22222222-2222-4222-8222-222222222222.json', '{}')
+      await tablet.sync()
+    }
+    await mac.sync()
+    expect(folder.files.has(folder.board.pages[0].file)).toBe(true)
+    await tablet.sync()
+    expect(tablet.texts).toEqual([['a']])
+  })
+
+  it('一覧を書けたのに返事だけが届かなかったときも、後で続きから送れる', async () => {
+    await share()
+    mac.write('ページ 1', 'a')
+    const { write } = folder
+    folder.write = async (name, ...rest) => {
+      const tag = await write(name, ...rest)
+      if (name === 'board.json') throw new CloudError('offline')
+      return tag
+    }
+    await expect(mac.sync()).rejects.toMatchObject({ kind: 'offline' })
+    folder.write = write
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * HOUR)
+    mac.add('B', 'b')
+    await syncAll(mac, tablet)
     expect(tablet.texts).toEqual([['a'], ['b']])
   })
 

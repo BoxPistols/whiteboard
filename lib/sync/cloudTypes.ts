@@ -61,8 +61,13 @@ export interface CloudFolder {
   // 無ければ null
   open: (name: string) => Promise<OpenedItem | null>
   // tag を渡すと、その内容から変わっていないときだけ書く。null は、まだ無いときだけ書く。
-  // 書いた後の tag を返す
-  write: (name: string, text: string, tag?: string | null) => Promise<string>
+  // 書いた後の tag を返す。beforeSend は、送る直前に呼ぶ。送らないときは、ここで例外を投げる
+  write: (
+    name: string,
+    text: string,
+    tag?: string | null,
+    beforeSend?: () => void
+  ) => Promise<string>
   list: () => Promise<CloudItem[]>
   // tag の内容から変わっていないときだけ消す
   remove: (name: string, tag: string) => Promise<void>
