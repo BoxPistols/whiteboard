@@ -6,7 +6,6 @@ const DRAWING_TAGS = new Set([
   'svg',
   'desc',
   'defs',
-  'style',
   'g',
   'path',
   'rect',
@@ -34,6 +33,8 @@ const DRAWING_TAGS = new Set([
   'feMergeNode',
 ])
 const SAFE_LINK = /^(#|data:image\/)/
+// 図の中の定義（グラデーションなど）ではなく、外部を指す url(...)
+const EXTERNAL_URL = /url\((?!\s*["']?#)/i
 // ほかのアプリから貼った文字に混ざることがある、XML に書けない文字
 // eslint-disable-next-line no-control-regex
 const FORBIDDEN_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g
@@ -42,7 +43,9 @@ const isDrawing = (element: Element): boolean =>
   element.namespaceURI === SVG_NAMESPACE && DRAWING_TAGS.has(element.localName)
 
 const isSafeAttribute = ({ localName, value }: Attr): boolean =>
-  !/^on/i.test(localName) && (localName !== 'href' || SAFE_LINK.test(value))
+  !/^on/i.test(localName) &&
+  (localName !== 'href' || SAFE_LINK.test(value)) &&
+  !EXTERNAL_URL.test(value)
 
 // 図だけにした SVG。取り除くものが無ければ、元のまま返す。SVG として読めないときは例外を投げる
 export const toSafeSvg = (svg: string): string => {

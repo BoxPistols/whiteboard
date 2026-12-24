@@ -80,6 +80,19 @@ describe('ページをボードに広げる', () => {
     expect(first.left).toBeCloseTo(100)
   })
 
+  it('枠の中に残った枠も外し、グループに入れた枠は、ふつうのグループにする', async () => {
+    const canvas = createBoard()
+    const box = { left: 0, top: 0, width: 10, height: 10, strokeWidth: 0 }
+    const inner = { type: 'activeSelection', ...box, left: -5, top: -5, objects: [rect('a')] }
+    const nested = { type: 'activeSelection', ...box, left: 100, objects: [inner, rect('b')] }
+    const group = { type: 'group', ...box, data: { id: 'g' }, objects: [inner] }
+    expect(await showPage(canvas, [nested, group])).toBe(0)
+    expect(canvas.getObjects().map((o) => o.type)).toEqual(['rect', 'rect', 'group'])
+    expect(canvas.getObjects().every((o) => !o.group)).toBe(true)
+    const [child] = (canvas.getObjects()[2] as fabric.Group).getObjects()
+    expect(child.type).toBe('group')
+  })
+
   it('以前の版の付箋は、文字がはみ出さない高さで開く', async () => {
     const canvas = createBoard()
     const bg = { type: 'rect', width: 180, height: 180, scaleY: 1.2, fill: '#FEF3B5' }

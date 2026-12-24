@@ -18,6 +18,7 @@ const COLOR_KEYS = new Set([
 ])
 // 色としては使わない書き方。画面の背景に使ったとき、外部の画像を読みに行かせられる
 const NOT_COLOR = /url\(|["'<\\]/i
+export const isSafeColor = (value: string): boolean => !NOT_COLOR.test(value)
 const NUMBER_KEYS = new Set([
   'left',
   'top',
@@ -69,7 +70,9 @@ const isSafeEntry = ([key, value]: [string, unknown], isInData: boolean): boolea
   if (IMAGE_KEYS.has(key) && !isRecord(value)) return isEmbeddedImage(value)
   // 線の形を、外部のファイルから読む指定
   if (key === 'sourcePath') return !value
-  if (COLOR_KEYS.has(key) && typeof value === 'string') return !NOT_COLOR.test(value)
+  // グループの中身。文字だと、fabric がその名前のファイルを読みに行く
+  if (key === 'objects' && !isInData && !Array.isArray(value)) return false
+  if (COLOR_KEYS.has(key) && typeof value === 'string') return isSafeColor(value)
   if (NUMBER_KEYS.has(key) && !isInData && !isRecord(value)) return isNumeric(value)
   return isSafeValue(value, isInData || key === 'data')
 }

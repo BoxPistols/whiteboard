@@ -139,11 +139,22 @@ export const cloneLayers = (layers: Layer[], idMap: Map<string, string>): Layer[
   }))
 }
 
+// 以前の版では、選択の枠ごと複製したものをグループに入れられた。枠のままだと、グループをほどいたときに
+// ボードに残り、選択を外すと中のものが別の所へ動くため、ふつうのグループにする
+const repairChild = (parent: SerializedObject, node: SerializedObject): SerializedObject => {
+  if (parent.type !== 'group' || node.type !== 'activeSelection') return node
+  return {
+    ...node,
+    type: 'group',
+    data: { ...node.data, id: node.data?.id ?? crypto.randomUUID() },
+  }
+}
+
 // 欠けているものを補う。文字ごとの書式が無い文字は、fabric では作れても書き出せない
 const repairNode = (node: SerializedObject): SerializedObject => ({
   ...(node.type === 'polygon' ? repairPolygon(node) : node),
   ...(node.type === 'textbox' && !node.styles && { styles: [] }),
-  ...(node.objects && { objects: node.objects.map(repairNode) }),
+  ...(node.objects && { objects: node.objects.map((o) => repairNode(repairChild(node, o))) }),
 })
 
 export const enliven = (objects: SerializedObject[]): Promise<fabric.Object[]> =>

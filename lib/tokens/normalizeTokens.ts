@@ -1,3 +1,4 @@
+import { isSafeColor } from '../editor/safeObject'
 import type { DesignToken, ModeId, Removable, TokensData, TokenValue } from './tokenTypes'
 import {
   createEmptyTokensData,
@@ -19,7 +20,8 @@ const isToken = (item: unknown): item is DesignToken => {
   return (
     isNamed(item) &&
     values.length > 0 &&
-    values.every((value) => typeof value === 'string' || typeof value === 'number')
+    // 色は、要素にも画面の背景にも使うため、要素の色と同じ決まりで調べる
+    values.every((v) => (typeof v === 'string' ? isSafeColor(v) : typeof v === 'number'))
   )
 }
 

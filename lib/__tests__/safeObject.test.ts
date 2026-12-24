@@ -37,6 +37,7 @@ describe('外から来た要素の検査', () => {
       rect({ type: 'text', text: '', path: rect({ fill: `url(${EXTERNAL})` }) }),
     ],
     ['グループの中', rect({ type: 'group', objects: [image(EXTERNAL)] })],
+    ['中身を外部から読むグループ', rect({ clipPath: rect({ type: 'group', objects: EXTERNAL }) })],
     ['数でない不透明度', rect({ opacity: '1"/><script>' })],
     [
       '部品の上書きの色',
@@ -132,7 +133,7 @@ describe('書き出す SVG', () => {
 
   it('ふつうの図は、1文字も変えない', () => {
     const drawing = svg(
-      `<style type="text/css"><![CDATA[a]]></style><g style="fill: url(#p)"><text xml:space="preserve"><tspan>&lt;b&gt; &amp; 日本語</tspan></text><image xlink:href="${EMBEDDED}"/></g>`
+      `<g style="fill: url(#p); stroke: url( '#p')"><text xml:space="preserve"><tspan>&lt;b&gt; &amp; 日本語</tspan></text><image xlink:href="${EMBEDDED}"/></g>`
     )
     expect(toSafeSvg(drawing)).toBe(drawing)
   })
@@ -140,10 +141,10 @@ describe('書き出す SVG', () => {
   it('スクリプトや、外部を開くものを取り除き、図は残す', () => {
     const safe = toSafeSvg(
       svg(
-        `<script>a()</script><foreignObject><b xmlns="http://www.w3.org/1999/xhtml"/></foreignObject><a xlink:href="javascript:a()"/><rect id="r" onload="a()" width="1"/><image xlink:href="${EXTERNAL}"/>`
+        `<script>a()</script><style>@import '${EXTERNAL}'</style><g style="fill: url( '${EXTERNAL}#p')"/><foreignObject><b xmlns="http://www.w3.org/1999/xhtml"/></foreignObject><a xlink:href="javascript:a()"/><rect id="r" onload="a()" width="1"/><image xlink:href="${EXTERNAL}"/>`
       )
     )
-    expect(safe).not.toMatch(/script|foreignObject|onload|<b|leak/)
+    expect(safe).not.toMatch(/script|style|foreignObject|onload|<b|leak/)
     expect(safe).toMatch(/<rect id="r" width="1"/)
   })
 

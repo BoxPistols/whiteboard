@@ -47,13 +47,13 @@ const createObject = async (node: SerializedObject): Promise<fabric.Object | nul
 }
 
 // 以前の版では、いくつか選んで複製したものが、選択の枠ごと1つの要素として残っている。
-// 枠を外して、中のものを1つずつにする
+// 枠を外して、中のものを1つずつにする（複製をくり返していると、枠の中にも枠がある）
 const unwrapSelection = (obj: fabric.Object): fabric.Object[] => {
   if (obj.type !== 'activeSelection') return [obj]
   const selection = obj as fabric.ActiveSelection
   const items = [...selection.getObjects()]
   selection.destroy()
-  return items
+  return items.flatMap(unwrapSelection)
 }
 
 // 読み取った内容をボードに広げる。壊れていて除いた要素の数を返す
