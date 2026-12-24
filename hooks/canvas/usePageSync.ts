@@ -93,6 +93,12 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       return keepUnsaved()
     }
 
+    // 読み込んでいる間に、すべて消すなどして、別の内容になっていないか
+    const isLatest = (page: Page): boolean => {
+      const latest = getState().pages.find((p) => p.id === page.id)
+      return !!latest && hasSameContent(latest, page)
+    }
+    // 途中でやめたときは loadedId が null のままになり、openCurrentPage が読み直す
     const loadPage = async (page: Page): Promise<void> => {
       const { id: pageId } = page
       // 読み取れないときは、いまの内容に触れる前にここで例外になる
@@ -109,14 +115,14 @@ export const usePageSync = (canvas: fabric.Canvas | null) => {
       setState({ openGroupIds: [], selectedLayerIds: [] })
       getState().setLayers(page.layers ?? [])
       const brokenCount = await showPage(canvas, content)
-      if (isDisposed) return
+      if (isDisposed || !isLatest(page)) return
       if (brokenCount > 0) getState().setLoadNotice('brokenObjects')
       // 読み込みで消えたり巻き戻ったりした背景を、いまの設定に戻す
       canvas.backgroundColor = getBoardColor(getState())
       // 部品の編集の途中なら、先に再開する。編集している部品の抜けた所が、並べ直しで詰まってしまうため
       if (!getState().componentEdit) getState().restoreComponentEdit()
       await getState().syncCanvasInstances()
-      if (isDisposed) return
+      if (isDisposed || !isLatest(page)) return
       getState().setLayers(reconcileLayers(canvas, getState().layers))
       getState().syncLayerOrder()
       // 初めて開くページや、前に見ていた場所に何も無いときは、全体が入るようにする

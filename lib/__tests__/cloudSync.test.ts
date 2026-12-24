@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { canvasOf, Device, MemoryFolder, textsOf } from '@/tests/cloudDevices'
 import type { ComponentDefinition } from '@/lib/components/componentTypes'
 import { CloudError } from '@/lib/sync/cloudError'
@@ -208,6 +208,21 @@ describe('両方で変えたとき', () => {
     expect(tablet.page('ページ 1').notes).toBe('mac のメモ\n\ntablet のメモ')
   })
 
+  it('メモを取り込んだ後にやり直しても、同じ文を重ねない', async () => {
+    mac.update(mac.page('ページ 1').id, { notes: 'mac' })
+    tablet.update(tablet.page('ページ 1').id, { notes: 'tablet' })
+    await mac.sync()
+    folder.onWrite = async (name) => {
+      if (name !== 'board.json') return
+      folder.onWrite = null
+      mac.add('B', 'b')
+      await mac.sync()
+    }
+    await syncAll(tablet, mac)
+    expect(tablet.page('ページ 1').notes).toBe('mac\n\ntablet')
+    expect(mac.page('ページ 1').notes).toBe('mac\n\ntablet')
+  })
+
   it('片方で消したページを、もう片方で変えていたら残す', async () => {
     mac.add('B', 'b')
     await syncAll(mac, tablet)
@@ -380,6 +395,54 @@ describe('読めないもの', () => {
     expect(mac.texts).toEqual([['tablet'], ['読めない']])
   })
 
+  it('受け取る直前に無くなったファイルも、足りないものとして扱う', async () => {
+    mac.write('ページ 1', '読めない')
+    mac.add('B', 'b')
+    await mac.sync()
+    const { file } = folder.board.pages[0]
+    const { open } = folder
+    folder.open = async (name) => {
+      const item = await open(name)
+      const readText = () => Promise.reject(new CloudError('missing'))
+      return item && name === file ? { ...item, readText } : item
+    }
+    await expect(tablet.sync()).rejects.toMatchObject({ kind: 'partial' })
+    expect(tablet.texts).toEqual([['はじめ'], ['b']])
+  })
+
+  it('手元で消した後に、ほかの端末が変えたページを読めなくても、クラウドからは消さない', async () => {
+    mac.setComponents([component('c1', 'ボタン', 1)])
+    await syncAll(mac, tablet)
+    tablet.add('C', 'c')
+    tablet.remove('ページ 1')
+    tablet.setComponents([])
+    mac.write('ページ 1', '読めない')
+    mac.setComponents([component('c1', 'ボタン', 5, 'y')])
+    await mac.sync()
+    const files = [folder.board.pages[0].file, folder.board.components[0].file]
+    const saved = files.map((file) => folder.files.get(file)!)
+    files.forEach((file) => folder.files.delete(file))
+    await expect(tablet.sync()).rejects.toMatchObject({ kind: 'partial' })
+    expect(folder.board.pages.map(({ name }) => name).sort()).toEqual(['C', 'ページ 1'])
+    expect(folder.board.components).toHaveLength(1)
+    files.forEach((file, i) => folder.files.set(file, saved[i]))
+    await tablet.sync()
+    expect(textsOf(tablet.page('ページ 1'))).toEqual(['読めない'])
+    expect(tablet.board.components).toEqual([component('c1', 'ボタン', 5, 'y')])
+  })
+
+  it('一覧のトークンが1つでも壊れていたら、消えたことにせず、書きもしない', async () => {
+    mac.setTokens(token('t1', 'color/a', '#111111'), token('t2', 'color/b', '#222222'))
+    await syncAll(mac, tablet)
+    const board = folder.files.get('board.json')!
+    const text = board.text.replace('"light":"#111111"', '"light":null')
+    folder.files.set('board.json', { ...board, text, tag: 'broken' })
+    tablet.write('ページ 1', 'tablet')
+    await expect(tablet.sync()).rejects.toMatchObject({ kind: 'failed' })
+    expect(tablet.board.tokens.tokens).toHaveLength(2)
+    expect(folder.files.get('board.json')?.text).toBe(text)
+  })
+
   it('壊れた一覧や、新しい版のアプリの一覧には書かない', async () => {
     mac.write('ページ 1', 'mac')
     const board = folder.files.get('board.json')!
@@ -411,9 +474,43 @@ describe('写真', () => {
     expect(folder.reads.filter((name) => name.startsWith('image-'))).toHaveLength(1)
     expect(tablet.texts[0]).toEqual([PHOTO, OTHER_PHOTO])
   })
+
+  it('写真の置き場所と同じ形の文字を書いていても、写真に変わらない', async () => {
+    mac.write('ページ 1', PHOTO)
+    await mac.sync()
+    const [name] = folder.board.pages[0].images
+    const text = `twb-image:${name}`
+    mac.write('ページ 1', PHOTO, text)
+    await syncAll(mac, tablet)
+    expect(tablet.texts).toEqual([[PHOTO, text]])
+  })
 })
 
 describe('使わなくなったファイル', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('送っている途中で長く止まっても、片付けられたファイルを一覧に載せない', async () => {
+    await share()
+    mac.write('ページ 1', 'a')
+    mac.add('B', 'b')
+    const start = Date.now()
+    let pageCount = 0
+    folder.onWrite = async (name) => {
+      if (name.startsWith('page-')) pageCount += 1
+      // 1枚目を置いた後で端末が眠り、2時間後に続きから送る
+      if (name.startsWith('page-') && pageCount === 2) {
+        folder.now += 2 * HOUR
+        vi.spyOn(Date, 'now').mockReturnValue(start + 2 * HOUR)
+      }
+      if (name === 'board.json') await tablet.sync()
+    }
+    await mac.sync()
+    folder.onWrite = null
+    expect(folder.board.pages.every(({ file }) => folder.files.has(file))).toBe(true)
+    await tablet.sync()
+    expect(tablet.texts).toEqual([['a'], ['b']])
+  })
+
   it('1時間より前の、どこからも使われていないものだけを消す', async () => {
     mac.write('ページ 1', PHOTO)
     await mac.sync()
@@ -497,16 +594,32 @@ describe('部品とトークン', () => {
     expect(tablet.board.tokens).toEqual(mac.board.tokens)
   })
 
-  it('両方で同じトークンを作ったら1つにまとめ、使っている要素も読み替える', async () => {
-    const withToken = (device: Device, id: string) => {
-      const { tokens } = device.board
-      device.board = {
-        ...device.board,
-        tokens: { ...tokens, tokens: [token(id, 'color/primary', '#112233')] },
-      }
+  it('別のコレクションに、同じ名前と値のトークンを足しても、1つにまとめない', async () => {
+    mac.setTokens(token('t1', 'color/primary', '#112233'))
+    await syncAll(mac, tablet)
+    const { tokens } = mac.board
+    const other = { ...token('t2', 'color/primary', '#112233'), collectionId: 'other' }
+    mac.board = {
+      ...mac.board,
+      tokens: {
+        ...tokens,
+        collections: [...tokens.collections, { id: 'other', name: '別の案', modeIds: [] }],
+        tokens: [...tokens.tokens, other],
+      },
     }
-    withToken(mac, 'from-mac')
-    withToken(tablet, 'from-tablet')
+    await syncAll(mac, tablet)
+    for (const device of [mac, tablet]) {
+      const places = device.board.tokens.tokens.map(({ id, collectionId }) => [id, collectionId])
+      expect(places).toEqual([
+        ['t1', 'default'],
+        ['t2', 'other'],
+      ])
+    }
+  })
+
+  it('両方で同じトークンを作ったら1つにまとめ、使っている要素も読み替える', async () => {
+    mac.setTokens(token('from-mac', 'color/primary', '#112233'))
+    tablet.setTokens(token('from-tablet', 'color/primary', '#112233'))
     const page = tablet.add('B', 'b')
     tablet.update(page.id, {
       canvasData: JSON.stringify({

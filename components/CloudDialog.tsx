@@ -75,7 +75,7 @@ export default function CloudDialog() {
   if (!isShown) return null
 
   const account = link?.isActive ? link.account : null
-  const needsSignIn = !account || (!!problem && SIGN_IN_PROBLEMS.includes(problem))
+  const needsSignIn = !account || isSigningIn || (!!problem && SIGN_IN_PROBLEMS.includes(problem))
   const signInLabel = account ? CLOUD_LABELS.signInAgain : CLOUD_LABELS.signIn
   return (
     <Dialog

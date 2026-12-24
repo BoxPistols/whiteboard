@@ -65,7 +65,8 @@ export const mergeCloudTokens = (
       collections: mergeItems(mine.collections, base.collections, theirs.collections),
       tokens: mergeItems(mine.tokens.filter(isShared), base.tokens, theirs.tokens),
     }),
-    { ...mine, tokens: mine.tokens.filter((token) => !isShared(token)) }
+    { ...mine, tokens: mine.tokens.filter((token) => !isShared(token)) },
+    { isPerCollection: true }
   )
   return { tokens: data, aliases }
 }

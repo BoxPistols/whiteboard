@@ -4,6 +4,7 @@ import MainMenu from '@/components/board/MainMenu'
 import { CLOUD_LABELS, CLOUD_PROBLEM_LABELS, FILE_LABELS, PANEL_LABELS } from '@/lib/editor/labels'
 import { isModalOpen } from '@/lib/editor/modals'
 import { useCanvasStore } from '@/lib/store'
+import type { CloudProblem } from '@/lib/sync/cloudError'
 import CloudDialog from '../CloudDialog'
 import CloudIndicator from '../CloudIndicator'
 
@@ -94,6 +95,15 @@ describe('同期の画面', () => {
     await waitForSignIn(LINK.account.name)
   })
 
+  it('サインインし直している間は、同期を押せない', async () => {
+    useCanvasStore.setState({ cloudProblem: 'expired' })
+    render(<CloudDialog />)
+    press(CLOUD_LABELS.signInAgain)
+    expect(screen.getByRole('button', { name: CLOUD_LABELS.signingIn })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: CLOUD_LABELS.syncNow })).toBeNull()
+    await waitForSignIn(LINK.account.name)
+  })
+
   it('同期をやめると、はじめの説明に戻る', async () => {
     render(<CloudDialog />)
     press(CLOUD_LABELS.signOut)
@@ -128,6 +138,21 @@ describe('止まっている印', () => {
     press(PANEL_LABELS.close)
     expect(mark()).toBeNull()
     act(() => useCanvasStore.setState({ cloudProblem: 'full' }))
+    expect(mark()).toHaveTextContent(CLOUD_PROBLEM_LABELS.full.title)
+  })
+
+  it('消した後に直って、また同じことが起きたら、もう一度出す', () => {
+    const show = (cloudProblem: CloudProblem | null) =>
+      act(() => useCanvasStore.setState({ cloudProblem }))
+    useCanvasStore.setState({ cloudProblem: 'full' })
+    render(<CloudIndicator />)
+    press(PANEL_LABELS.close)
+    // つながらない間は、直ったかどうかが分からない
+    show('offline')
+    show('full')
+    expect(mark()).toBeNull()
+    show(null)
+    show('full')
     expect(mark()).toHaveTextContent(CLOUD_PROBLEM_LABELS.full.title)
   })
 

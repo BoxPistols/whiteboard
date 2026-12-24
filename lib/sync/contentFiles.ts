@@ -1,3 +1,4 @@
+import { isCloudError } from './cloudError'
 import type { CloudFile, CloudFolder } from './cloudTypes'
 import { packImages, unpackImages } from './images'
 
@@ -40,8 +41,15 @@ export const writeContent = async (
   return { file, images: [...images.keys()] }
 }
 
-const readText = async (folder: CloudFolder, name: string): Promise<string | null> =>
-  (await (await folder.open(name))?.readText()) ?? null
+const readText = async (folder: CloudFolder, name: string): Promise<string | null> => {
+  try {
+    return (await (await folder.open(name))?.readText()) ?? null
+  } catch (error) {
+    // 開いてから中身を受け取るまでの間に、片付けられていることがある
+    if (isCloudError(error, 'missing')) return null
+    throw error
+  }
+}
 
 // ファイルが足りなければ null。前に置いた版（previous）が手元にあれば、同じ写真はそこから使う
 export const readContent = async (

@@ -21,7 +21,11 @@ export default function CloudIndicator() {
   const isSigningIn = useCanvasStore((s) => s.isCloudSigningIn)
   const signIn = useCanvasStore((s) => s.signInToCloud)
   const [closed, setClosed] = useState<CloudProblem | null>(null)
-  if (!problem || problem === closed || QUIET_PROBLEMS.includes(problem) || isDialogShown) {
+  const isQuiet = !!problem && QUIET_PROBLEMS.includes(problem)
+  // 直った後や、別の理由になった後に、また同じことが起きたら知らせる。
+  // つながらない間は、直ったかどうかが分からないため、消したままにする
+  if (closed && closed !== problem && !isQuiet) setClosed(null)
+  if (!problem || problem === closed || isQuiet || isDialogShown) {
     return null
   }
 

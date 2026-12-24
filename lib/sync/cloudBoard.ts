@@ -1,6 +1,7 @@
 import { isRecord } from '../editor/rawValue'
 import { normalizeTokensData, readTokensData } from '../tokens/normalizeTokens'
 import { createEmptyTokensData } from '../tokens/tokenConstants'
+import type { TokensData } from '../tokens/tokenTypes'
 import { CloudError } from './cloudError'
 import type { CloudBoard, CloudComponent, CloudFile, CloudPage } from './cloudTypes'
 
@@ -25,6 +26,17 @@ const isPage = (raw: unknown): raw is CloudPage =>
 const isComponent = (raw: unknown): raw is CloudComponent =>
   isEntry(raw) && typeof raw.version === 'number'
 
+// readTokensData は、壊れたものだけを除いて読む。1つでも除いていれば、読めなかったものとする
+const readAllTokens = (raw: unknown): TokensData | null => {
+  const data = readTokensData(raw)
+  if (!data || !isRecord(raw)) return null
+  const isComplete = (['modes', 'collections', 'tokens'] as const).every((key) => {
+    const items = raw[key]
+    return Array.isArray(items) && items.length === data[key].length
+  })
+  return isComplete ? data : null
+}
+
 const parse = (text: string): unknown => {
   try {
     return JSON.parse(text)
@@ -39,7 +51,7 @@ export const readCloudBoard = (text: string): CloudBoard => {
   if (!isRecord(raw) || typeof raw.format !== 'number') throw new CloudError('failed')
   if (raw.format > CLOUD_FORMAT) throw new CloudError('newer')
   const { format, rev, seq, lineage, pages, components } = raw
-  const tokens = readTokensData(raw.tokens)
+  const tokens = readAllTokens(raw.tokens)
   if (
     typeof rev !== 'string' ||
     typeof seq !== 'number' ||

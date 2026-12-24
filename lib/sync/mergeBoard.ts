@@ -59,6 +59,9 @@ export const componentRev = ({ version, variants = [] }: ComponentDefinition): s
 const mergeNotes = (mine = '', base = '', theirs = ''): string => {
   if (mine === theirs || theirs === base) return mine
   if (mine === base) return theirs
+  // 片方に、もう片方の文がすべて入っていれば足りる（取り込んだ後、送る前にやり直したときなど）
+  if (mine.includes(theirs)) return mine
+  if (theirs.includes(mine)) return theirs
   return [theirs, mine].filter(Boolean).join('\n\n')
 }
 

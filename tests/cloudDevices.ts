@@ -6,6 +6,7 @@ import type { CloudBoard, CloudFolder } from '@/lib/sync/cloudTypes'
 import type { LocalBoard } from '@/lib/sync/mergeBoard'
 import { createBoardSync } from '@/lib/sync/syncBoard'
 import { createEmptyTokensData } from '@/lib/tokens/tokenConstants'
+import type { DesignToken } from '@/lib/tokens/tokenTypes'
 
 // クラウドのフォルダと、それを使う端末の代わり
 
@@ -166,5 +167,9 @@ export class Device {
       if (!components.some((c) => c.id === id)) this.removedIds.add(id)
     })
     this.board = { ...this.board, components }
+  }
+
+  setTokens(...tokens: DesignToken[]): void {
+    this.board = { ...this.board, tokens: { ...this.board.tokens, tokens } }
   }
 }

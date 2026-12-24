@@ -42,9 +42,18 @@ const mergeNamed = <T extends TokenMode | TokenCollection>(
   }
 }
 
+interface MergeOptions {
+  // 同じ名前と値でも、コレクションが違えば別のトークンとして残す
+  isPerCollection?: boolean
+}
+
 // ほかのボードや、前に書き出した控えのトークンを、いまのトークンに加える。
 // 控えを読み込んだだけで、いまのページの見た目が変わらないよう、いまある値・名前・消した印は変えない
-export const mergeTokensData = (current: TokensData, raw: TokensData): TokenMerge => {
+export const mergeTokensData = (
+  current: TokensData,
+  raw: TokensData,
+  { isPerCollection = false }: MergeOptions = {}
+): TokenMerge => {
   const incoming = normalizeTokensData(raw)
   const visible = withoutRemoved(current)
   const modes = mergeNamed(current.modes, visible.modes, incoming.modes)
@@ -55,16 +64,20 @@ export const mergeTokensData = (current: TokensData, raw: TokensData): TokenMerg
   const added: DesignToken[] = []
   incoming.tokens.forEach((token) => {
     if (byId.has(token.id)) return
+    const collectionId = collections.ids.get(token.collectionId) ?? token.collectionId
     const same = token.isRemoved
       ? undefined
-      : visible.tokens.find((other) => isSameToken(other, token))
+      : visible.tokens.find(
+          (other) =>
+            isSameToken(other, token) && (!isPerCollection || other.collectionId === collectionId)
+        )
     if (same) {
       aliases.set(token.id, same.id)
       return
     }
     added.push({
       ...token,
-      collectionId: collections.ids.get(token.collectionId) ?? token.collectionId,
+      collectionId,
       values: Object.fromEntries(
         Object.entries(token.values).map(([id, value]) => [modes.ids.get(id) ?? id, value])
       ),

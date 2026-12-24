@@ -76,8 +76,12 @@ export const createBoardAccess = ({
         },
         () => place && resumeWriting(canvas, place)
       )
-      await Promise.all([showing, save(next)])
-      if (isInstanceStale) refreshInstances()
+      try {
+        await Promise.all([showing, save(next)])
+      } finally {
+        // 保存できなくても、部品はもう入れ替わっている
+        if (isInstanceStale) refreshInstances()
+      }
     },
   }
 }

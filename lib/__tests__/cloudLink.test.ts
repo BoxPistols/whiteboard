@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   forgetCloudLink,
   forgetRemovedIds,
@@ -15,6 +15,44 @@ const items = (...ids: string[]) => ids.map((id) => ({ id }))
 const removed = () => [...readRemovedIds()].sort()
 
 beforeEach(() => localStorage.clear())
+
+describe('localStorage に書けないとき', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    linkCloud(TARO)
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  const failToWrite = () => {
+    throw new DOMException('full', 'QuotaExceededError')
+  }
+  const block = () => vi.mocked(localStorage.setItem).mockImplementation(failToWrite)
+
+  it('つなげなかったことを伝え、前のつながりと、消した覚えは残す', () => {
+    trackRemovals(items('a'), [])
+    block()
+    expect(() => linkCloud(HANAKO)).toThrow(expect.objectContaining({ kind: 'unsaved' }))
+    expect(readCloudLink()?.account).toEqual(TARO)
+    expect(removed()).toEqual(['a'])
+  })
+
+  it('サインアウトは必ず効く', () => {
+    block()
+    pauseCloudLink()
+    expect(readCloudLink()?.isActive ?? false).toBe(false)
+  })
+
+  it('消した覚えは、次に書けるまで、この画面で覚えておく', () => {
+    vi.mocked(localStorage.setItem).mockImplementationOnce(failToWrite)
+    trackRemovals(items('a'), [])
+    expect(localStorage.getItem('twb-cloud-removed')).toBeNull()
+    expect(removed()).toEqual(['a'])
+    trackRemovals(items('b'), [])
+    expect(JSON.parse(localStorage.getItem('twb-cloud-removed') ?? '[]')).toEqual(['a', 'b'])
+    forgetRemovedIds(new Set(['a', 'b']))
+    expect(removed()).toEqual([])
+  })
+})
 
 describe('つながり', () => {
   it('同じアカウントでつなぎ直すと、続きからになる', () => {

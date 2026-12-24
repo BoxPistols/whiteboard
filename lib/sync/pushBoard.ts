@@ -1,7 +1,7 @@
 import type { ComponentDefinition } from '../components/componentTypes'
 import { isUntouchedPage } from '../editor/pageList'
 import type { Page } from '../storeHelpers'
-import { BOARD_FILE, imagesOf, nextCloudBoard } from './cloudBoard'
+import { BOARD_FILE, filesOf, imagesOf, nextCloudBoard } from './cloudBoard'
 import { CloudError } from './cloudError'
 import type { CloudBoard, CloudComponent, CloudFile, CloudFolder, CloudPage } from './cloudTypes'
 import { writeContent, type ContentKind } from './contentFiles'
@@ -21,6 +21,7 @@ interface Upload {
   file: CloudFile
   // このときに一緒に置いた写真
   added: string[]
+  // 送り始めた時刻
   at: number
 }
 
@@ -68,11 +69,12 @@ const createEntries = async <M extends { id: string }, C extends { id: string }>
     // 取り込めなかったものは、手元に残っている古い内容で上書きしない
     entries.push(known && skippedIds.has(item.id) ? known : await create(item, known))
   }
-  // 手元に無くても、消した覚えが無ければ、クラウドには残す
+  // 手元に無くても、消した覚えが無ければ、クラウドには残す。取り込めなかったものは、消した後に
+  // ほかの端末が変えたもののため、消した覚えがあっても残す
   return mergeLists<C, C, C>(
     { mine: entries, base: theirs, theirs },
     {
-      removedIds,
+      removedIds: new Set([...removedIds].filter((id) => !skippedIds.has(id))),
       isKept: () => false,
       isKeptInCloud: () => true,
       merge: (entry, _base, known) => (entry ? [entry] : known ? [known] : []),
@@ -94,6 +96,8 @@ export const createPush = (folder: CloudFolder, access: BoardAccess, memory: Syn
   // 送ったファイル。中身の版ごと。ほかの端末と重なって合わせ直すときに、送り直さずに使う
   const uploads = new Map<string, Upload>()
 
+  const isExpired = ({ at }: Upload) => Date.now() - at >= UPLOAD_LIFETIME_MS
+
   // images は、いまの一覧で使われていて、必ず置いてある写真
   const createSend =
     (images: Set<string>): Send =>
@@ -102,13 +106,14 @@ export const createPush = (folder: CloudFolder, access: BoardAccess, memory: Syn
       const sent = uploads.get(key)
       const isUsable =
         sent &&
-        Date.now() - sent.at < UPLOAD_LIFETIME_MS &&
+        !isExpired(sent) &&
         sent.file.images.every((name) => images.has(name) || sent.added.includes(name))
       if (isUsable) return sent.file
       const before = new Set(images)
+      const at = Date.now()
       const file = await writeContent(folder, kind, content, images)
       const added = file.images.filter((name) => !before.has(name))
-      uploads.set(key, { file, added, at: Date.now() })
+      uploads.set(key, { file, added, at })
       return file
     }
 
@@ -139,6 +144,12 @@ export const createPush = (folder: CloudFolder, access: BoardAccess, memory: Syn
     const before = { pages: remote.pages, components: remote.components, tokens: remote.tokens }
     const isCurrent = tag !== null && toStableText(content) === toStableText(before)
     const board = isCurrent ? remote : nextCloudBoard(remote, content)
+    // 端末が眠るなどして送り終えるまでに長くかかると、先に送った分は、片付けられていることがある。
+    // 送り直してから載せる
+    const files = filesOf(board)
+    if ([...uploads.values()].some((sent) => files.has(sent.file.file) && isExpired(sent))) {
+      throw new CloudError('changed')
+    }
     const nextTag = isCurrent ? tag : await folder.write(BOARD_FILE, JSON.stringify(board), tag)
     uploads.clear()
 

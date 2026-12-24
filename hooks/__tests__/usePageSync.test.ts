@@ -999,6 +999,34 @@ describe('クラウドとの同期で入れ替えるとき', () => {
     await failed
   })
 
+  it('保存できなくても、入れ替えた部品は、置いてあるものにも反映する', async () => {
+    await open()
+    const { syncCanvasInstances } = store()
+    const sync = vi.fn().mockResolvedValue(undefined)
+    useCanvasStore.setState({ syncCanvasInstances: sync })
+    vi.mocked(savePagesToDB).mockRejectedValueOnce(new Error('full'))
+    const components = [{ id: 'c1', name: '部品', version: 2 } as ComponentDefinition]
+    const task = access().replace({ ...access().read()!, components }, new Map())
+    const failed = expect(task).rejects.toMatchObject({ kind: 'unsaved' })
+    await wait(SAVE_DELAY_MS * 2)
+    await failed
+    expect(sync).toHaveBeenCalled()
+    useCanvasStore.setState({ syncCanvasInstances })
+  })
+
+  it('開き直している間にすべて消したら、消した内容は戻らない', async () => {
+    useCanvasStore.setState({ pages: [pageWith('page-1', 'mine')], currentPageId: 'page-1' })
+    await open()
+    const task = access().replace(boardWith([pageWith('page-1', 'theirs')]), new Map())
+    store().resetAll()
+    await wait(0)
+    await task
+    expect(ids()).toEqual([])
+    canvas.add(createShape('added'))
+    await wait(SAVE_DELAY_MS * 2)
+    expect(savedIds('page-1')).toEqual(['added'])
+  })
+
   it('ボードを閉じたら、渡さない', async () => {
     const view = await open()
     view.unmount()

@@ -1,5 +1,6 @@
 import { readJson, removeItem, writeJson } from '../dom/safeStorage'
 import { isRecord } from '../editor/rawValue'
+import { CloudError } from './cloudError'
 import type { CloudAccount } from './cloudTypes'
 
 // このブラウザのボードが、どのアカウントのクラウドとつながっているか。
@@ -24,8 +25,9 @@ export const readCloudLink = (): CloudLink | null => {
   return { id: raw.id, account: { id, name }, isActive: raw.isActive === true }
 }
 
+// 保存できなければ、つながったことにしない（同期のたびに、保存した記録を見るため）
 const writeCloudLink = (link: CloudLink): CloudLink => {
-  writeJson(CLOUD_LINK_KEY, link)
+  if (writeJson(CLOUD_LINK_KEY, link)) throw new CloudError('unsaved')
   return link
 }
 
@@ -33,31 +35,47 @@ const writeCloudLink = (link: CloudLink): CloudLink => {
 export const linkCloud = (account: CloudAccount): CloudLink => {
   const link = readCloudLink()
   if (link?.account.id === account.id) return writeCloudLink({ ...link, account, isActive: true })
-  removeItem(REMOVED_KEY)
-  return writeCloudLink({ id: crypto.randomUUID(), account, isActive: true })
-}
-
-export const pauseCloudLink = (): void => {
-  const link = readCloudLink()
-  if (link) writeCloudLink({ ...link, isActive: false })
+  const next = writeCloudLink({ id: crypto.randomUUID(), account, isActive: true })
+  clearRemovedIds()
+  return next
 }
 
 // つながりを忘れる。手元を空にする前に呼ばないと、消したものとしてクラウドからも消してしまう
 export const forgetCloudLink = (): void => {
   removeItem(CLOUD_LINK_KEY)
-  removeItem(REMOVED_KEY)
+  clearRemovedIds()
+}
+
+export const pauseCloudLink = (): void => {
+  const link = readCloudLink()
+  if (!link) return
+  try {
+    writeCloudLink({ ...link, isActive: false })
+  } catch {
+    // 止めたことを書けないときも、同期は必ず止める
+    forgetCloudLink()
+  }
 }
 
 // --- 手元で消したもの ---
 
-export const readRemovedIds = (): Set<string> => {
-  const raw = readJson(REMOVED_KEY)
-  return new Set(Array.isArray(raw) ? raw.filter((id) => typeof id === 'string') : [])
+// localStorage に書けなかった分。次に書けるまで、この画面で覚えておく
+let unsavedRemovedIds: ReadonlySet<string> = new Set()
+
+const clearRemovedIds = (): void => {
+  unsavedRemovedIds = new Set()
+  removeItem(REMOVED_KEY)
 }
 
-const writeRemovedIds = (ids: Set<string>): void => {
-  if (ids.size > 0) writeJson(REMOVED_KEY, [...ids])
-  else removeItem(REMOVED_KEY)
+export const readRemovedIds = (): Set<string> => {
+  const raw = readJson(REMOVED_KEY)
+  const saved = Array.isArray(raw) ? raw.filter((id) => typeof id === 'string') : []
+  return new Set([...saved, ...unsavedRemovedIds])
+}
+
+const writeRemovedIds = (ids: ReadonlySet<string>): void => {
+  if (ids.size === 0) return clearRemovedIds()
+  unsavedRemovedIds = writeJson(REMOVED_KEY, [...ids]) ? ids : new Set()
 }
 
 export const forgetRemovedIds = (ids: ReadonlySet<string>): void => {

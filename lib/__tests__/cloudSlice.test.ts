@@ -101,6 +101,22 @@ describe('サインイン', () => {
   })
 })
 
+describe('つながりを保存できないとき', () => {
+  it('つながったことにせず、理由を見せる', async () => {
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined)
+    vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    await signInAs(TARO)
+    expect(store()).toMatchObject({
+      cloudLink: null,
+      cloudProblem: 'unsaved',
+      showCloudDialog: true,
+      notice: null,
+    })
+  })
+})
+
 describe('同期', () => {
   beforeEach(() => signInAs(TARO))
 
