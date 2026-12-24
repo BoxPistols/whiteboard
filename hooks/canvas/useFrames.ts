@@ -8,7 +8,7 @@ import { isConnector } from '@/lib/connectors/connectors'
 import { frameLayerAt, getLayerTree } from '@/lib/editor/layerTree'
 import { selectedObjectsOf } from '@/lib/editor/objectProps'
 import { SELECTION_COLOR } from '@/lib/editor/uiColors'
-import { findDropLine } from '@/lib/frames/boardLayout'
+import { findDropLine, markDrawn } from '@/lib/frames/boardLayout'
 import { drawFrameTitles } from '@/lib/frames/frameTitle'
 import { getFollowers } from '@/lib/frames/followers'
 import { isFrame, settledParentIdFor } from '@/lib/frames/frames'
@@ -74,6 +74,8 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
     let dropFrame: fabric.Object | null = null
     let dropLine: [Point2D, Point2D] | null = null
     let lead: fabric.Object | undefined
+    // 端を引く前の線が、要素につながっていたか
+    let wasConnected = false
 
     const setDropFrame = (frame: fabric.Object | null, moving: fabric.Object[] = []) => {
       dropFrame = frame
@@ -90,6 +92,7 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
       followers = []
       lead = undefined
       setDropFrame(null)
+      wasConnected = !!transform && isConnector(transform.target)
       if (!transform || transform.action !== 'drag') return
       const { layers } = useCanvasStore.getState()
       const moving = selectedObjectsOf(transform.target)
@@ -115,8 +118,16 @@ export const useFrames = (canvas: fabric.Canvas | null) => {
 
     const handleModified = ({ target, transform }: CanvasEvent) => {
       finish()
-      const { settleFrames, isUndoRedoAction } = useCanvasStore.getState()
+      const { layers, settleFrames, isUndoRedoAction } = useCanvasStore.getState()
       if (isUndoRedoAction) return
+      // 端を引いてつながりを外した線は、そこに新しく引いたときと同じに扱う（並びに割り込ませない）
+      // （詳細設定やキーで変えたときは transform が無い。そのときの対象は、前に端を引いた線とは限らない）
+      const isEndMoved = !!transform && transform.action !== 'drag' && wasConnected
+      if (target && isEndMoved && !isConnector(target)) {
+        markDrawn(canvas, layers, [target])
+        settleFrames([target], target)
+        return
+      }
       const isDragged = !!target && transform?.action === 'drag'
       settleFrames(isDragged ? selectedObjectsOf(target) : [], isDragged ? lead : undefined)
     }

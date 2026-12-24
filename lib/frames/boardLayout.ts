@@ -2,9 +2,9 @@ import type { fabric } from 'fabric'
 import { idSetOf } from '../canvas/objectLists'
 import type { Layer } from '@/types'
 import { isConnector } from '../connectors/connectors'
-import { getSceneBox, moveInScene, unionBoxes } from '../geometry/absolute'
+import { getSceneBox, moveInScene, unionBoxes, type SceneBox } from '../geometry/absolute'
 import type { Point2D } from '../geometry/linear'
-import { getOpenContents, getOpenGroupIds } from '../groups/groupEditing'
+import { getOpenContents, getOutermostGroup } from '../groups/groupEditing'
 import {
   arrange,
   findLayoutIndex,
@@ -40,8 +40,11 @@ export const readContents = (canvas: fabric.StaticCanvas, members: fabric.Object
   const opened = new Set(getOpenContents(canvas))
   const contents = members.filter((o) => opened.has(o))
   const placed = members.filter((o) => !opened.has(o) && !isConnector(o))
-  const [groupId = ''] = getOpenGroupIds(canvas)
-  const carrierOf = createCarrierLookup([...placed, ...contents])
+  const outermost = getOutermostGroup(canvas)
+  const groupId = outermost?.data?.id ?? ''
+  // 書き込みだけをまとめたグループは、開いている間も、載っている要素に載せたままにする
+  const markGroup = contents.length > 0 && outermost?.data?.markOf ? outermost : null
+  const carrierOf = createCarrierLookup([...placed, ...contents, ...(markGroup ? [markGroup] : [])])
   const isOnOpenGroup = (o: fabric.Object) => !!groupId && o.data?.markOf === groupId
   const itemOf = new Map<fabric.Object, BoardItem>()
   const items = placed
@@ -56,18 +59,22 @@ export const readContents = (canvas: fabric.StaticCanvas, members: fabric.Object
       itemOf.set(o, item)
       return item
     })
-  const group = contents.length > 0 && {
-    id: groupId,
-    objects: contents,
-    box: unionBoxes(contents.map(getSceneBox)),
-    isHidden: false,
-  }
+  const groupCarrier = markGroup && carrierOf(markGroup)
+  const carrierItem = groupCarrier ? itemOf.get(groupCarrier) : undefined
+  const group = contents.length > 0 &&
+    !carrierItem && {
+      id: groupId,
+      objects: contents,
+      box: unionBoxes(contents.map(getSceneBox)),
+      isHidden: false,
+    }
   if (group) contents.forEach((o) => itemOf.set(o, group))
   const marks = placed.flatMap((mark) => {
     const carrier = carrierOf(mark)
     const item = carrier ? itemOf.get(carrier) : group && isOnOpenGroup(mark) && group
     return item ? [{ mark, item }] : []
   })
+  if (carrierItem) marks.push(...contents.map((mark) => ({ mark, item: carrierItem })))
   return { items: group ? [...items, group] : items, marks }
 }
 
@@ -214,8 +221,31 @@ export const markDrawn = (
     })
 }
 
-// 引いて動かしたり、貼ったりした書き込みを、離した所の要素に載せ替える。ほかの要素の上でなければ、
-// 同じフレームの中で動かしたものは元の要素に載せたまま、よそから来たもの（arrived）は並びに入れる
+// 並べる向きで見て、重なっているか
+const overlapsAlong = (direction: LayoutDirection, a: SceneBox, b: SceneBox): boolean =>
+  direction === 'row'
+    ? a.left < b.left + b.width && b.left < a.left + a.width
+    : a.top < b.top + b.height && b.top < a.top + a.height
+
+// 書き込みを離したとき、載る要素。同じフレームの中で動かしたものは、元の要素と並べる向きで重なっていれば、
+// 載せたままにする（下線を少し下げただけで、並びに割り込ませない）。
+// 要素の間に置いた区切りの線など、どれにも載らないものは、並びに入れる
+const findDropCarrier = (
+  mark: fabric.Object,
+  others: fabric.Object[],
+  direction: LayoutDirection,
+  isArriving: boolean
+): fabric.Object | undefined => {
+  const box = getSceneBox(mark)
+  const carrier = findCarrier(box, others, getSceneBox)
+  if (carrier || isArriving) return carrier
+  const current = createCarrierLookup([...others, mark])(mark)
+  const isKept =
+    current && (current.visible === false || overlapsAlong(direction, getSceneBox(current), box))
+  return isKept ? current : undefined
+}
+
+// 引いて動かしたり、貼ったりした書き込みを、離した所の要素に載せ替える。arrived は、よそから来たもの
 export const remarkMoved = (
   canvas: fabric.StaticCanvas,
   layers: Layer[],
@@ -229,13 +259,13 @@ export const remarkMoved = (
     .getObjects()
     .filter((o) => isFrame(o) && !!o.data?.layout)
     .forEach((frame) => {
+      const { direction } = frame.data!.layout!
       const members = getFrameMembers(canvas, layers, frame)
       marks
         .filter((o) => members.includes(o) && (arrived.has(o) || !!o.data?.markOf))
         .forEach((mark) => {
           const others = members.filter((o) => !moved.includes(o))
-          const carrier = findCarrier(getSceneBox(mark), others, getSceneBox)
-          if (carrier || arrived.has(mark)) setCarrier(mark, carrier)
+          setCarrier(mark, findDropCarrier(mark, others, direction, arrived.has(mark)))
         })
     })
 }
@@ -314,10 +344,11 @@ export const findDropLine = (
   const layout = frame.data?.layout
   if (!layout || isConnector(lead)) return null
   const members = getFrameMembers(canvas, layers, frame)
-  if (readContents(canvas, members).marks.some(({ mark }) => mark === lead)) return null
-  // よそから持ってきた書き込みは、要素の上で離すと、その要素に載る
-  const isArriving = canBeMark(lead) && !members.includes(lead)
-  if (isArriving && findCarrier(getSceneBox(lead), members, getSceneBox)) return null
+  // 書き込みは、要素の上で離すと、その要素に載る
+  const isArriving = !members.includes(lead)
+  const others = members.filter((o) => !moving.includes(o))
+  const canMark = canBeMark(lead) && (isArriving || !!lead.data?.markOf)
+  if (canMark && findDropCarrier(lead, others, layout.direction, isArriving)) return null
   const movingIds = idSetOf(moving)
   const placed = readSortedItems(canvas, layers, frame, layout).filter(
     ({ id, isHidden }) => !isHidden && !movingIds.has(id)

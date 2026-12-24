@@ -5,16 +5,19 @@ import type { CanvasStore } from '../store'
 import { relinkConnectors } from '../connectors/connectors'
 import { tidyStack } from '../editor/boardStack'
 import {
+  ancestorsOf,
   canContain,
   childrenOf,
   getLayerTree,
   isExpanded,
+  type LayerTree,
   parentOf,
   pickOutermost,
 } from '../editor/layerTree'
 import { applyLock } from '../editor/lock'
+import { getLooseMarksOn, getMarksOn } from '../frames/followers'
 import { syncContainers } from '../groups/containers'
-import { getGroupMembers } from '../groups/groupEditing'
+import { getGroupMembers, getOpenContents } from '../groups/groupEditing'
 import { markDirty } from '../label/shapeLabel'
 import {
   persistLayersToStorage,
@@ -73,6 +76,15 @@ const createFolderLayer = (layers: Layer[], name?: string, parentId?: string | n
   }
 }
 
+// 載っている要素と一緒に隠したときは、次に一緒に出せるように印を付ける
+const setObjectVisible = (obj: fabric.Object, visible: boolean, isWithCarrier = false) => {
+  obj.visible = visible
+  const { isHiddenWithCarrier: _flag, ...data } = obj.data ?? {}
+  if (obj.data) obj.data = isWithCarrier && !visible ? { ...data, isHiddenWithCarrier: true } : data
+}
+
+const isFrameLayer = (layer: Layer): boolean => layer.type === 'SECTION'
+
 // 変わらないレイヤーは同じ参照のまま返す（何も変えなかったときに、履歴を増やさないため）
 const withParent = (layer: Layer, parentId: string | null): Layer =>
   (layer.parentId ?? null) === parentId ? layer : { ...layer, parentId: parentId ?? undefined }
@@ -123,11 +135,55 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     commit(get().layers, action)
   }
 
+  // レイヤーとその子孫の要素に載っている書き込み
+  const getMarksOnBranches = (rootIds: string[]): fabric.Object[] => {
+    const { fabricCanvas: canvas, layers } = get()
+    if (!canvas) return []
+    const branches = new Set(rootIds.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
+    const ids = layers.filter((l) => branches.has(l.id)).map((l) => l.objectId)
+    const roots = new Set(ids.flatMap((id) => findFabricObject(canvas, id) ?? []))
+    const marks = new Set([...getMarksOn(canvas, layers, roots), ...getLooseMarksOn(canvas, roots)])
+    return [...marks].filter((o) => !roots.has(o))
+  }
+
+  // 書き込みをまとめたグループを開いていれば、グループごと隠せるように閉じる
+  const closeMarkGroupsOn = (rootIds: string[]) => {
+    const { fabricCanvas: canvas } = get()
+    const opened = canvas ? getOpenContents(canvas) : []
+    if (getMarksOnBranches(rootIds).some((o) => opened.includes(o))) get().exitAllGroups()
+  }
+
+  // targets を parentId の中へ移すとき、一緒に移す書き込み。別のフレームへ移すときに残すと、
+  // ほかの要素の間に並んだり、離れた所に浮いたりする
+  const getMovingMarks = (tree: LayerTree, targets: Layer[], parentId: string | null): Layer[] => {
+    // グループの中のものも、そのグループの入っているフレームのものとして数える
+    const frameOf = (id: string | null | undefined) => {
+      const container = id ? tree.byId.get(id) : undefined
+      return container && [container, ...ancestorsOf(tree, container)].find(isFrameLayer)
+    }
+    const leaving = targets.filter((l) => frameOf(l.parentId) !== frameOf(parentId))
+    const marks = getMarksOnBranches(leaving.map((l) => l.id))
+    const ids = new Set(marks.map((o) => o.data?.id))
+    const parent = parentId ? tree.byId.get(parentId) : undefined
+    return get().layers.filter(
+      (l) =>
+        ids.has(l.objectId) && !targets.includes(l) && (!parentId || canContain(tree, parent, l))
+    )
+  }
+
   const deselectHidden = (canvas: fabric.Canvas, objects: fabric.Object[]) => {
     const active = canvas.getActiveObject()
     if (active && objects.some((o) => o === active || o.group === active)) {
       canvas.discardActiveObject()
     }
+  }
+
+  // 開いているグループは、ボードには中身しか無い。グループ自体にも変更が当たるよう、先に閉じる
+  const closeGroupsIn = (rootIds: string[]) => {
+    const { openGroupIds, layers } = get()
+    const ids = new Set(rootIds.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
+    const isOpen = (l: Layer) => ids.has(l.id) && openGroupIds.includes(l.objectId)
+    if (layers.some(isOpen)) get().exitAllGroups()
   }
 
   // レイヤーとその子孫に、キャンバス上の要素への変更をまとめて行う
@@ -138,15 +194,9 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
     isDeselected: boolean,
     action: string
   ) => {
-    const idsIn = (layers: Layer[]) =>
-      new Set(rootIds.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
-    // 開いているグループは、ボードには中身しか無い。グループ自体にも当たるよう、先に閉じる
-    const { openGroupIds } = get()
-    const targets = idsIn(get().layers)
-    const isOpenTarget = (l: Layer) => targets.has(l.id) && openGroupIds.includes(l.objectId)
-    if (get().layers.some(isOpenTarget)) get().exitAllGroups()
+    closeGroupsIn(rootIds)
     const { fabricCanvas: canvas, layers } = get()
-    const ids = idsIn(layers)
+    const ids = new Set(rootIds.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
     if (canvas) {
       const objects = layers
         .filter((l) => ids.has(l.id))
@@ -176,7 +226,13 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
       const removed = new Set(ids.flatMap((id) => [id, ...getDescendantIds(id, layers)]))
       const targets = layers.filter((l) => removed.has(l.id))
       const objectIds = new Set(targets.map((l) => l.objectId))
-      let rest = layers.filter((l) => !removed.has(l.id))
+      // 一緒に隠した書き込みは、載っていた要素が無くなると出す機会が無いため、ここで出す
+      const marks = getMarksOnBranches(ids).filter((o) => o.data?.isHiddenWithCarrier)
+      marks.forEach((o) => setObjectVisible(o, true))
+      const markIds = new Set(marks.map((o) => o.data?.id))
+      let rest = layers
+        .filter((l) => !removed.has(l.id))
+        .map((l) => (markIds.has(l.objectId) ? withVisible(l, true) : l))
       if (canvas) {
         // 削除前にactiveを破棄し、stale な activeSelection を残さない
         canvas.discardActiveObject()
@@ -214,14 +270,24 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
       const layer = get().layers.find((l) => l.id === id)
       if (layer) get().setLayersLocked([id], !layer.locked)
     },
-    setLayersVisible: (ids, visible) =>
+    setLayersVisible: (ids, visible) => {
+      closeGroupsIn(ids)
+      closeMarkGroupsOn(ids)
+      // 上の書き込みだけが残ると、詰めて並んだとなりの要素の上に見える。
+      // 出すときは、一緒に隠したものだけを出す（先に隠してあった書き込みは、隠したままにする）
+      const marks = getMarksOnBranches(ids).filter((o) =>
+        visible ? o.data?.isHiddenWithCarrier : o.visible !== false
+      )
+      const markIds = new Set(marks.map((o) => o.data?.id))
+      const markLayers = get().layers.filter((l) => markIds.has(l.objectId))
       updateBranches(
-        ids,
+        [...ids, ...markLayers.map((l) => l.id)],
         (l) => withVisible(l, visible),
-        (obj) => (obj.visible = visible),
+        (obj) => setObjectVisible(obj, visible, marks.includes(obj)),
         !visible,
         'visibility'
-      ),
+      )
+    },
     setLayersLocked: (ids, locked) =>
       updateBranches(
         ids,
@@ -245,14 +311,15 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
       get().exitAllGroups()
       const { layers } = get()
       const tree = getLayerTree(layers)
-      const moved = pickOutermost(tree, ids)
+      const targets = pickOutermost(tree, ids)
       const parent = targetParentId ? tree.byId.get(targetParentId) : undefined
-      if (moved.length === 0) return
-      if (targetParentId && !moved.every((l) => canContain(tree, parent, l))) return
+      if (targets.length === 0) return
+      if (targetParentId && !targets.every((l) => canContain(tree, parent, l))) return
+      const moved = [...getMovingMarks(tree, targets, targetParentId), ...targets]
       const isStaying = (l: Layer) => !moved.includes(l)
       const rest = layers.filter(isStaying)
-      const siblings = childrenOf(tree, targetParentId).filter(isStaying)
-      const next = targetIndex < 0 ? undefined : siblings[targetIndex]
+      const siblings = childrenOf(tree, targetParentId).filter((l) => !targets.includes(l))
+      const next = targetIndex < 0 ? undefined : siblings.slice(targetIndex).find(isStaying)
       rest.splice(
         next ? rest.indexOf(next) : rest.length,
         0,
@@ -297,7 +364,8 @@ export const createLayersSlice: StateCreator<CanvasStore, [], [], LayersSlice> =
       const parent = parentOf(tree, anchor)
       const isAllowed = !parent || targets.every((l) => canContain(tree, parent, l))
       const folder = createFolderLayer(layers, name, isAllowed ? parent?.id : null)
-      const moved = new Set(targets)
+      const marks = getMovingMarks(tree, targets, folder.parentId ?? null)
+      const moved = new Set([...marks, ...targets])
       const next = layers.map((l) => (moved.has(l) ? withParent(l, folder.id) : l))
       next.splice(layers.indexOf(anchor), 0, folder)
       rearrange(next, 'group into folder')

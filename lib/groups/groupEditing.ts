@@ -55,6 +55,10 @@ export const getOpenContents = (canvas: fabric.StaticCanvas): fabric.Object[] =>
   return outermost ? membersOf(canvas.getObjects(), outermost) : []
 }
 
+// 開いている、いちばん外側のグループ。開いている間は、ボードには中身しか無い
+export const getOutermostGroup = (canvas: fabric.StaticCanvas): fabric.Group | undefined =>
+  stackOf(canvas)[0]?.group
+
 // グループか部品の中を編集していて、中身がボードに直接並んでいるか
 export const isEditingInside = (canvas: fabric.StaticCanvas): boolean =>
   !!currentSession(canvas) || outsideIds.has(canvas)

@@ -537,6 +537,218 @@ describe('並べた要素の上に描いた線', () => {
     layoutPlaced(instance)
     expect(leftOf(line) - leftOf(carrier)).toBeCloseTo(before)
   })
+
+  const settle = (lead: fabric.Object, ...others: fabric.Object[]) =>
+    store().settleFrames([lead, ...others], lead)
+  const moveBy = (obj: fabric.Object, dx: number, dy = 0) => {
+    obj.set({ left: (obj.left ?? 0) + dx, top: (obj.top ?? 0) + dy })
+    obj.setCoords()
+  }
+
+  it('フレームと外の要素を一緒に動かしても、中身はフレームに入ったまま', () => {
+    const frame = setupFrame(['a', 'b'])
+    drawOn('b')
+    const box = board.shape('outside', { left: 40, top: 800, width: 80, height: 60 })
+    const parents = () => store().layers.map((l) => [l.objectId, l.parentId])
+    const before = parents()
+    for (const obj of board.canvas.getObjects()) moveBy(obj, 0, 50)
+    settle(box, frame)
+    expect(parents()).toEqual(before)
+    settle(frame, box)
+    expect(parents()).toEqual(before)
+    expect(frame.data?.layoutOrder).toEqual(['a', 'b'])
+  })
+
+  it('書き込みだけのグループは、開いて中を動かしても、要素の間に入らない', () => {
+    const frame = setupFrame(['a', 'b'])
+    const marks = [drawOn('b'), drawOn('b')]
+    selectObjects(board.canvas, marks)
+    store().groupSelection()
+    const group = board.canvas.getObjects().find((o) => o.type === 'group')!
+    const before = offsetOf(group, 'b')
+    store().enterGroup(group)
+    expect(store().openGroupIds).toHaveLength(1)
+    store().settleFrames()
+    expect(frame.data?.layoutOrder).toEqual(['a', 'b'])
+    store().exitAllGroups()
+    const closed = board.canvas.getObjects().find((o) => o.type === 'group')!
+    expect(frame.data?.layoutOrder).toEqual(['a', 'b'])
+    expect(offsetOf(closed, 'b')).toBeCloseTo(before)
+  })
+
+  it('書き込みだけの部品は、中身の編集を終えても、やめても、載っている要素から離れない', async () => {
+    const frame = setupFrame(['a', 'b'])
+    selectObjects(board.canvas, [drawOn('b'), drawOn('b')])
+    await store().createComponentFromSelection()
+    const before = offsetOf(board.instances()[0], 'b')
+    for (const close of [store().finishComponentEdit, store().cancelComponentEdit]) {
+      board.canvas.setActiveObject(board.instances()[0])
+      await store().startComponentEdit()
+      await close()
+      expect(frame.data?.layoutOrder).toEqual(['a', 'b'])
+      expect(offsetOf(board.instances()[0], 'b')).toBeCloseTo(before)
+    }
+  })
+
+  it('要素の上から、要素の間へ動かした線は、並びに入る。少しでも重なっていれば、載せたままにする', () => {
+    const frame = setupFrame(['a', 'b'])
+    const { left, top } = getSceneBox(board.find('b'))
+    const line = draw([left + 10, top + 5], [left + 10, top + 45])
+    expect(line.data?.markOf).toBe('b')
+    moveBy(line, -9)
+    settle(line)
+    expect(line.data?.markOf).toBe('b')
+    moveBy(line, -9)
+    const frameLine = findDropLine(board.canvas, store().layers, frame, [line], line)
+    expect(frameLine?.[0].x).toBeCloseTo(left - 8)
+    settle(line)
+    expect(frame.data?.layoutOrder).toEqual(['a', line.data?.id, 'b'])
+  })
+
+  it('並べる向きと違う向きへ外した下線は、並びに割り込まず、載せたままにする', () => {
+    const frame = setupFrame(['a', 'b'])
+    const { left, top, height } = getSceneBox(board.find('b'))
+    const line = draw([left + 10, top + height - 4], [left + 50, top + height - 4])
+    expect(line.data?.markOf).toBe('b')
+    line.set({ top: line.top! + 10 }).setCoords()
+    expect(findDropLine(board.canvas, store().layers, frame, [line], line)).toBeNull()
+    settle(line)
+    expect(line.data?.markOf).toBe('b')
+    expect(frame.data?.layoutOrder).toEqual(['a', 'b'])
+  })
+
+  it('レイヤーの一覧で要素をフレームから出すと、上の書き込みも付いて行く', () => {
+    const frame = setupFrame(['a', 'b'])
+    const mark = drawOn('b')
+    const before = offsetOf(mark, 'b')
+    const layerOf = (id?: string) => store().layers.find((l) => l.objectId === id)!
+    store().moveLayers([layerOf('b').id], null, 0)
+    expect(layerOf(mark.data?.id).parentId).toBeUndefined()
+    expect(frame.data?.layoutOrder).toEqual(['a'])
+    expect(offsetOf(mark, 'b')).toBeCloseTo(before)
+    const objects = board.canvas.getObjects()
+    expect(objects.indexOf(mark)).toBeGreaterThan(objects.indexOf(board.find('b')))
+
+    // 戻すときも一緒に戻る
+    store().moveLayers([layerOf('b').id], layerOf('frame').id, 0)
+    expect(layerOf(mark.data?.id).parentId).toBe(layerOf('frame').id)
+    expect(frame.data?.layoutOrder).toHaveLength(2)
+    expect(offsetOf(mark, 'b')).toBeCloseTo(before)
+  })
+
+  it('フレームの外の要素に重ねてフォルダにまとめるときも、上の書き込みが付いて行く', () => {
+    const frame = setupFrame(['a', 'b'])
+    const mark = drawOn('b')
+    board.shape('x', { left: 1200, top: 40, width: 80, height: 60 })
+    const layerOf = (id?: string) => store().layers.find((l) => l.objectId === id)!
+    store().groupLayersIntoFolder([layerOf('x').id, layerOf('b').id], undefined, layerOf('x').id)
+    expect(layerOf('b').parentId).toBe(layerOf('x').parentId)
+    expect(layerOf(mark.data?.id).parentId).toBe(layerOf('x').parentId)
+    expect(mark.data?.markOf).toBe('b')
+    expect(frame.data?.layoutOrder).toEqual(['a'])
+  })
+
+  it('要素を隠すと、上の書き込みも隠れ、出すと一緒に戻る', () => {
+    setupFrame(['a', 'b'])
+    const mark = drawOn('a')
+    const { id } = store().layers.find((l) => l.objectId === 'a')!
+    store().toggleLayerVisibility(id)
+    expect(mark.visible).toBe(false)
+    store().toggleLayerVisibility(id)
+    expect(mark.visible).toBe(true)
+    expect(store().layers.every((l) => l.visible)).toBe(true)
+  })
+
+  it('先に隠してあった書き込みは、載っている要素を出しても、隠したままにする', () => {
+    setupFrame(['a', 'b'])
+    const mark = drawOn('a')
+    const toggle = (objectId?: string) =>
+      store().toggleLayerVisibility(store().layers.find((l) => l.objectId === objectId)!.id)
+    toggle(mark.data?.id)
+    toggle('a')
+    toggle('a')
+    expect([mark.visible, board.find('a').visible]).toEqual([false, true])
+  })
+
+  it('いまは別の要素をつないでいる線や、別の要素の上へ動かした線は、前に載っていた要素と一緒に隠さない', () => {
+    setupFrame(['a', 'b', 'c'])
+    const [connector, moved] = [drawOn('b'), drawOn('b')]
+    connector.data = { ...connector.data, connect: { start: { id: 'a' }, end: { id: 'c' } } }
+    board.select('frame')
+    store().setFrameLayout(null)
+    moveBy(moved, getSceneBox(board.find('c')).left - getSceneBox(board.find('b')).left - 5)
+    store().toggleLayerVisibility(store().layers.find((l) => l.objectId === 'b')!.id)
+    expect(board.find('b').visible).toBe(false)
+    expect([connector.visible, moved.visible]).toEqual([true, true])
+  })
+
+  it('書き込みをまとめたグループを開いている間に要素を隠しても、出すと元に戻る', () => {
+    setupFrame(['a', 'b'])
+    const marks = [drawOn('b'), drawOn('b')]
+    selectObjects(board.canvas, marks)
+    store().groupSelection()
+    const group = store().layers.find((l) => l.type === 'GROUP')!
+    const { id } = store().layers.find((l) => l.objectId === 'b')!
+    store().enterGroup(board.find(group.objectId))
+    store().toggleLayerVisibility(id)
+    store().exitAllGroups()
+    expect(board.find(group.objectId).visible).toBe(false)
+    store().toggleLayerVisibility(id)
+    expect([board.find(group.objectId), ...marks].map((o) => o.visible)).toEqual([true, true, true])
+  })
+
+  it('一覧で落とした所に、一緒に移す書き込みがあっても、その場所に入る', () => {
+    setupFrame(['a', 'b'])
+    const mark = drawOn('b')
+    ;['x', 'y'].forEach((id) =>
+      board.shape(id, { left: 1200, top: id === 'x' ? 40 : 200, width: 80, height: 60 })
+    )
+    const layerOf = (id?: string) => store().layers.find((l) => l.objectId === id)!
+    const roots = () =>
+      store()
+        .layers.filter((l) => !l.parentId)
+        .map((l) => (l.objectId === mark.data?.id ? 'mark' : l.objectId))
+    store().moveLayers([layerOf(mark.data?.id).id], null, 0)
+    const [, second] = roots()
+    store().moveLayers([layerOf('b').id], null, 1)
+    expect(roots().slice(0, 3)).toEqual(['mark', 'b', second])
+  })
+
+  it('隠した要素を消しても、一緒に隠れた書き込みが、隠れたまま残らない', () => {
+    setupFrame(['a', 'b', 'c'])
+    const mark = drawOn('b')
+    const layerOf = (id?: string) => store().layers.find((l) => l.objectId === id)!
+    store().toggleLayerVisibility(layerOf('b').id)
+    store().removeLayers([layerOf('b').id])
+    expect(mark.visible).toBe(true)
+    expect(layerOf(mark.data?.id).visible).toBe(true)
+    expect(mark.data?.isHiddenWithCarrier).toBeUndefined()
+  })
+
+  it('グループの中の要素だけを隠したり、外へ出したりしても、上の書き込みが付いて行く', () => {
+    setupFrame(['a', 'b', 'c'])
+    const mark = drawOn('b')
+    selectObjects(board.canvas, [board.find('a'), board.find('b')])
+    store().groupSelection()
+    const layerOf = (id?: string) => store().layers.find((l) => l.objectId === id)!
+    store().toggleLayerVisibility(layerOf('b').id)
+    expect(mark.visible).toBe(false)
+    store().toggleLayerVisibility(layerOf('b').id)
+    expect(mark.visible).toBe(true)
+    store().moveLayers([layerOf('b').id], null, 0)
+    expect(layerOf(mark.data?.id).parentId).toBeUndefined()
+  })
+
+  it('グループの中を編集している間に隠しても、グループに載っている書き込みが一緒に隠れる', () => {
+    setupFrame(['a', 'b', 'c'])
+    const mark = drawOn('b')
+    selectObjects(board.canvas, [board.find('a'), board.find('b')])
+    store().groupSelection()
+    const group = store().layers.find((l) => l.type === 'GROUP')!
+    store().enterGroup(board.find(group.objectId) as fabric.Group)
+    store().toggleLayerVisibility(group.id)
+    expect(mark.visible).toBe(false)
+  })
 })
 
 describe('入る所の線', () => {

@@ -92,4 +92,6 @@ export interface InstancePlacement {
   overrides?: InstanceOverrides
   size?: InstanceSize
   styleScale?: number
+  // 自動で並べる要素の上の書き込みを部品にしたものが、載っている要素の ID
+  markOf?: string
 }

@@ -17,7 +17,7 @@ import {
   getFrameMembers,
   isFrame,
 } from '../frames/frames'
-import { getFollowers } from '../frames/followers'
+import { getMarksOn } from '../frames/followers'
 import { createCarrierLookup } from '../frames/marks'
 import { boxContainsBox, getSceneBox, unionBoxes } from '../geometry/absolute'
 import { leaveContainers } from '../editor/boardStack'
@@ -134,9 +134,10 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
       const layerOf = (obj: fabric.Object) => byObject.get(obj.data?.id ?? '')
       const parents = new Map<string, string | null>()
       const parentOf = createDropParents(canvas, layers, leadItem, isTarget)
-      const followers = getFollowers(canvas, layers, moved)
-      const carriedBy = createCarrierLookup([...moved, ...followers])
-      ;[...moved, ...followers].forEach((obj) => {
+      // 上の書き込みは、要素と同じ所へ入れる。動かしたフレームの中身は、フレームに入ったまま動くため数えない
+      const settled = [...new Set([...moved, ...getMarksOn(canvas, layers, new Set(moved))])]
+      const carriedBy = createCarrierLookup(settled)
+      settled.forEach((obj) => {
         const layer = layerOf(obj)
         if (!layer || isFrame(obj) || !isTarget(obj)) return
         const next = parentOf(carriedBy(obj) ?? obj)
@@ -148,7 +149,7 @@ export const createFramesSlice: StateCreator<CanvasStore, [], [], FramesSlice> =
             parents.has(l.id) ? { ...l, parentId: parents.get(l.id) ?? undefined } : l
           ),
         })
-        const changed = [...moved, ...followers].filter((o) => parents.has(layerOf(o)?.id ?? ''))
+        const changed = settled.filter((o) => parents.has(layerOf(o)?.id ?? ''))
         leaveContainers(canvas, layers, get().layers, changed)
         get().syncLayerOrder(changed)
         remarkMoved(canvas, get().layers, moved, new Set(changed))

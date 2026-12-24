@@ -22,6 +22,7 @@ declare module 'fabric' {
         layout?: FrameLayout // フレーム内の自動配置
         layoutOrder?: string[] // 自動で並べる順（中の要素のID）
         markOf?: string // 自動で並べる要素の上に描いた線・書き込みが載っている、その要素のID
+        isHiddenWithCarrier?: boolean // 載っている要素を隠したときに、一緒に隠した書き込み
         frame?: FrameRole // 部品の中にある、フレームだった図形
         elbow?: ElbowLine // かぎ形の線の道筋（未指定はまっすぐ）
         heads?: LineHeads // 矢じりを付ける端（未指定は終点のみ）

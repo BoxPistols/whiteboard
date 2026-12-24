@@ -9,6 +9,7 @@ import { getScenePoints, getSceneEndpoints } from '@/lib/connectors/connectors'
 import { applyObjectBehavior, applySelectionStyle } from '@/lib/editor/objectBehavior'
 import { createBoxShape, type LineTool } from '@/lib/editor/shapeFactory'
 import { getDrawStyle } from '@/lib/editor/drawing'
+import { runCommand } from '@/lib/commands/commands'
 import { useCanvasStore } from '@/lib/store'
 import { setupCanvasContext } from '@/tests/canvasContext'
 import { createPointer, handleOf, type Point } from '@/tests/pointer'
@@ -257,5 +258,22 @@ describe('図形から引いた線の向き', () => {
     const { line } = draw({ x: 600, y: 500 }, { x: 318, y: 240 }, undefined, 'arrow')
     expect(line.data?.connect?.end?.side).toBe('right')
     expect(pullEnd(line, 'start', { x: 326, y: 500 }).x).toBeCloseTo(0)
+  })
+})
+
+describe('始点だけを置いて、終点を待っているとき', () => {
+  it('「元に戻す」は始点を取りやめるだけで、その前に描いたものは残す', () => {
+    draw({ x: 100, y: 100 }, { x: 200, y: 100 })
+    useCanvasStore.getState().saveHistory()
+    const { historyIndex } = useCanvasStore.getState()
+    useCanvasStore.getState().setSelectedTool('line')
+    pointer.click({ x: 400, y: 400 })
+    expect(canvas.getObjects()).toHaveLength(2)
+    expect(runCommand('undo')).toBe(true)
+    expect(canvas.getObjects()).toHaveLength(1)
+    expect(useCanvasStore.getState().historyIndex).toBe(historyIndex)
+    // 次のクリックは、終点ではなく、新しい始点になる
+    pointer.click({ x: 500, y: 500 })
+    expect(useCanvasStore.getState().layers).toHaveLength(1)
   })
 })

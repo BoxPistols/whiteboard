@@ -169,7 +169,8 @@ export const buildInstance = async (
 ): Promise<fabric.Object> => {
   const content = resolveVariant(definition, placement.variantId)
   const [group] = await enliven([content.node])
-  const { left, top, angle, opacity, flipX, flipY, size, styleScale, lockAspect } = placement
+  const { left, top, angle, opacity, flipX, flipY, size, styleScale, lockAspect, markOf } =
+    placement
   const overrides = placement.overrides && foldLegacyKeys(group, placement.overrides)
   group.set({
     data: {
@@ -183,6 +184,7 @@ export const buildInstance = async (
       ...(overrides && { overrides }),
       ...(size && { size }),
       ...(styleScale && { styleScale }),
+      ...(markOf && { markOf }),
     },
     selectable: true,
     evented: true,
@@ -222,6 +224,7 @@ export const readPlacement = (obj: fabric.Object): InstancePlacement => {
     overrides: obj.data?.overrides,
     size: obj.data?.size,
     styleScale: obj.data?.styleScale,
+    markOf: obj.data?.markOf,
   }
 }
 
