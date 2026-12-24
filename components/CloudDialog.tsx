@@ -48,7 +48,7 @@ interface IntroductionProps {
 function Introduction({ places }: IntroductionProps) {
   const problem = useCanvasStore((s) => s.cloudProblem)
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex flex-col gap-6 text-sm">
       {problem && <ProblemNote problem={problem} />}
       {places.map((place) => {
         const { name, intro, privacy, note, session } = CLOUD_PLACE_LABELS[place]
