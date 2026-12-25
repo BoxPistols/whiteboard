@@ -18,7 +18,8 @@ on:
     types: [created]
 
 # レビューする回だけを同じ組にまとめ、古い回を止める。レビューしない回（ほかのラベルの付与、TRIGGER=openでのpush）は
-# 実行ごとの組に入れる。同じ組にすると、飛ばされるだけの回が動いているレビューを取り消してしまう
+# 実行ごとの組に入れる。同じ組にすると、飛ばされるだけの回が動いているレビューを取り消してしまう。
+# コメントは、下のifと同じく書き込める人のものだけを数える。数えないと、誰のコメントでもレビューを止められる
 concurrency:
   group: >-
     claude-pr-review-${{ github.event.pull_request.number || github.event.issue.number }}-${{
@@ -26,7 +27,8 @@ concurrency:
           github.event.action == 'opened' || github.event.action == 'reopened' || github.event.action == 'ready_for_review'
           || (github.event.action == 'synchronize' && vars.CLAUDE_REVIEW_TRIGGER == 'push')
           || (github.event.action == 'labeled' && github.event.label.name == 'claude-review')))
-        || (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude-review')))
+        || (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude-review')
+          && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
       && 'review' || github.run_id
     }}
   cancel-in-progress: true
@@ -60,8 +62,11 @@ jobs:
       issues: read
       id-token: write
     env:
-      # WIF（vars）を優先し、無ければAPIキー（secrets）。どちらも無いリポジトリでは何もしない
-      HAS_AUTH: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID != '' || secrets.ANTHROPIC_API_KEY != '' }}
+      # WIF（vars）を優先し、無ければAPIキー（secrets）。どちらも無いリポジトリでは何もしない。
+      # 既定のapiエンジンはAPIキーでしか認証しないため、WIFだけでは動かさない
+      HAS_AUTH: >-
+        ${{ secrets.ANTHROPIC_API_KEY != ''
+        || (vars.ANTHROPIC_FEDERATION_RULE_ID != '' && vars.CLAUDE_REVIEW_ENGINE != '' && vars.CLAUDE_REVIEW_ENGINE != 'api') }}
 
     steps:
       # コメントやラベルで頼まれたのに認証が無いときは、黙って終わらずにPRへ理由を返す

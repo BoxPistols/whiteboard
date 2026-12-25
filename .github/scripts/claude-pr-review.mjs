@@ -32,7 +32,7 @@ if (!REPO || !PR || !GITHUB_TOKEN) {
   console.error('::error::REPO・PR・GITHUB_TOKENのいずれかが空です');
   process.exit(1);
 }
-// ワークフローはWIFの設定だけでも動き出すが、apiエンジンはAPIキーでしか認証しない
+// apiエンジンはAPIキーでしか認証しない。ワークフローでも、キーが無ければここまで来ないようにしている
 if (!env('ANTHROPIC_API_KEY')) {
   console.error('::error::ANTHROPIC_API_KEYが空です。apiエンジンにはAPIキーが必要です');
   process.exit(1);
