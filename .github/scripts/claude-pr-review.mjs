@@ -21,6 +21,10 @@ const LANG_NAME = env('LANG_NAME', '日本語');
 const EXTRA = env('EXTRA');
 const DEBUG = env('DEBUG') === 'true';
 
+// 差分を読む間にpushされたとき、読み直す回数の上限
+const MAX_READS = 3;
+const NO_FINDINGS_TEXT = '指摘はありません。';
+
 const SEVERITY_RANK = { high: 3, medium: 2, low: 1 };
 const LEVEL_TEXT = {
   high: 'high（動かない・壊れる・セキュリティの穴・データを失う）だけ',
@@ -39,6 +43,13 @@ if (!env('ANTHROPIC_API_KEY')) {
 }
 if (!LEVEL_TEXT[SEVERITY]) {
   console.error(`::error::CLAUDE_REVIEW_SEVERITYが不正: ${SEVERITY}`);
+  process.exit(1);
+}
+// 数でない値のまま進むと、指摘があっても0件になり「指摘はありません」と投稿してしまう
+if (!Number.isInteger(MAX_COMMENTS) || MAX_COMMENTS < 1) {
+  console.error(
+    `::error::CLAUDE_REVIEW_MAX_COMMENTSが不正: ${env('MAX_COMMENTS')}（1以上の整数にする）`
+  );
   process.exit(1);
 }
 
@@ -70,6 +81,19 @@ async function listFiles() {
   }
 }
 
+// PRの情報と差分は別々に取るため、間にpushされると、差分の行番号と投稿先のコミットがずれる。
+// 前後で先頭のコミットが同じになるまで読み直す
+async function readPull() {
+  let pr = await github(`/repos/${REPO}/pulls/${PR}`);
+  for (let i = 0; i < MAX_READS; i++) {
+    const files = await listFiles();
+    const latest = await github(`/repos/${REPO}/pulls/${PR}`);
+    if (latest.head.sha === pr.head.sha) return { pr, files };
+    pr = latest;
+  }
+  throw new Error('差分を読む間にPRの更新が続いたため、レビューを取りやめました');
+}
+
 // 行コメントは変更後の側（RIGHT）の、差分に現れる行にしか付けられない。
 // パッチを読み、付けられる行番号の集合と、行番号を添えた差分の本文を作る。
 function annotatePatch(patch) {
@@ -98,6 +122,10 @@ const REVIEW_SCHEMA = {
   type: 'object',
   properties: {
     summary: { type: 'string', description: 'レビュー全体の所見を1〜2文で。指摘が無ければ空文字' },
+    no_findings_text: {
+      type: 'string',
+      description: `「${NO_FINDINGS_TEXT}」を${LANG_NAME}で書いた1文。指摘の有無によらず入れる`,
+    },
     findings: {
       type: 'array',
       items: {
@@ -117,7 +145,7 @@ const REVIEW_SCHEMA = {
       },
     },
   },
-  required: ['summary', 'findings'],
+  required: ['summary', 'no_findings_text', 'findings'],
   additionalProperties: false,
 };
 
@@ -148,8 +176,7 @@ function formatComment(finding) {
 }
 
 async function main() {
-  const pr = await github(`/repos/${REPO}/pulls/${PR}`);
-  const files = await listFiles();
+  const { pr, files } = await readPull();
 
   const commentable = new Map();
   const sections = [];
@@ -202,7 +229,7 @@ async function main() {
     process.exit(1);
   }
 
-  const { summary, findings } = response.parsed_output;
+  const { summary, no_findings_text: noFindingsText, findings } = response.parsed_output;
   const selected = findings
     .filter(f => SEVERITY_RANK[f.severity] >= SEVERITY_RANK[SEVERITY])
     .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity])
@@ -213,7 +240,7 @@ async function main() {
   const outside = selected.filter(f => !inline.includes(f));
 
   const bodyLines = [];
-  if (selected.length === 0) bodyLines.push('指摘はありません。');
+  if (selected.length === 0) bodyLines.push(noFindingsText.trim() || NO_FINDINGS_TEXT);
   if (summary.trim() && selected.length > 0) bodyLines.push(summary.trim());
   for (const f of outside) bodyLines.push(`- ${f.path}:${f.line} ${f.severity}: ${f.body.trim()}`);
 

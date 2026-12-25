@@ -122,6 +122,8 @@ jobs:
               exit 0
             fi
           fi
+          # 数でない値のまま比べると、比較が失敗して上限が効かなくなる
+          case "$MAX_LINES" in ''|*[!0-9]*) echo "::error::CLAUDE_REVIEW_MAX_LINESが不正: $MAX_LINES"; exit 1;; esac
           CHANGED=$((ADDITIONS + DELETIONS))
           # 大きすぎる差分は費用が読めないので飛ばす。claude-reviewラベルでも同じ上限がかかる
           if [ "$CHANGED" -gt "$MAX_LINES" ]; then
