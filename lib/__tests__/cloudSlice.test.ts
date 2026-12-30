@@ -4,7 +4,7 @@ import { createDefaultPages } from '@/lib/editor/pageList'
 import { saveSyncRecord, waitForSaves } from '@/lib/storage'
 import { useCanvasStore } from '@/lib/store'
 import { CloudError } from '@/lib/sync/cloudError'
-import { readCloudLink, readRemovedIds, trackRemovals } from '@/lib/sync/cloudLink'
+import { pauseCloudLink, readCloudLink, readRemovedIds, trackRemovals } from '@/lib/sync/cloudLink'
 import type { CloudAccount } from '@/lib/sync/cloudTypes'
 import { requestFolderAccess } from '@/lib/sync/pickedFolder'
 import type { BoardAccess } from '@/lib/sync/syncTypes'
@@ -475,6 +475,17 @@ describe('サーバー（Firebase）', () => {
     expect(store()).toMatchObject({ cloudLink: { isActive: false }, isCloudConnecting: false })
     expect(readCloudLink()?.isActive).toBe(false)
     expect(server.signOutFirebase).toHaveBeenCalled()
+  })
+
+  it('サインインし直す間に別のタブで同期をやめたら、知らせが届く前でも、やめたままにする', async () => {
+    server.signInFirebase.mockResolvedValue(USER)
+    await store().connectCloud('firebase')
+    await store().syncCloud()
+    // 別のタブが保存した内容は、storage の知らせより先に読めることがある
+    folder.prepare = async () => pauseCloudLink()
+    await store().renewCloud()
+    expect(readCloudLink()?.isActive).toBe(false)
+    expect(store().cloudLink?.isActive).toBe(false)
   })
 
   it('やめた後に届いた失敗は、見せない', async () => {

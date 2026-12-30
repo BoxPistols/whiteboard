@@ -204,6 +204,12 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
     await syncAnew()
   }
 
+  // 別のタブで変えた知らせは遅れて届くため、保存してあるものと比べる
+  const isLinkKept = (before: CloudLink | null): boolean => {
+    get().reloadCloudLink()
+    return isSameLink(get().cloudLink, before)
+  }
+
   const linkServer = async (name?: string) => {
     const { cloudLink: before } = get()
     const account = await signInFirebase(name)
@@ -211,7 +217,7 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
     // 許可していないアカウントや、準備の足りないサーバーでは、つながったことにしない
     await openSharedFolder(account).prepare()
     // 待っている間に、同期をやめたか、別のタブでつなぎ直していれば、そちらに従う
-    if (isSameLink(get().cloudLink, before)) await link(account)
+    if (isLinkKept(before)) await link(account)
     else if (!isCloudActive(get())) await signOutFirebase()
   }
 
@@ -233,6 +239,7 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
   // つなぐための操作を1つずつ行い、できなかったときは理由を残す
   const connect = async (cloudPlace: CloudPlace, task: () => Promise<void>) => {
     if (get().isCloudConnecting) return
+    get().reloadCloudLink()
     const { cloudLink: before } = get()
     set({ isCloudConnecting: true, cloudPlace })
     // ほかの先でできなかった理由を残さない
@@ -242,7 +249,7 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
     } catch (e) {
       const cloudProblem = toCloudProblem(toError(e))
       // 待っている間に、同期をやめたか、別のタブでつなぎ直していれば、もう関わりが無い
-      if (isSameLink(get().cloudLink, before)) set({ cloudProblem })
+      if (isLinkKept(before)) set({ cloudProblem })
     } finally {
       set({ isCloudConnecting: false })
     }
