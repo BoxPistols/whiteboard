@@ -18,7 +18,16 @@ const createFakeDB = () => {
   const stuck: (() => void)[] = []
 
   const transaction = () => {
-    const request: FakeRequest = { error: null }
+    let isDone = false
+    let isCommittedEarly = false
+    const request: FakeRequest = {
+      error: null,
+      get result() {
+        if (!isDone) throw new DOMException('not finished', 'InvalidStateError')
+        return value
+      },
+    }
+    let value: unknown
     const tx = {
       error: null as DOMException | null,
       oncomplete: () => {},
@@ -26,6 +35,7 @@ const createFakeDB = () => {
       // 大きすぎるときは、頼んだ時点で打ち切られていて、確定させられない
       commit: () => {
         if (failing.get('put') === TOO_LARGE) throw new DOMException('done', 'InvalidStateError')
+        isCommittedEarly = true
       },
       objectStore: () => ({
         get: (key: string) => run('get', () => structuredClone(records.get(key))),
@@ -41,7 +51,18 @@ const createFakeDB = () => {
           tx.onabort()
           return
         }
-        request.result = action()
+        value = action()
+        const succeed = () => {
+          isDone = true
+          request.onsuccess?.()
+        }
+        // Chrome では、大きな内容を読むときに確定を急ぐと、結果より先に complete が届く
+        if (step === 'get' && isCommittedEarly) {
+          tx.oncomplete()
+          succeed()
+          return
+        }
+        succeed()
         tx.oncomplete()
       }
       if (fake.isStuck) stuck.push(finish)

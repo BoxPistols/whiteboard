@@ -198,6 +198,7 @@
 - 閉じる直前の変更は、IndexedDB への書き込みが間に合わない。`keepUnsaved` が `twb-pages-latest` に控え、保存できたら消す
 - 最初の読み込みに失敗したら、開き直すまで IndexedDB に書かない（空のボードで上書きしないため）。`pagesInitialized` が true になるまで自動保存もしない
 - 容量不足は request の `error` ではなく、transaction の `abort` だけに届く
+- 読み取りの transaction では `commit()` を呼ばない。Chrome では、数MBの内容だと結果より先に `complete` が届き、読み込みが終わらなくなる（ディスクに保存するブラウザだけで起きる。Playwright の通常の context では再現しない）
 - 2つのタブで開いたときは BroadcastChannel で保存を知らせ合い、このタブで触っていないページを読み直す。同じページをほぼ同時に変えたときは、後から保存した方が残る
 - 失敗は `saveErrors`、読み込みの問題は `loadNotice` に入れ、`SaveIndicator` に出す
 - Chrome では IndexedDB の1件が約127MBまで。全ページを1件で持つため、写真の合計がこれを超えると保存できない

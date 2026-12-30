@@ -121,9 +121,14 @@ const transact = <T>(
   new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, mode)
     const request = action(tx.objectStore(STORE_NAME))
-    tx.oncomplete = () => resolve(request.result)
     // 容量が足りないときは error が起きず、abort だけが届く
     tx.onabort = () => reject(tx.error ?? request.error)
+    if (mode === 'readonly') {
+      // 読むときは commit を呼ばない。Chrome では、大きな内容だと、結果より先に complete が届く
+      request.onsuccess = () => resolve(request.result)
+      return
+    }
+    tx.oncomplete = () => resolve(request.result)
     // 続けて頼むことは無いので、すぐに確定させる。閉じる直前の保存が打ち切られにくくなる
     try {
       tx.commit()
