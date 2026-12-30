@@ -221,6 +221,7 @@
 - 画面の色は `app/globals.css` の変数と Tailwind の名前（`bg-panel`, `text-sub` など）で当てる。**Tailwind は `lib/` と `hooks/` を見ない**ため、クラス名は `components/` に書く
 - `touch:` は指の端末、`stacked:` は下の道具が1列に収まらない幅で効く variant
 - Canvas は `dynamic(..., { ssr: false })` でクライアントのみ
+- `app/layout.tsx` に `<head>` を書かない。Netlify が配信時に head へコメントと改行を足し、その改行を React が自分の要素と取り違えて、画面を作り直す（#418）。手元のサーバーでは起きない。title などは `metadata` で出す（こちらは影響を受けない）
 
 ## ボードのデータ
 
