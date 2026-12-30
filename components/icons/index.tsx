@@ -70,6 +70,30 @@ export const RectangleIcon = createIcon(
 export const CircleIcon = createIcon('CircleIcon', <circle cx="12" cy="12" r="9" />)
 export const DiamondIcon = createPath('DiamondIcon', 'M12 3l9 9-9 9-9-9z')
 export const TriangleIcon = createPath('TriangleIcon', 'M12 4l9 16H3z')
+// 市松に塗ったます目。数で、モザイクの粗さを表す
+const createChecker = (displayName: string, count: number) => {
+  const size = 18 / count
+  const cells = Array.from({ length: count * count }, (_, i) => [i % count, Math.floor(i / count)])
+  return createIcon(
+    displayName,
+    cells
+      .filter(([x, y]) => (x + y) % 2 === 0)
+      .map(([x, y]) => (
+        <rect
+          key={`${x},${y}`}
+          x={3 + x * size}
+          y={3 + y * size}
+          width={size}
+          height={size}
+          fill="currentColor"
+          stroke="none"
+        />
+      ))
+  )
+}
+export const MosaicFineIcon = createChecker('MosaicFineIcon', 6)
+export const MosaicIcon = createChecker('MosaicIcon', 4)
+export const MosaicCoarseIcon = createChecker('MosaicCoarseIcon', 2)
 export const LineIcon = createPath('LineIcon', 'M5 19L19 5')
 export const ArrowIcon = createPath('ArrowIcon', 'M5 19L19 5M9 5h10v10')
 export const TextIcon = createPath('TextIcon', 'M5 7V4h14v3M9 20h6M12 4v16')

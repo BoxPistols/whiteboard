@@ -3,6 +3,7 @@ import { fabric } from 'fabric'
 import { CANVAS_CLOSE_EVENT, listen } from '@/lib/canvas/events'
 import { installTransformStep } from '@/lib/canvas/transformStep'
 import { installInteractionPolicy } from '@/lib/canvas/interaction'
+import { installMosaicRendering } from '@/lib/canvas/mosaic'
 import { installRenderHooks } from '@/lib/canvas/renderHooks'
 import { installFractionDigits } from '@/lib/canvas/serialize'
 import { panBy } from '@/lib/canvas/viewport'
@@ -19,6 +20,7 @@ installLabelRendering()
 installSmartWrap()
 installEditingKeys()
 installRenderHooks()
+installMosaicRendering()
 installInteractionPolicy()
 installFractionDigits()
 installTransformStep()

@@ -13,6 +13,7 @@ import GeometrySection from './properties/GeometrySection'
 import {
   FillSection,
   GroupColorsSection,
+  MosaicSection,
   StrokeSection,
   TextSection,
 } from './properties/StyleSections'
@@ -64,6 +65,7 @@ export default function PropertiesPanel() {
           <div key={selectedId}>
             <ComponentSection props={props} />
             <FrameSection props={props} />
+            <MosaicSection props={props} />
             <FillSection props={props} />
             <StrokeSection props={props} />
             <TextSection props={props} />

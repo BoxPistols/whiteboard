@@ -1,10 +1,11 @@
 import type { fabric } from 'fabric'
 import { childObjectsOf } from '../canvas/objectLists'
+import { isMosaic } from '../canvas/mosaic'
 import { isConnector } from '../connectors/connectors'
 import { boxCenter, boxContainsBox, boxContainsPoint, type SceneBox } from '../geometry/absolute'
 import { isLinearObject } from '../geometry/linear'
 
-// 自動で並べる要素の上に描いた、下線や書き込み。並びには入れず、載っている要素を ID で覚えておき
+// 自動で並べる要素の上に描いた、下線や書き込み、モザイク。並びには入れず、載っている要素を ID で覚えておき
 // （data.markOf）、その要素と同じだけ動かす。位置から毎回決め直すと、文が長くなって要素が重なった間に、
 // となりの要素の上へ移ってしまう
 
@@ -15,7 +16,7 @@ const isDrawing = (obj: fabric.Object): boolean => isLinearObject(obj) || obj.ty
 
 // 要素に載せられるものか。書き込みだけをまとめたグループや部品は、まとめる前の印を持っている
 export const canBeMark = (obj: fabric.Object): boolean =>
-  !isConnector(obj) && (isDrawing(obj) || !!obj.data?.markOf)
+  !isConnector(obj) && (isDrawing(obj) || isMosaic(obj) || !!obj.data?.markOf)
 
 type IdKey = 'id' | 'nodeId'
 

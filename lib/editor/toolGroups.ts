@@ -2,7 +2,7 @@ import type { Tool } from '@/types'
 
 // 1つのボタンにまとめて出すツール。並びは、ボタンを押して出る小窓での順
 export const TOOL_GROUPS = {
-  shapes: ['rectangle', 'circle', 'diamond', 'triangle'],
+  shapes: ['rectangle', 'circle', 'diamond', 'triangle', 'mosaic'],
   lines: ['arrow', 'line'],
 } as const satisfies Record<string, readonly Tool[]>
 

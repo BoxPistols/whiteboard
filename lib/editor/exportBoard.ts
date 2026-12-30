@@ -1,12 +1,13 @@
 import type { fabric } from 'fabric'
 import { internalsOf } from '../canvas/internals'
+import { copyInnerMosaics, isMosaic } from '../canvas/mosaic'
 import { withoutDimming } from '../canvas/renderHooks'
 import { serializeCanvas, type SerializedCanvas } from '../canvas/serialize'
 import { boxToScreen } from '../canvas/viewport'
 import { mapContents, readDefinitions } from '../components/library'
 import { downloadBlob } from '../dom/download'
 import { isFrame, withFrameMembers } from '../frames/frames'
-import { getSceneBox, unionBoxes, type SceneBox } from '../geometry/absolute'
+import { boxesOverlap, getSceneBox, unionBoxes, type SceneBox } from '../geometry/absolute'
 import { withClosedGroups } from '../groups/groupEditing'
 import { getPaintedBox } from '../label/lineLabel'
 import type { PageContent } from '../slices/pagesSlice'
@@ -22,7 +23,10 @@ const FILE_VERSION = '1.3.0'
 // 書き出す範囲のまわりの余白。選んだ要素だけのときは、影が切れない分だけにする
 const BOARD_MARGIN = 32
 const SELECTION_MARGIN = 16
-const IMAGE_TYPE = 'image/png'
+const PNG_TYPE = 'image/png'
+const JPG_TYPE = 'image/jpeg'
+const JPG_QUALITY = 0.92
+const FALLBACK_BACKGROUND = '#ffffff'
 const IMAGE_SCALE = 2
 // 端末によっては、これより大きな画像を作れない
 const MAX_IMAGE_SIDE = 8192
@@ -97,11 +101,13 @@ const draw = (canvas: fabric.Canvas, box: SceneBox): HTMLCanvasElement => {
   return canvas.toCanvasElement(scale / canvas.getZoom(), boxToScreen(canvas, box))
 }
 
+type ImageType = typeof PNG_TYPE | typeof JPG_TYPE
+
 // canvas の toBlob は、ブラウザの手が空くまで数秒待たされることがあるため使わない
-const toBlob = (image: HTMLCanvasElement): Blob => {
-  const [, base64] = image.toDataURL(IMAGE_TYPE).split(',')
+const toBlob = (image: HTMLCanvasElement, type: ImageType = PNG_TYPE): Blob => {
+  const [, base64] = image.toDataURL(type, JPG_QUALITY).split(',')
   if (!base64) throw new Error('Failed to create an image')
-  return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: IMAGE_TYPE })
+  return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type })
 }
 
 // ボードの全体を画像にする。何も無いときは null
@@ -110,22 +116,86 @@ export const exportPng = (canvas: fabric.Canvas): Blob | null => {
   return image && toBlob(image)
 }
 
-// 選んだ要素だけを、背景なしの画像にする。フレームなら、中身ごと枠ちょうどで切り取る
-const drawSelection = (canvas: fabric.Canvas): HTMLCanvasElement | null => {
+// ボードの全体を、1枚の JPG にする
+export const exportJpg = (canvas: fabric.Canvas): Blob | null => {
+  const image = withWholeBoard(canvas, (box) => draw(canvas, box))
+  return image && toBlob(paintBackground(image, canvas), JPG_TYPE)
+}
+
+const createLike = ({ width, height }: HTMLCanvasElement) => {
+  const element = document.createElement('canvas')
+  Object.assign(element, { width, height })
+  const ctx = element.getContext('2d')
+  if (!ctx) throw new Error('Failed to create an image')
+  return { element, ctx }
+}
+
+// JPG は透明にできず、何もしないと黒くなるため、ボードの色を敷く
+const paintBackground = (image: HTMLCanvasElement, canvas: fabric.Canvas): HTMLCanvasElement => {
+  const { element, ctx } = createLike(image)
+  ctx.fillStyle = FALLBACK_BACKGROUND
+  ctx.fillRect(0, 0, image.width, image.height)
+  if (typeof canvas.backgroundColor === 'string' && canvas.backgroundColor) {
+    ctx.fillStyle = canvas.backgroundColor
+    ctx.fillRect(0, 0, image.width, image.height)
+  }
+  ctx.drawImage(image, 0, 0)
+  return element
+}
+
+const roundCorners = (image: HTMLCanvasElement, radius: number): HTMLCanvasElement => {
+  const { element, ctx } = createLike(image)
+  const { width, height } = image
+  ctx.beginPath()
+  ctx.roundRect(0, 0, width, height, Math.min(radius, width / 2, height / 2))
+  ctx.clip()
+  ctx.drawImage(image, 0, 0)
+  return element
+}
+
+// 選んだものに掛かっているモザイク。外したまま画像にすると、隠した内容が出てしまうため、
+// 選んでいなくても一緒に描く。グループに入っているものは、グループのほかの中身は描かずに写し取る
+const withMosaics = (
+  canvas: fabric.Canvas,
+  included: Set<fabric.Object>,
+  box: SceneBox
+): fabric.Object[] => {
+  const all = canvas.getObjects().filter(isExported)
+  const lowest = all.findIndex((o) => included.has(o))
+  return all.flatMap((o, i) => {
+    if (included.has(o)) return [o]
+    if (i < lowest) return []
+    const mosaics = isMosaic(o) ? [o] : copyInnerMosaics(o)
+    return mosaics.filter((m) => boxesOverlap(getSceneBox(m), box))
+  })
+}
+
+// 選んだ要素だけを、背景なしの画像にする。フレームなら、中身ごと枠ちょうどで切り取る。
+// JPG と角丸では、まわりに余白を付けない
+const drawSelection = (canvas: fabric.Canvas, isTight = false): HTMLCanvasElement | null => {
+  const { layers, imageStyle } = useCanvasStore.getState()
   const roots = getSelectedRoots(canvas)
-  const included = new Set(withFrameMembers(canvas, useCanvasStore.getState().layers, roots))
-  const objects = canvas.getObjects().filter((o) => included.has(o) && isExported(o))
-  if (objects.length === 0) return null
+  const included = new Set(withFrameMembers(canvas, layers, roots))
+  const selected = canvas.getObjects().filter((o) => included.has(o) && isExported(o))
+  if (selected.length === 0) return null
   const isWholeFrame = roots.length === 1 && isFrame(roots[0])
-  const box = isWholeFrame ? getSceneBox(roots[0]) : boxOf(objects, SELECTION_MARGIN)
+  const margin = isTight || imageStyle.isRounded ? 0 : SELECTION_MARGIN
+  const box = isWholeFrame ? getSceneBox(roots[0]) : boxOf(selected, margin)
+  const objects = withMosaics(canvas, included, box)
   const { backgroundColor } = canvas
   canvas.backgroundColor = ''
   try {
-    return withOnly(canvas, objects, () => draw(canvas, box))
+    const image = withOnly(canvas, objects, () => draw(canvas, box))
+    if (!imageStyle.isRounded) return image
+    return roundCorners(image, (imageStyle.radius * image.width) / box.width)
   } finally {
     canvas.backgroundColor = backgroundColor
   }
 }
+
+// できあがりの見本。まだ何も保存しない
+export const previewSelection = (canvas: fabric.Canvas): string | null =>
+  drawSelection(canvas)?.toDataURL(PNG_TYPE) ?? null
 
 // 1つだけ選んでいればそのレイヤーの、まとめて選んでいればページの名前にする
 const nameOfSelection = (canvas: fabric.Canvas): string | undefined => {
@@ -141,6 +211,13 @@ export const saveSelectionAsImage = (canvas: fabric.Canvas): void => {
   if (drawn) downloadBlob(toBlob(drawn), 'png', nameOfSelection(canvas))
 }
 
+// 重なりをすべて合わせた、1枚の JPG として保存する
+export const saveSelectionAsJpg = (canvas: fabric.Canvas): void => {
+  const drawn = drawSelection(canvas, true)
+  if (!drawn) return
+  downloadBlob(toBlob(paintBackground(drawn, canvas), JPG_TYPE), 'jpg', nameOfSelection(canvas))
+}
+
 // 選んだ要素を画像としてコピーする。コピーを許可しないブラウザでは、ファイルとして保存する
 export const copySelectionAsImage = async (canvas: fabric.Canvas): Promise<void> => {
   const drawn = drawSelection(canvas)
@@ -148,7 +225,7 @@ export const copySelectionAsImage = async (canvas: fabric.Canvas): Promise<void>
   const { showNotice } = useCanvasStore.getState()
   const image = toBlob(drawn)
   try {
-    await navigator.clipboard.write([new ClipboardItem({ [IMAGE_TYPE]: image })])
+    await navigator.clipboard.write([new ClipboardItem({ [PNG_TYPE]: image })])
     showNotice(NOTICE_LABELS.imageCopied)
   } catch {
     downloadBlob(image, 'png', nameOfSelection(canvas))

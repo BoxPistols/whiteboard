@@ -12,6 +12,7 @@ import {
   HandIcon,
   LineIcon,
   LockIcon,
+  MosaicIcon,
   PencilIcon,
   RectangleIcon,
   ScaleIcon,
@@ -44,6 +45,7 @@ const GROUP_ICONS: Partial<Record<Tool, ComponentType<IconProps>>> = {
   circle: CircleIcon,
   diamond: DiamondIcon,
   triangle: TriangleIcon,
+  mosaic: MosaicIcon,
   arrow: ArrowIcon,
   line: LineIcon,
 }

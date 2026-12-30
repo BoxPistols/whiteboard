@@ -50,6 +50,7 @@ export const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
     ['tool-circle', 'setTool:circle', 'o', '', '丸', '丸を描く'],
     ['tool-diamond', 'setTool:diamond', 'd', '', 'ひし形', 'ひし形を描く'],
     ['tool-triangle', 'setTool:triangle', 'g', '', '三角', '三角を描く'],
+    ['tool-mosaic', 'setTool:mosaic', 'm', '', 'モザイク', '囲んだ所の、下にあるものをぼかす'],
     ['tool-arrow', 'setTool:arrow', 'l', 'shift', '矢印', '矢印を引く。図形につながる'],
     ['tool-line', 'setTool:line', 'l', '', '線', '線を引く。図形につながる'],
     ['tool-text', 'setTool:text', 't', '', '文字', '文字を書く'],

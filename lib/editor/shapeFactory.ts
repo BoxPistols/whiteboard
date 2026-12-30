@@ -1,5 +1,6 @@
 import { fabric } from 'fabric'
 import type { Tool } from '@/types'
+import { DEFAULT_MOSAIC_SIZE, MOSAIC_FILL } from '../canvas/mosaic'
 import { createArrowObject, createArrowPathData, type LineHeads } from '../canvasUtils'
 import { createFrame } from '../frames/frames'
 import type { SceneBox } from '../geometry/absolute'
@@ -13,7 +14,14 @@ import { SHAPE_RADIUS, type Theme } from './palette'
 import { createSticky, STICKY_SIZE } from './sticky'
 import { fitToBoard } from './themeColors'
 
-export type BoxTool = 'rectangle' | 'circle' | 'diamond' | 'triangle' | 'frame' | 'sticky'
+export type BoxTool =
+  | 'rectangle'
+  | 'circle'
+  | 'diamond'
+  | 'triangle'
+  | 'frame'
+  | 'sticky'
+  | 'mosaic'
 export type LineTool = 'line' | 'arrow'
 
 export interface DrawStyle {
@@ -35,6 +43,7 @@ const CLICK_SIZES: Record<BoxTool, { width: number; height: number }> = {
   circle: { width: 120, height: 120 },
   diamond: { width: 160, height: 120 },
   triangle: { width: 140, height: 120 },
+  mosaic: { width: 160, height: 96 },
   frame: { width: 480, height: 320 },
   sticky: { width: STICKY_SIZE, height: STICKY_SIZE },
 }
@@ -67,9 +76,22 @@ export const boxFromDrag = (
   }
 }
 
+const createMosaic = (): fabric.Rect =>
+  new fabric.Rect({
+    fill: MOSAIC_FILL,
+    strokeWidth: 0,
+    data: {
+      id: crypto.randomUUID(),
+      type: 'mosaic',
+      mosaicSize: DEFAULT_MOSAIC_SIZE,
+      ...chosenColorData('fill', MOSAIC_FILL, 'both'),
+    },
+  })
+
 const createByTool = (tool: BoxTool, { defaults, theme }: DrawStyle): fabric.Object => {
   if (tool === 'frame') return createFrame({ left: 0, top: 0, width: 1, height: 1 }, '', theme)
   if (tool === 'sticky') return createSticky({ x: 0, y: 0 }, defaults.stickyColor)
+  if (tool === 'mosaic') return createMosaic()
   const { data: colors, ...style } = shapeStyle(defaults, theme)
   const data = { id: crypto.randomUUID(), ...colors }
   if (tool === 'rectangle') {

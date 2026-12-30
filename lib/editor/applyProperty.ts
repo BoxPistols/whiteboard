@@ -48,6 +48,7 @@ const STYLE_KEYS = new Set<PropertyKey>([
   'strokeWidth',
   'isDashed',
   'cornerRadius',
+  'mosaicSize',
   'heads',
   'lineShape',
 ])
@@ -148,6 +149,7 @@ export const applyProperty = (
   else if (key === 'isDashed') setDashed(obj, value as boolean)
   else if (key === 'heads') setHeads(obj, value as LineHeads)
   else if (key === 'lineShape') setShape(obj, value as LineShape)
+  else if (key === 'mosaicSize') obj.data = { ...obj.data, mosaicSize: Number(value) }
   else if (key === 'cornerRadius') {
     ;(obj as fabric.Rect).set({ rx: Number(value), ry: Number(value) })
   } else if (key === 'width' || key === 'height') setSize(obj, key, value as number, isScale)

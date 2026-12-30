@@ -7,6 +7,7 @@ export type Tool =
   | 'circle'
   | 'diamond'
   | 'triangle'
+  | 'mosaic'
   | 'line'
   | 'arrow'
   | 'text'

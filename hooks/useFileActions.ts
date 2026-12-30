@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { downloadBlob } from '@/lib/dom/download'
-import { exportJson, exportPng, exportSvg } from '@/lib/editor/exportBoard'
+import { exportJpg, exportJson, exportPng, exportSvg } from '@/lib/editor/exportBoard'
 import { FILE_LABELS, NOTICE_LABELS } from '@/lib/editor/labels'
 import { openFiles } from '@/lib/editor/openFiles'
 import { useCanvasStore } from '@/lib/store'
@@ -8,6 +8,7 @@ import { useCanvasStore } from '@/lib/store'
 export type FileAction =
   | 'addImage'
   | 'exportPng'
+  | 'exportJpg'
   | 'exportSvg'
   | 'exportJson'
   | 'importJson'
@@ -17,6 +18,8 @@ const download = (create: () => Blob | null, extension: string) => {
   try {
     const blob = create()
     if (blob) downloadBlob(blob, extension)
+    // 全部を隠しているときなど
+    else useCanvasStore.getState().showNotice(NOTICE_LABELS.nothingToExport)
   } catch (e) {
     console.error('Failed to export:', e)
     useCanvasStore.getState().showNotice(NOTICE_LABELS.exportFailed)
@@ -33,6 +36,7 @@ export const useFileActions = () => {
     if (!canvas) return
     const isSynced = !!cloudLink?.isActive
     if (action === 'exportPng') download(() => exportPng(canvas), 'png')
+    else if (action === 'exportJpg') download(() => exportJpg(canvas), 'jpg')
     else if (action === 'exportSvg') download(() => exportSvg(canvas), 'svg')
     else if (action === 'exportJson') download(() => exportJson(canvas), 'json')
     else if (action === 'importJson') jsonRef.current?.click()

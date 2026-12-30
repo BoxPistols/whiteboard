@@ -12,7 +12,8 @@ declare module 'fabric' {
       data?: {
         id?: string // グループ/インスタンスの子要素は持たないことがある
         // オブジェクトの種別識別子
-        type?: 'arrow' | 'sticky' | 'instance' | 'frame' | 'diamond' | 'triangle'
+        type?: 'arrow' | 'sticky' | 'instance' | 'frame' | 'diamond' | 'triangle' | 'mosaic'
+        mosaicSize?: number // モザイクの1ますの大きさ（ボード上の px）
         label?: ShapeLabel // 図形の中の文字
         minHeight?: number // 文字に合わせて伸びた図形が、文字が減ったときに戻る高さ
         isCell?: boolean // 貼り付けた表のセルか

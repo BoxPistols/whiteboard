@@ -4,7 +4,12 @@ import { hasInstanceChanges } from '../components/instanceChanges'
 import { isInstance } from '../components/nodePaths'
 import { getSameInstances } from '../components/selectedInstances'
 import { focusBoard } from '../dom/focus'
-import { copySelectionAsImage, saveSelectionAsImage } from '../editor/exportBoard'
+import {
+  copySelectionAsImage,
+  saveSelectionAsImage,
+  saveSelectionAsJpg,
+} from '../editor/exportBoard'
+import { canFitToGrid } from '../editor/gridFit'
 import { getSelectedRoots } from '../editor/objectGraph'
 import { toggleAllPanels } from '../editor/panels'
 import { getLastPointer } from '../editor/pointerPosition'
@@ -41,6 +46,7 @@ const TOOLS: Tool[] = [
   'circle',
   'diamond',
   'triangle',
+  'mosaic',
   'line',
   'arrow',
   'text',
@@ -105,6 +111,16 @@ const alignCommands: CommandTable = Object.fromEntries(
   ])
 )
 
+const gridCommands: CommandTable = {
+  fitToGrid: {
+    isEnabled: ({ canvas, state }) =>
+      getSelectedRoots(canvas).some((o) => canFitToGrid(canvas, state.layers, o)),
+    run: ({ state }) => state.fitSelectionToGrid(),
+  },
+  toggleGrid: { isContinuous: true, run: ({ state }) => state.toggleGrid() },
+  toggleGridSnap: { isContinuous: true, run: ({ state }) => state.toggleGridSnap() },
+}
+
 const restack = (mode: StackMode): Command => ({
   isEnabled: hasSelection,
   run: ({ state }) => state.restackSelection(mode),
@@ -133,6 +149,9 @@ const editCommands: CommandTable = {
     run: ({ canvas }) => void copySelectionAsImage(canvas),
   },
   saveAsImage: { isEnabled: hasSelection, run: ({ canvas }) => saveSelectionAsImage(canvas) },
+  saveAsJpg: { isEnabled: hasSelection, run: ({ canvas }) => saveSelectionAsJpg(canvas) },
+  // 形（そのまま・角丸）を選んでから、画像にする
+  openImageDialog: { isEnabled: hasSelection, run: ({ state }) => state.setShowImageDialog(true) },
   paste: { run: ({ canvas, at }) => void pasteFromMenu(canvas, at ?? getLastPointer(canvas)) },
   pasteInPlace: {
     isEnabled: ({ state }) => !!state.clipboard,
@@ -241,6 +260,7 @@ const COMMANDS: CommandTable = {
   ...toolCommands,
   ...nudgeCommands,
   ...alignCommands,
+  ...gridCommands,
   ...editCommands,
   ...writingCommands,
   ...structureCommands,

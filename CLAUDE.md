@@ -198,6 +198,7 @@
 - 閉じる直前の変更は、IndexedDB への書き込みが間に合わない。`keepUnsaved` が `twb-pages-latest` に控え、保存できたら消す
 - 最初の読み込みに失敗したら、開き直すまで IndexedDB に書かない（空のボードで上書きしないため）。`pagesInitialized` が true になるまで自動保存もしない
 - 容量不足は request の `error` ではなく、transaction の `abort` だけに届く
+- 読み取りの transaction では `commit()` を呼ばない。Chrome では、数MBの内容だと結果より先に `complete` が届き、読み込みが終わらなくなる（ディスクに保存するブラウザだけで起きる。Playwright の通常の context では再現しない）
 - 2つのタブで開いたときは BroadcastChannel で保存を知らせ合い、このタブで触っていないページを読み直す。同じページをほぼ同時に変えたときは、後から保存した方が残る
 - 失敗は `saveErrors`、読み込みの問題は `loadNotice` に入れ、`SaveIndicator` に出す
 - Chrome では IndexedDB の1件が約127MBまで。全ページを1件で持つため、写真の合計がこれを超えると保存できない
@@ -233,6 +234,8 @@
 - 部品の作り直しは、置いたもの自体は残して中身だけを入れ替える（`rebuildInstance`）。`data.size` には、変えた向きの大きさだけを持つ。部品の中のフレームは `data.frame`
 - グループの中の編集は、子をいったんキャンバス直下へ出し、閉じるときに組み直す（`lib/groups/groupEditing.ts`）。保存と履歴は `withClosedGroups` で閉じた形にして書き出す
 - 図形・線の文字は `data.label`、線のつながりは `data.connect`（離した点は、相手の中心を0・縁を±1とした `at`）、かぎ形の道筋は `data.elbow`、トークンの参照は `data.tokenRefs`
+- モザイク（`data.type: 'mosaic'`）は、描くときに下の内容を読み取る四角（`lib/canvas/mosaic.ts`）。元の内容は JSON に残る。別の紙（キャッシュ）に描くと下を読み取れないため、不透明度は使わせない。SVG では灰色の四角になる
+- 選んだものを画像にするときは、掛かっているモザイクを選んでいなくても一緒に描く（`findMosaics`）。外すと、隠した内容が画像に出る
 - 色は、画面の明暗ではなく、ボードの明るさ（`getBoardTone`）で決める。選んだ色と、選んだときの明るさを `data` に控え（`lib/editor/chosenColor.ts`）、そこから計算し直す。前の計算結果からは計算しない（往復で色がずれるため）
 - 要素がその項目（塗り・角丸など）を持つかは `holdsProperty` で決める
 - 消したトークンは、別のタブや読み込みで戻らないよう、印（`isRemoved`）で残す。一覧に出すときは `withoutRemoved` を通す
