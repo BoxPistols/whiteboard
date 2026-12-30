@@ -14,6 +14,7 @@ import {
 } from '../editor/exportBoard'
 import { installLabelRendering } from '../label/labelRender'
 import type { Page } from '../storeHelpers'
+import { getSceneBox } from '../geometry/absolute'
 import { useCanvasStore } from '../store'
 import { createEmptyTokensData, STARTER_TOKENS } from '../tokens/tokenConstants'
 
@@ -464,6 +465,34 @@ describe('選んだものを画像にする', () => {
     saveSelectionAsJpg(canvas)
     expect(drawn).toEqual(['photo', 'front'])
     expect(saved[0]).toMatch(/\.jpg$/)
+  })
+
+  it('グループに入れたモザイクも、グループのほかの中身は描かずに、同じ場所へ掛ける', () => {
+    const photo = addShape('photo', 0, 0)
+    const mosaic = new fabric.Rect({ left: 20, top: 10, width: 40, height: 30, strokeWidth: 0 })
+    mosaic.data = { type: 'mosaic', mosaicSize: 8 }
+    const other = new fabric.Rect({ left: 60, top: 60, width: 10, height: 10, strokeWidth: 0 })
+    const inner = new fabric.Group([mosaic, other], { data: { id: 'inner' } })
+    const group = new fabric.Group([inner], { data: { id: 'group' } })
+    group.set({ scaleX: 2 })
+    canvas.add(group)
+    const before = getSceneBox(mosaic)
+    select(photo)
+    let drawn: fabric.Object[] = []
+    vi.spyOn(canvas, 'toCanvasElement').mockImplementation(() => {
+      drawn = [...canvas.getObjects()]
+      return document.createElement('canvas')
+    })
+    saveSelectionAsJpg(canvas)
+    expect(drawn).toHaveLength(2)
+    expect(drawn[1].data).toEqual({ type: 'mosaic', mosaicSize: 8 })
+    const after = getSceneBox(drawn[1])
+    expect(after.left).toBeCloseTo(before.left)
+    expect(after.top).toBeCloseTo(before.top)
+    expect(after.width).toBeCloseTo(before.width)
+    inner.visible = false
+    saveSelectionAsJpg(canvas)
+    expect(drawn).toHaveLength(1)
   })
 
   it('コピーできたか、代わりに保存したかを知らせる', async () => {

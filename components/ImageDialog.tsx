@@ -6,7 +6,7 @@ import Button from '@/components/ui/Button'
 import Dialog from '@/components/ui/Dialog'
 import NumberInput from '@/components/ui/NumberInput'
 import Segmented from '@/components/ui/Segmented'
-import { runCommand } from '@/lib/commands/commands'
+import { canRunCommand, runCommand } from '@/lib/commands/commands'
 import { previewSelection } from '@/lib/editor/exportBoard'
 import { EDITOR_LABELS, IMAGE_LABELS, PANEL_LABELS } from '@/lib/editor/labels'
 import { MAX_IMAGE_RADIUS } from '@/lib/slices/imageStyleSlice'
@@ -38,7 +38,12 @@ export default function ImageDialog() {
   const setIsShown = useCanvasStore((s) => s.setShowImageDialog)
   const { isRounded, radius } = useCanvasStore((s) => s.imageStyle)
   const setStyle = useCanvasStore((s) => s.setImageStyle)
-  if (!isShown) return null
+  // 開いている間に、別のタブの変更を読み直すと、選択が外れることがある
+  const isEmpty = useCanvasStore((s) => s.showImageDialog && !canRunCommand('copyAsImage'))
+  useEffect(() => {
+    if (isEmpty) setIsShown(false)
+  }, [isEmpty, setIsShown])
+  if (!isShown || isEmpty) return null
 
   const close = () => setIsShown(false)
   const finish = (id: string) => {

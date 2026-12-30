@@ -1,6 +1,6 @@
 import type { fabric } from 'fabric'
 import { internalsOf } from '../canvas/internals'
-import { isMosaic } from '../canvas/mosaic'
+import { copyInnerMosaics, isMosaic } from '../canvas/mosaic'
 import { withoutDimming } from '../canvas/renderHooks'
 import { serializeCanvas, type SerializedCanvas } from '../canvas/serialize'
 import { boxToScreen } from '../canvas/viewport'
@@ -154,17 +154,20 @@ const roundCorners = (image: HTMLCanvasElement, radius: number): HTMLCanvasEleme
 }
 
 // 選んだものに掛かっているモザイク。外したまま画像にすると、隠した内容が出てしまうため、
-// 選んでいなくても一緒に描く
-const findMosaics = (
+// 選んでいなくても一緒に描く。グループに入っているものは、グループのほかの中身は描かずに写し取る
+const withMosaics = (
   canvas: fabric.Canvas,
   included: Set<fabric.Object>,
   box: SceneBox
 ): fabric.Object[] => {
-  const all = canvas.getObjects()
+  const all = canvas.getObjects().filter(isExported)
   const lowest = all.findIndex((o) => included.has(o))
-  return all.filter(
-    (o, i) => i > lowest && isMosaic(o) && isExported(o) && boxesOverlap(getSceneBox(o), box)
-  )
+  return all.flatMap((o, i) => {
+    if (included.has(o)) return [o]
+    if (i < lowest) return []
+    const mosaics = isMosaic(o) ? [o] : copyInnerMosaics(o)
+    return mosaics.filter((m) => boxesOverlap(getSceneBox(m), box))
+  })
 }
 
 // 選んだ要素だけを、背景なしの画像にする。フレームなら、中身ごと枠ちょうどで切り取る。
@@ -178,8 +181,7 @@ const drawSelection = (canvas: fabric.Canvas, isTight = false): HTMLCanvasElemen
   const isWholeFrame = roots.length === 1 && isFrame(roots[0])
   const margin = isTight || imageStyle.isRounded ? 0 : SELECTION_MARGIN
   const box = isWholeFrame ? getSceneBox(roots[0]) : boxOf(selected, margin)
-  findMosaics(canvas, included, box).forEach((mosaic) => included.add(mosaic))
-  const objects = canvas.getObjects().filter((o) => included.has(o) && isExported(o))
+  const objects = withMosaics(canvas, included, box)
   const { backgroundColor } = canvas
   canvas.backgroundColor = ''
   try {

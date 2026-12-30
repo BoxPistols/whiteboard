@@ -183,7 +183,8 @@ export const IMAGE_LABELS = {
   roundedSuffix: '（角丸）',
   preview: 'できあがりの画像',
   copy: 'コピー',
-  jpgHint: 'JPG は透明にできないため、角の外側はボードの背景の色になります。',
+  jpgHint:
+    'JPG には、まわりの余白が付きません。透明にもできないため、角の外側はボードの背景の色になります。',
 } as const
 
 // 選んだ要素をそろえるボタン
@@ -289,6 +290,7 @@ export const NOTICE_LABELS = {
   savedAndSyncing: '保存しました。OneDrive とも同期します',
   notSavedYet: 'ページを開き終えていないため、まだ保存できません',
   exportFailed: '書き出せませんでした',
+  nothingToExport: '書き出すものがありません',
   copied: 'コピーしました',
   copyFailed: 'コピーできませんでした',
   imageCopied: '画像をコピーしました',

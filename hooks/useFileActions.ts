@@ -18,6 +18,8 @@ const download = (create: () => Blob | null, extension: string) => {
   try {
     const blob = create()
     if (blob) downloadBlob(blob, extension)
+    // 全部を隠しているときなど
+    else useCanvasStore.getState().showNotice(NOTICE_LABELS.nothingToExport)
   } catch (e) {
     console.error('Failed to export:', e)
     useCanvasStore.getState().showNotice(NOTICE_LABELS.exportFailed)

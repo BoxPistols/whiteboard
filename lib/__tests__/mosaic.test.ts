@@ -72,6 +72,15 @@ describe('モザイク', () => {
     expect((mosaic as unknown as { shouldCache: () => boolean }).shouldCache()).toBe(false)
   })
 
+  it('SVG では、薄くしたグループの奥に、透けない四角を敷く', () => {
+    installMosaicRendering()
+    const group = new fabric.Group([createMosaic()])
+    const covers = () => group.toSVG().split(' fill="#9a9a9a" />').length - 1
+    expect(covers()).toBe(0)
+    group.opacity = 0.5
+    expect(covers()).toBe(1)
+  })
+
   it('自動で並べるフレームでは、並びに入れず、載っている要素と一緒に動く', () => {
     expect(canBeMark(createMosaic())).toBe(true)
   })
