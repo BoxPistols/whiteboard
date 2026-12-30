@@ -38,7 +38,7 @@ export interface BoardContent {
   tokens: TokensData
 }
 
-// どの端末も、同じ1つのファイルを書き換える一覧（OneDrive）
+// どの端末も、同じ1つのファイルを書き換える一覧（Firebase と OneDrive）
 export interface CloudBoard extends BoardContent {
   format: number
   // 一覧の版
@@ -79,8 +79,9 @@ export interface CloudFolder {
   remove: (name: string, tag: string) => Promise<void>
 }
 
-// つなぐ先。Microsoft にサインインして使う OneDrive か、パソコンのフォルダ
-export type CloudPlace = 'oneDrive' | 'folder'
+// つなぐ先。Google にサインインして使う自分の Firebase、Microsoft にサインインして使う OneDrive、
+// パソコンのフォルダ
+export type CloudPlace = 'firebase' | 'oneDrive' | 'folder'
 
 export interface CloudAccount {
   place: CloudPlace

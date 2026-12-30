@@ -13,6 +13,10 @@ const ONE_DRIVE_LINK: CloudLink = {
   ...FOLDER_LINK,
   account: { place: 'oneDrive', id: 'account', name: 'taro.yamada@example.com' },
 }
+const FIREBASE_LINK: CloudLink = {
+  ...FOLDER_LINK,
+  account: { place: 'firebase', id: 'account', name: 'taro.yamada@example.com' },
+}
 const SYNCED_AT = new Date(2026, 0, 1, 10, 30).getTime()
 
 const withCloud = (state: Partial<CanvasStore>) =>
@@ -57,6 +61,14 @@ export const Gone: Story = { decorators: [withCloud({ cloudProblem: 'gone' })] }
 
 /** ほかの端末のファイルが、まだ届いていないとき */
 export const Partial: Story = { decorators: [withCloud({ cloudProblem: 'partial' })] }
+
+/** サーバー（Firebase）につないでいるとき */
+export const FirebaseSynced: Story = { decorators: [withCloud({ cloudLink: FIREBASE_LINK })] }
+
+/** 許可していないアカウントを選んだとき */
+export const FirebaseDenied: Story = {
+  decorators: [withCloud({ cloudLink: FIREBASE_LINK, cloudProblem: 'denied' })],
+}
 
 /** OneDrive にサインインしているとき。約24時間ごとに、サインインし直してもらう */
 export const OneDriveExpired: Story = {

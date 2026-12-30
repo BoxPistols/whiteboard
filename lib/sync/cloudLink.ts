@@ -8,6 +8,7 @@ import type { CloudAccount, CloudPlace } from './cloudTypes'
 
 export const CLOUD_LINK_KEY = 'twb-cloud'
 const REMOVED_KEY = 'twb-cloud-removed'
+const PLACES: CloudPlace[] = ['firebase', 'oneDrive', 'folder']
 
 export interface CloudLink {
   // つなぎ直すたびに変わる。前にそろえたときの控え（SyncMemory）が、いまのつながりのものかを確かめる
@@ -20,9 +21,9 @@ export interface CloudLink {
 export const readCloudLink = (): CloudLink | null => {
   const raw = readJson(CLOUD_LINK_KEY)
   if (!isRecord(raw) || typeof raw.id !== 'string' || !isRecord(raw.account)) return null
-  const { id, name } = raw.account
+  const { id, name, place: savedPlace } = raw.account
   // 以前の版では、OneDrive だけだった
-  const place: CloudPlace = raw.account.place === 'folder' ? 'folder' : 'oneDrive'
+  const place = PLACES.find((known) => known === savedPlace) ?? 'oneDrive'
   if (typeof id !== 'string' || typeof name !== 'string') return null
   return { id: raw.id, account: { place, id, name }, isActive: raw.isActive === true }
 }

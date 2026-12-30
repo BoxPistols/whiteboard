@@ -56,6 +56,11 @@ describe('localStorage に書けないとき', () => {
 })
 
 describe('つながり', () => {
+  it.each(['firebase', 'oneDrive', 'folder'] as const)('つないだ先を覚える（%s）', (place) => {
+    linkCloud({ ...TARO, place })
+    expect(readCloudLink()?.account.place).toBe(place)
+  })
+
   it('同じアカウントでつなぎ直すと、続きからになる', () => {
     const { id } = linkCloud(TARO)
     pauseCloudLink()

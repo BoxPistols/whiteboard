@@ -331,6 +331,7 @@ export const CLOUD_LABELS = {
   syncedAt: '最後の同期',
   syncNow: '今すぐ同期',
   syncing: '同期しています',
+  automatic: '変更は自動で同期します。',
   notSyncedYet: 'まだ同期していません',
   showDetail: '詳しく',
   copied: 'ほかの端末でも変えていたページがあったため、この端末で描いた分を別のページに分けました',
@@ -342,6 +343,22 @@ export const CLOUD_LABELS = {
 
 // つなぐ先（lib/sync/cloudTypes.ts の CloudPlace）ごとの言葉
 export const CLOUD_PLACE_LABELS = {
+  firebase: {
+    name: 'Google でサインイン',
+    intro:
+      'ページ・部品・トークンを、サーバー（Google の Firebase）に保存します。iPhone・iPad・パソコンのどれでも、同じ Google アカウントでサインインすると、続きから描けます。',
+    privacy: '使えるのは、このアプリの管理者が許可したアカウントだけです。',
+    note: '',
+    session:
+      'サインインは、開き直しても続きます。iPhone と iPad の Safari では、しばらく使わないと、サインインし直すことがあります。',
+    connect: 'Google でサインイン',
+    reconnect: 'アカウントを選び直す',
+    renew: 'サインインし直す',
+    connecting: 'サインインしています',
+    account: 'アカウント',
+    connected: 'サーバーとつながりました。変更は自動で同期します',
+    stopHint: '同期をやめても、このブラウザとサーバーの内容は、どちらも残ります。',
+  },
   folder: {
     name: 'フォルダを選ぶ',
     intro:
@@ -395,6 +412,10 @@ const SHARED_PROBLEM_LABELS = {
     title: 'フォルダが見つかりません',
     hint: 'OneDrive などのアプリが動いているか確かめてください。フォルダを移したり、名前を変えたりしたときは、選び直してください。',
   },
+  blocked: {
+    title: 'サインインの窓を開けませんでした',
+    hint: 'もう一度押してください。開かないときは、ブラウザの設定で、このサイトのポップアップを許可してください。',
+  },
   unsaved: {
     title: 'このブラウザに保存できていません',
     hint: '保存できるようになったら、同期を続けます。',
@@ -407,6 +428,29 @@ const SHARED_PROBLEM_LABELS = {
 
 // 同期できない理由（lib/sync/cloudError.ts）ごとの知らせ
 export const CLOUD_PROBLEM_LABELS: Record<CloudPlace, Record<CloudProblem, ProblemLabel>> = {
+  firebase: {
+    ...SHARED_PROBLEM_LABELS,
+    expired: {
+      title: 'サインインし直してください',
+      hint: '描いたものはこのブラウザに保存しています。サインインし直すと、続きから同期します。',
+    },
+    full: {
+      title: 'サーバーで使える量を超えました',
+      hint: '描いたものはこのブラウザに保存しています。1日の上限なら、翌日にまた同期します。続くときは、写真の多いページを減らしてください。',
+    },
+    denied: {
+      title: 'このアカウントでは使えません',
+      hint: '許可された Google アカウントを選び直してください。',
+    },
+    gone: {
+      title: 'サーバーの準備が済んでいません',
+      hint: 'Firebase の設定が足りません。このアプリの管理者は、手順書（docs/firebase-sync.md）を確かめてください。',
+    },
+    partial: {
+      title: '一部を読み込めませんでした',
+      hint: 'サーバーから読み込めないページか部品があります。ほかの内容は同期できています。',
+    },
+  },
   folder: {
     ...SHARED_PROBLEM_LABELS,
     expired: {
