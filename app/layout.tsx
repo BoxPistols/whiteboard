@@ -33,10 +33,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // 明暗は、React が動く前にスクリプトが付けるため、サーバーが書き出した HTML とは食い違う
     <html lang="ja" suppressHydrationWarning>
-      <head>
+      <body>
+        {/* head には置かない。Netlify が head に足す改行を、React がこの script と照らし合わせて食い違いとみなし、
+            画面を作り直してしまう（#418）。body の先頭なら、画面が描かれる前に動く */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-      </head>
-      <body>{children}</body>
+        {children}
+      </body>
     </html>
   )
 }
