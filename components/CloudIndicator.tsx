@@ -20,6 +20,7 @@ import type { CloudPlace } from '@/lib/sync/cloudTypes'
 // フォルダでは、ほかの端末のファイルが届く途中のことがよくあるため、同期の画面だけで知らせる
 const QUIET_PROBLEMS: Record<CloudPlace, CloudProblem[]> = {
   folder: ['offline', 'unsaved', 'partial'],
+  firebase: ['offline', 'unsaved'],
   oneDrive: ['offline', 'unsaved'],
 }
 

@@ -202,7 +202,9 @@
 - 2つのタブで開いたときは BroadcastChannel で保存を知らせ合い、このタブで触っていないページを読み直す。同じページをほぼ同時に変えたときは、後から保存した方が残る
 - 失敗は `saveErrors`、読み込みの問題は `loadNotice` に入れ、`SaveIndicator` に出す
 - Chrome では IndexedDB の1件が約127MBまで。全ページを1件で持つため、写真の合計がこれを超えると保存できない
-- ほかの端末との同期は `lib/sync/`。パソコンのフォルダを選ぶ方式（[しくみ](docs/folder-sync.md)）と、OneDrive にサインインする方式（[しくみ](docs/onedrive-sync.md)。`NEXT_PUBLIC_MS_CLIENT_ID` が無ければ画面に出ない）があり、一覧の置き方（`BoardList`）だけが違う
+- ほかの端末との同期は `lib/sync/`。サーバーに置く方式（[Firebase](docs/firebase-sync.md)。`NEXT_PUBLIC_FIREBASE_*` が無ければ画面に出ない）、パソコンのフォルダを選ぶ方式（[しくみ](docs/folder-sync.md)）、OneDrive にサインインする方式（[しくみ](docs/onedrive-sync.md)。`NEXT_PUBLIC_MS_CLIENT_ID` が無ければ画面に出ない）がある。保存先（`CloudFolder`）と、一覧の置き方（`BoardList`）だけが違う
+- Firestore の1つの文書は 1MiB まで。中身は縮めて分け、見出し（`files`）と別の所（`parts`）に置く。書き込みは返事だけが届かないことがあり、SDK が同じ処理をやり直すため、自分が書いたものか（`tag`）を先に見る
+- Google のサインインの窓は、押してから待たずに開かないと、iPhone で止められる。`signInFirebase` の前に、通信を待つ処理を入れない
 - フォルダの方式では、端末ごとに自分の一覧だけを書く。同じファイルを2台で書くと、同期アプリが「競合コピー」を作り、片方の変更が見えなくなる
 - フォルダへの鍵（handle）は文字列にできないため、IndexedDB に、選んだフォルダごとに置く（`twb-sync-folder/…`）。許可の確認は、利用者の操作から呼ばないと断られる
 - 利用者がページの中身を変える処理は、`Page.rev` が新しくなるようにする（`markPageEdited`。ボードの操作は `usePageSync` が付ける）。付け忘れると、ほかの端末に届かない。色の決め直しなど、利用者の変更でないものには付けない（付けると、ほかの端末の変更と衝突したことになる）
@@ -258,6 +260,7 @@
 ## テスト
 
 - vitest + jsdom。canvas の描画機能が無い（`getContext` が null）ため、描画に触るテストは `tests/canvasContext.ts` の代役を使う
+- Firebase の読み書きと規則は `pnpm test:firebase` で確かめる（模擬サーバーを起動する。Java が要る。21 で確認）。ふだんのテストには含まれない
 - push の前に `.husky/pre-push` が整形・lint・型・ビルドを行う（テストは含まない）。ビルドが `.next` を上書きするため、開発サーバーは起動し直す。`.next` が壊れたら `rm -rf .next`
 
 ---

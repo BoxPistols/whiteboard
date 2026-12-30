@@ -4,7 +4,7 @@ import { CLOUD_LABELS, CLOUD_PLACE_LABELS } from '../editor/labels'
 import { loadSyncRecord, saveSyncRecord, waitForSaves } from '../storage'
 import type { CanvasStore } from '../store'
 import { readCloudBoard } from '../sync/cloudBoard'
-import type { BoardContent, CloudPlace } from '../sync/cloudTypes'
+import type { BoardContent, CloudAccount, CloudFolder, CloudPlace } from '../sync/cloudTypes'
 import { CloudError, toCloudProblem, type CloudProblem } from '../sync/cloudError'
 import {
   forgetCloudLink,
@@ -17,6 +17,14 @@ import {
 } from '../sync/cloudLink'
 import { readDeviceBoard } from '../sync/deviceBoard'
 import { createDeviceLists } from '../sync/deviceLists'
+import {
+  createStoreOpener,
+  prepareFirebaseSignIn,
+  signInFirebase,
+  signOutFirebase,
+} from '../sync/firebaseAccount'
+import { isFirebaseEnabled } from '../sync/firebaseClient'
+import { createFirebaseFolder } from '../sync/firebaseFolder'
 import {
   createTokenGetter,
   finishSignIn,
@@ -54,7 +62,7 @@ export interface CloudSlice {
   startCloud: () => Promise<void>
   // 別のタブでつないだり、やめたりしたときに合わせる
   reloadCloudLink: () => void
-  // フォルダを選んでもらうか、サインインの画面へ移って、つなぐ
+  // フォルダを選んでもらうか、サインインしてもらって、つなぐ
   connectCloud: (place: CloudPlace) => Promise<void>
   // 前に選んだフォルダを使ってよいか確かめてもらうか、同じアカウントでサインインし直してもらう
   renewCloud: () => Promise<void>
@@ -68,6 +76,15 @@ export interface CloudSlice {
 
 export const isCloudActive = ({ cloudLink }: Pick<CloudSlice, 'cloudLink'>): boolean =>
   !!cloudLink?.isActive
+
+// 設定を外した先とのつながりは、使わない
+const isAvailable = ({ account: { place } }: CloudLink): boolean =>
+  place === 'folder' || (place === 'firebase' ? isFirebaseEnabled : isOneDriveEnabled)
+
+const openSharedFolder = ({ place, id }: CloudAccount): CloudFolder =>
+  place === 'firebase'
+    ? createFirebaseFolder(id, createStoreOpener(id))
+    : createOneDriveFolder(createTokenGetter(id))
 
 const createMemory = <B extends BoardContent>(
   linkId: string,
@@ -134,7 +151,7 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
       const memory = createMemory(id, readDeviceBoard)
       return { linkId: id, sync: createBoardSync({ folder: files, list, access, memory }) }
     }
-    const folder = createOneDriveFolder(createTokenGetter(account.id))
+    const folder = openSharedFolder(account)
     const memory = createMemory(id, readCloudBoard)
     const list = createSharedList(folder)
     return { linkId: id, sync: createBoardSync({ folder, list, access, memory }) }
@@ -174,12 +191,21 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
     void get().syncCloud()
   }
 
-  const connectFolder = async () => {
-    const account = await pickFolder()
+  // 取りやめたら null
+  const link = async (account: CloudAccount | null) => {
     if (!account) return
     set({ cloudLink: linkCloud(account), cloudProblem: null, cloudSyncedAt: null })
-    get().showNotice(CLOUD_PLACE_LABELS.folder.connected)
+    // 同期の画面を開いていれば、つながったことはそこで分かる。狭い画面では、知らせが重なる
+    if (!get().showCloudDialog) get().showNotice(CLOUD_PLACE_LABELS[account.place].connected)
     await syncAnew()
+  }
+
+  const linkServer = async (name?: string) => {
+    const account = await signInFirebase(name)
+    if (!account) return
+    // 許可していないアカウントや、準備の足りないサーバーでは、つながったことにしない
+    await openSharedFolder(account).prepare()
+    await link(account)
   }
 
   const allowFolder = async (accountId: string) => {
@@ -226,8 +252,10 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
     cloudSyncedAt: null,
     showCloudDialog: false,
     // 狭い画面では、前の知らせが説明に重なるため、開くときに消す
-    setShowCloudDialog: (showCloudDialog) =>
-      set({ showCloudDialog, ...(showCloudDialog && { notice: null }) }),
+    setShowCloudDialog: (showCloudDialog) => {
+      set({ showCloudDialog, ...(showCloudDialog && { notice: null }) })
+      if (showCloudDialog && isFirebaseEnabled) prepareFirebaseSignIn()
+    },
     startCloud: async () => {
       get().reloadCloudLink()
       if (!isOneDriveEnabled || !isReturningFromSignIn()) return
@@ -246,7 +274,7 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
     },
     reloadCloudLink: () => {
       const saved = readCloudLink()
-      const cloudLink = saved?.account.place === 'oneDrive' && !isOneDriveEnabled ? null : saved
+      const cloudLink = saved && isAvailable(saved) ? saved : null
       const { cloudLink: current } = get()
       if (cloudLink?.id === current?.id && cloudLink?.isActive === current?.isActive) return
       set({ cloudLink, cloudProblem: null, cloudSyncedAt: null })
@@ -255,22 +283,34 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
     connectCloud: (place) => {
       const { cloudLink } = get()
       const name = cloudLink?.isActive ? cloudLink.account.name : undefined
-      return connect(place, place === 'folder' ? connectFolder : () => openSignIn(name))
+      const tasks: Record<CloudPlace, () => Promise<void>> = {
+        folder: async () => link(await pickFolder()),
+        // 前のアカウントで断られたときのために、選び直してもらう
+        firebase: () => linkServer(),
+        oneDrive: () => openSignIn(name),
+      }
+      return connect(place, tasks[place])
     },
     renewCloud: async () => {
       const { cloudLink } = get()
       if (!cloudLink) return
       const { place, id, name } = cloudLink.account
-      await connect(place, () => (place === 'folder' ? allowFolder(id) : openSignIn(name)))
+      const tasks: Record<CloudPlace, () => Promise<void>> = {
+        folder: () => allowFolder(id),
+        firebase: () => linkServer(name),
+        oneDrive: () => openSignIn(name),
+      }
+      await connect(place, tasks[place])
     },
     stopCloud: async () => {
       const { cloudLink } = get()
       if (!cloudLink) return
       pauseCloudLink()
       get().reloadCloudLink()
-      if (cloudLink.account.place === 'folder') return
+      const { place, id } = cloudLink.account
+      if (place === 'folder') return
       try {
-        await signOut(cloudLink.account.id)
+        await (place === 'firebase' ? signOutFirebase() : signOut(id))
       } catch (e) {
         toError(e)
       }

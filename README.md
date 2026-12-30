@@ -28,7 +28,8 @@ Claude Code Agentとの連携に最適化されたAIフレンドリーなアー�
 
 - ブラウザへの自動保存（IndexedDB）。保存できないときは画面で知らせる
 - ほかのパソコンとの同期。OneDrive や iCloud Drive などで同期しているフォルダを選ぶだけで、続きから描ける（Chrome と Edge。[使い方](docs/folder-sync.md)）
-- フォルダを選べない iPad や iPhone 向けに、OneDrive にサインインする同期（アプリの登録が要る。[手順](docs/onedrive-sync.md)）
+- iPhone・iPad も含めた、どの端末とも続きから描ける同期。自分の Firebase（Google のサーバー）に置く（はじめに準備が要る。[手順](docs/firebase-sync.md)）
+- OneDrive に置きたいとき向けに、OneDrive にサインインする同期（アプリの登録が要る。[手順](docs/onedrive-sync.md)）
 - PNG・SVG・JSON の書き出しと、JSON の読み込み（部品とトークンも含む）
 - 複数のページ（ドラッグで並べ替え）、約100回分の取り消し
 
@@ -67,6 +68,7 @@ pnpm type-check     # TypeScript型チェック
 pnpm fix            # フォーマット + lint修正
 pnpm test           # テスト実行
 pnpm test:ui        # テストUI
+pnpm test:firebase  # 模擬の Firebase を相手にしたテスト（Java が要る。21 で確認）
 pnpm test:coverage  # カバレッジ計測（先に pnpm add -D @vitest/coverage-v8 が要る）
 pnpm storybook      # Storybook起動
 ```

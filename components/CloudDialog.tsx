@@ -11,17 +11,19 @@ import {
 import { useCanvasStore } from '@/lib/store'
 import type { CloudProblem } from '@/lib/sync/cloudError'
 import type { CloudAccount, CloudPlace } from '@/lib/sync/cloudTypes'
+import { isFirebaseEnabled } from '@/lib/sync/firebaseClient'
 import { isOneDriveEnabled } from '@/lib/sync/oneDriveAccount'
 import { canPickFolder } from '@/lib/sync/pickedFolder'
 
 // 許可かサインインをし直すと直る問題と、つなぎ直すと直る問題
-const RENEWABLE_PROBLEMS: CloudProblem[] = ['expired']
+const RENEWABLE_PROBLEMS: CloudProblem[] = ['expired', 'blocked']
 const CONNECTABLE_PROBLEMS: CloudProblem[] = ['denied', 'gone']
 
 const TIME_FORMAT = new Intl.DateTimeFormat('ja-JP', { hour: 'numeric', minute: '2-digit' })
 
 // このブラウザでつなげる先。すすめる順
 const findPlaces = (): CloudPlace[] => [
+  ...(isFirebaseEnabled ? (['firebase'] as const) : []),
   ...(canPickFolder() ? (['folder'] as const) : []),
   ...(isOneDriveEnabled ? (['oneDrive'] as const) : []),
 ]
@@ -94,6 +96,7 @@ function Status({ account: { place, name } }: StatusProps) {
         <dt className="text-sub">{CLOUD_LABELS.syncedAt}</dt>
         <dd aria-live="polite">{isSyncing ? CLOUD_LABELS.syncing : synced}</dd>
       </dl>
+      <p>{CLOUD_LABELS.automatic}</p>
       <p className="text-sub">{session}</p>
       <p className="text-sub">{stopHint}</p>
     </div>

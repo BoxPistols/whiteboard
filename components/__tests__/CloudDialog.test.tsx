@@ -24,6 +24,15 @@ const account = vi.hoisted(() => ({
   createTokenGetter: vi.fn(() => () => Promise.resolve('token')),
 }))
 vi.mock('@/lib/sync/oneDriveAccount', () => account)
+const server = vi.hoisted(() => ({
+  isFirebaseEnabled: false,
+  prepareFirebaseSignIn: vi.fn(),
+  signInFirebase: vi.fn(),
+  signOutFirebase: vi.fn(() => Promise.resolve()),
+  createStoreOpener: vi.fn(),
+}))
+vi.mock('@/lib/sync/firebaseAccount', () => server)
+vi.mock('@/lib/sync/firebaseClient', () => server)
 const picked = vi.hoisted(() => ({
   canPickFolder: vi.fn(() => true),
   pickFolder: vi.fn(),
@@ -42,7 +51,12 @@ const ONE_DRIVE: CloudLink = {
   account: { place: 'oneDrive', id: 'taro', name: 'taro@example.com' },
   isActive: true,
 }
-const { folder: LABELS, oneDrive: ONE_DRIVE_LABELS } = CLOUD_PLACE_LABELS
+const FIREBASE: CloudLink = {
+  id: 'link',
+  account: { place: 'firebase', id: 'uid', name: 'taro@example.com' },
+  isActive: true,
+}
+const { folder: LABELS, oneDrive: ONE_DRIVE_LABELS, firebase: SERVER_LABELS } = CLOUD_PLACE_LABELS
 const { folder: PROBLEMS } = CLOUD_PROBLEM_LABELS
 const store = () => useCanvasStore.getState()
 const { syncCloud: originalSync } = store()
@@ -71,6 +85,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   account.isOneDriveEnabled = false
+  server.isFirebaseEnabled = false
   picked.canPickFolder.mockReturnValue(true)
   syncCloud.mockResolvedValue(null)
   useCanvasStore.setState({
@@ -157,6 +172,18 @@ describe('同期を始める画面', () => {
     expect(button(LABELS.connect)).toBeDisabled()
     await waitForSignIn()
   })
+
+  it('サーバーに置ける設定なら、フォルダを選べない iPhone でも始められる', async () => {
+    picked.canPickFolder.mockReturnValue(false)
+    server.isFirebaseEnabled = true
+    server.signInFirebase.mockResolvedValueOnce(null)
+    render(<CloudDialog />)
+    expect(dialog()).toHaveTextContent(SERVER_LABELS.intro)
+    expect(dialog()).not.toHaveTextContent(CLOUD_LABELS.unavailable)
+    press(SERVER_LABELS.connect)
+    expect(button(SERVER_LABELS.connecting)).toBeDisabled()
+    await waitFor(() => expect(button(SERVER_LABELS.connect)).toBeEnabled())
+  })
 })
 
 describe('同期を確かめる画面', () => {
@@ -209,6 +236,35 @@ describe('同期を確かめる画面', () => {
     press(CLOUD_LABELS.stop)
     expect(button(LABELS.connect)).toBeInTheDocument()
     expect(account.signOut).not.toHaveBeenCalled()
+  })
+})
+
+describe('サーバー（Firebase）につないでいるとき', () => {
+  beforeEach(() => {
+    server.isFirebaseEnabled = true
+    link(FIREBASE)
+    useCanvasStore.setState({ showCloudDialog: true })
+  })
+
+  it.each(['expired', 'blocked'] as const)('%s なら、サインインし直せる', async (cloudProblem) => {
+    server.signInFirebase.mockResolvedValueOnce(null)
+    useCanvasStore.setState({ cloudProblem })
+    render(<CloudDialog />)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      CLOUD_PROBLEM_LABELS.firebase[cloudProblem].hint
+    )
+    press(SERVER_LABELS.renew)
+    await waitFor(() => expect(button(SERVER_LABELS.renew)).toBeEnabled())
+    expect(server.signInFirebase).toHaveBeenCalledWith(FIREBASE.account.name)
+  })
+
+  it('許可されていなければ、アカウントを選び直せる', async () => {
+    server.signInFirebase.mockResolvedValueOnce(null)
+    useCanvasStore.setState({ cloudProblem: 'denied' })
+    render(<CloudDialog />)
+    press(SERVER_LABELS.reconnect)
+    await waitFor(() => expect(button(SERVER_LABELS.reconnect)).toBeEnabled())
+    expect(server.signInFirebase).toHaveBeenCalledWith(undefined)
   })
 })
 

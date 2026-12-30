@@ -3,7 +3,7 @@
 OneDrive や iCloud Drive などのアプリが同期しているフォルダを選ぶと、ページ・部品・トークンをその中に保存する。
 ほかのパソコンでも同じフォルダを選べば、続きから描ける。サインインもアプリの登録も要らず、サーバーも通らない。
 
-フォルダを選べない iPad や iPhone のために、OneDrive にサインインする方式もある。手順は、[別の文書](onedrive-sync.md)にまとめてある。
+フォルダを選べない iPad や iPhone では、[サーバーに置く方式](firebase-sync.md)を使う。[OneDrive にサインインする方式](onedrive-sync.md)もある。
 
 ## 使えるブラウザ
 

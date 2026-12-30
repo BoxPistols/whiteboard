@@ -18,7 +18,7 @@ interface PlacedBoard {
   tag: string | null
 }
 
-// どの端末も、同じ1つの一覧を書き換える（OneDrive）。読んだときから変わっていないときだけ書く
+// どの端末も、同じ1つの一覧を書き換える（Firebase と OneDrive）。読んだときから変わっていないときだけ書く
 export const createSharedList = (folder: CloudFolder): BoardList<CloudBoard> => {
   // 最後に見た一覧。tag が同じ間は、読み直さない
   let seen: PlacedBoard | null = null

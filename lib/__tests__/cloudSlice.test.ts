@@ -25,7 +25,17 @@ const account = vi.hoisted(() => ({
   signOut: vi.fn(() => Promise.resolve()),
   createTokenGetter: vi.fn(),
 }))
+const server = vi.hoisted(() => ({
+  isFirebaseEnabled: true,
+  prepareFirebaseSignIn: vi.fn(),
+  signInFirebase: vi.fn(),
+  signOutFirebase: vi.fn(() => Promise.resolve()),
+  createStoreOpener: vi.fn(),
+}))
 vi.mock('@/lib/sync/oneDriveAccount', () => account)
+vi.mock('@/lib/sync/firebaseAccount', () => server)
+vi.mock('@/lib/sync/firebaseClient', () => server)
+vi.mock('@/lib/sync/firebaseFolder', () => ({ createFirebaseFolder: () => cloud.folder }))
 vi.mock('@/lib/sync/oneDriveFolder', () => ({ createOneDriveFolder: () => cloud.folder }))
 vi.mock('@/lib/storage', () => ({
   savePagesToDB: vi.fn().mockResolvedValue(undefined),
@@ -73,6 +83,7 @@ beforeEach(() => {
   cloud.record = undefined
   cloud.pickedRecords.clear()
   account.isOneDriveEnabled = true
+  server.isFirebaseEnabled = true
   account.isReturningFromSignIn.mockReturnValue(true)
   tablet = new Device(folder)
   useCanvasStore.setState({
@@ -377,5 +388,86 @@ describe('パソコンのフォルダ', () => {
     account.isOneDriveEnabled = true
     await store().startCloud()
     expect(store()).toMatchObject({ cloudLink: link, cloudPlace: 'oneDrive' })
+  })
+})
+
+describe('サーバー（Firebase）', () => {
+  const USER: CloudAccount = { place: 'firebase', id: 'uid', name: 'taro@example.com' }
+
+  beforeEach(() => account.isReturningFromSignIn.mockReturnValue(false))
+
+  it('画面を開いたときに、サインインの用意をする', () => {
+    store().setShowCloudDialog(true)
+    expect(server.prepareFirebaseSignIn).toHaveBeenCalledOnce()
+    store().setShowCloudDialog(false)
+    server.isFirebaseEnabled = false
+    store().setShowCloudDialog(true)
+    expect(server.prepareFirebaseSignIn).toHaveBeenCalledOnce()
+  })
+
+  it('サインインしたら、すぐに送り、ほかの端末に届く', async () => {
+    drawOn('iPhone')
+    server.signInFirebase.mockResolvedValueOnce(USER)
+    await store().connectCloud('firebase')
+    await store().syncCloud()
+    expect(store()).toMatchObject({
+      cloudLink: { account: USER, isActive: true },
+      cloudProblem: null,
+      isCloudConnecting: false,
+    })
+    expect(store().notice?.text).toBe(CLOUD_PLACE_LABELS.firebase.connected)
+    await tablet.sync()
+    expect(tablet.texts).toEqual([['iPhone']])
+  })
+
+  it('同期の画面を開いている間は、知らせを重ねない', async () => {
+    server.signInFirebase.mockResolvedValueOnce(USER)
+    store().setShowCloudDialog(true)
+    await store().connectCloud('firebase')
+    expect(store()).toMatchObject({ cloudLink: { account: USER }, notice: null })
+  })
+
+  it('取りやめたら、何も変えない', async () => {
+    server.signInFirebase.mockResolvedValueOnce(null)
+    await store().connectCloud('firebase')
+    expect(store()).toMatchObject({ cloudLink: null, cloudProblem: null, isCloudConnecting: false })
+  })
+
+  it('許可していないアカウントでは、つながったことにしない', async () => {
+    folder.prepare = () => Promise.reject(new CloudError('denied'))
+    server.signInFirebase.mockResolvedValueOnce(USER)
+    await store().connectCloud('firebase')
+    expect(store()).toMatchObject({ cloudLink: null, cloudProblem: 'denied', notice: null })
+    expect(readCloudLink()).toBeNull()
+  })
+
+  it('期限が切れたら、同じアカウントでサインインし直して、続きから合わせる', async () => {
+    server.signInFirebase.mockResolvedValue(USER)
+    await store().connectCloud('firebase')
+    const linkId = store().cloudLink?.id
+    useCanvasStore.setState({ cloudProblem: 'expired' })
+    await store().renewCloud()
+    expect(server.signInFirebase).toHaveBeenLastCalledWith(USER.name)
+    expect(store()).toMatchObject({ cloudLink: { id: linkId }, cloudProblem: null })
+  })
+
+  it('同期をやめると、サインアウトもする', async () => {
+    server.signInFirebase.mockResolvedValueOnce(USER)
+    await store().connectCloud('firebase')
+    await store().stopCloud()
+    expect(server.signOutFirebase).toHaveBeenCalled()
+    expect(account.signOut).not.toHaveBeenCalled()
+    expect(store().cloudLink?.isActive).toBe(false)
+  })
+
+  it('設定が無くなっていたら、前のつながりは使わない', async () => {
+    const link = { id: 'link', account: USER, isActive: true }
+    localStorage.setItem('twb-cloud', JSON.stringify(link))
+    server.isFirebaseEnabled = false
+    await store().startCloud()
+    expect(store().cloudLink).toBeNull()
+    server.isFirebaseEnabled = true
+    await store().startCloud()
+    expect(store()).toMatchObject({ cloudLink: link, cloudPlace: 'firebase' })
   })
 })
