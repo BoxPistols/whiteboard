@@ -3,6 +3,7 @@
 import CommandButton from '@/components/board/CommandButton'
 import ColorButton from '@/components/color/ColorButton'
 import HeadsControl from '@/components/controls/HeadsControl'
+import MosaicControl from '@/components/controls/MosaicControl'
 import StrokeControl from '@/components/controls/StrokeControl'
 import TextControls from '@/components/controls/TextControls'
 import { TextIcon } from '@/components/icons'
@@ -56,10 +57,17 @@ export default function StyleActions({ props, isWriting, isCompact }: StyleActio
     </>
   )
 
-  const hasStyle = hasText || hasValue(props, 'fill') || hasValue(props, 'stroke')
+  const hasMosaic = hasValue(props, 'mosaicSize')
+  const hasStyle = hasText || hasMosaic || hasValue(props, 'fill') || hasValue(props, 'stroke')
   if (!hasStyle) return null
   return (
     <>
+      {hasMosaic && (
+        <MosaicControl
+          value={sharedValue(props, 'mosaicSize')}
+          onChange={(size) => update('mosaicSize', size)}
+        />
+      )}
       {!isWriting && renderColor('fill', isSticky ? STYLE_LABELS.color : STYLE_LABELS.fill, 'fill')}
       {!isWriting &&
         kind !== 'frame' &&

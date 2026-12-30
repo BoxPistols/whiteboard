@@ -25,6 +25,7 @@ import { TOKEN_LABELS } from '@/lib/tokens/tokenConstants'
 const FILE_ACTIONS = new Set<string>([
   'addImage',
   'exportPng',
+  'exportJpg',
   'exportSvg',
   'exportJson',
   'importJson',
@@ -63,6 +64,7 @@ export default function MainMenu() {
       [{ id: 'addImage', label: FILE_LABELS.addImage }],
       [
         { id: 'exportPng', label: FILE_LABELS.exportPng, isDisabled: isEditing || isEmpty },
+        { id: 'exportJpg', label: FILE_LABELS.exportJpg, isDisabled: isEditing || isEmpty },
         { id: 'exportSvg', label: FILE_LABELS.exportSvg, isDisabled: isEditing || isEmpty },
         { id: 'exportJson', label: FILE_LABELS.exportJson, isDisabled: isEditing },
         { id: 'importJson', label: FILE_LABELS.importJson, isDisabled: isEditing },

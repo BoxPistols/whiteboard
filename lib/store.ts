@@ -24,6 +24,7 @@ import {
   type StyleDefaultsSlice,
   type StyleDefaults,
 } from './slices/styleDefaultsSlice'
+import { createImageStyleSlice, type ImageStyleSlice } from './slices/imageStyleSlice'
 import { createNudgeSlice, type NudgeSlice } from './slices/nudgeSlice'
 import { createNoticeSlice, type NoticeSlice } from './slices/noticeSlice'
 import { createCloudSlice, type CloudSlice } from './slices/cloudSlice'
@@ -50,6 +51,7 @@ export type { Page, StyleDefaults }
 export type SelectionKind =
   | 'shape'
   | 'sticky'
+  | 'mosaic'
   | 'linear'
   | 'text'
   | 'pen'
@@ -70,6 +72,8 @@ export interface ObjectProperties {
   stroke?: string
   strokeWidth?: number
   isDashed?: boolean
+  // モザイクの1ますの大きさ
+  mosaicSize?: number
   // 文字だけの要素と、図形の中の文字で共通
   text?: string
   // 文字を持つか。複数選択のときは、1つでも持っていれば true
@@ -116,6 +120,7 @@ export interface CanvasStore
     ThemeSlice,
     StyleDefaultsSlice,
     NudgeSlice,
+    ImageStyleSlice,
     NoticeSlice,
     ViewportSlice,
     LayersSlice,
@@ -175,6 +180,7 @@ export const useCanvasStore = create<CanvasStore>((set, get, store) => ({
   ...createGridSlice(set, get, store),
   ...createShortcutsSlice(set, get, store),
   ...createNudgeSlice(set, get, store),
+  ...createImageStyleSlice(set, get, store),
   ...createNoticeSlice(set, get, store),
   ...createViewportSlice(set, get, store),
   // ボードの中身

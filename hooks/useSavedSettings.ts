@@ -17,6 +17,7 @@ const loadPreferences = () => {
   state.loadSavedAutoInvertText()
   state.loadSavedShortcuts()
   state.loadSavedNudgeAmount()
+  state.loadSavedImageStyle()
 }
 
 // 前回の設定・トークン・部品・ページを読み込む。設定とトークンは、別のタブで変えたときにも読み直す

@@ -7,6 +7,7 @@ import SelectionBar from '@/components/board/SelectionBar'
 import TopBar from '@/components/board/TopBar'
 import TopRightBar from '@/components/board/TopRightBar'
 import CloudDialog from '@/components/CloudDialog'
+import ImageDialog from '@/components/ImageDialog'
 import LeftPanel from '@/components/LeftPanel'
 import MobileSheet from '@/components/MobileSheet'
 import NoticeArea from '@/components/NoticeArea'
@@ -87,6 +88,7 @@ export default function Editor() {
       <ShortcutsModal />
       <TokenManagerModal />
       <CloudDialog />
+      <ImageDialog />
       <Tooltip />
     </main>
   )

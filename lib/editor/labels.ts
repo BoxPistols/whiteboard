@@ -28,6 +28,7 @@ export const EDITOR_LABELS = {
   copySuffix: 'のコピー',
   unlock: 'ロックを解除',
   saveAsImage: 'PNG で保存',
+  saveAsJpg: 'JPG で保存',
   table: '表',
   connect: '矢印でつなぐ',
   addToSelection: '選択に足す',
@@ -152,6 +153,13 @@ export const STYLE_LABELS = {
   alignTop: '上に寄せる',
   alignMiddle: '上下の中央に寄せる',
   alignBottom: '下に寄せる',
+  mosaic: 'モザイク',
+  mosaicSize: 'モザイクの粗さ',
+  mosaicFine: '細かい',
+  mosaicMedium: 'ふつう',
+  mosaicCoarse: '粗い',
+  // 元の内容はボードに残るため、渡し方を伝える
+  mosaicHint: '隠した内容はボードに残っています。人に渡すときは、JPG か PNG にしてください。',
   arrange: '整列',
   layout: '並べ方',
   layoutNone: '自由に置く',
@@ -161,6 +169,19 @@ export const STYLE_LABELS = {
   layoutPadding: '余白',
   layoutAlign: 'そろえ方',
   more: 'その他の操作',
+} as const
+
+// 選んだ要素を1枚の画像にする画面
+export const IMAGE_LABELS = {
+  title: '1枚の画像にする',
+  open: '画像の形を選ぶ…',
+  shape: '画像の形',
+  plain: 'そのまま',
+  rounded: '角丸',
+  roundedSuffix: '（角丸）',
+  preview: 'できあがりの画像',
+  copy: 'コピー',
+  jpgHint: 'JPG は透明にできないため、角の外側はボードの背景の色になります。',
 } as const
 
 // 選んだ要素をそろえるボタン
@@ -197,6 +218,7 @@ export const FILE_LABELS = {
   exportJson: '全ページを JSON で書き出す',
   exportSvg: 'SVG で書き出す',
   exportPng: 'PNG で書き出す',
+  exportJpg: 'JPG で書き出す',
   importJson: 'JSON を読み込む',
   autoSave: '自動で保存しています（このブラウザの中）',
   autoSync: '自動で保存し、ほかの端末と同期しています',

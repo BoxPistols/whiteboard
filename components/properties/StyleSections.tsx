@@ -2,6 +2,7 @@
 
 import ColorButton from '@/components/color/ColorButton'
 import { HEAD_OPTIONS } from '@/components/controls/HeadsControl'
+import MosaicControl from '@/components/controls/MosaicControl'
 import { DASH_OPTIONS, LINE_SHAPE_OPTIONS } from '@/components/controls/StrokeControl'
 import {
   MAX_FONT_SIZE,
@@ -30,6 +31,20 @@ const useStyle = () => ({
   update: useCanvasStore((s) => s.updateObjectProperty),
   bind: useCanvasStore((s) => s.bindObjectProperty),
 })
+
+export function MosaicSection({ props }: SectionProps) {
+  const { update } = useStyle()
+  if (!hasValue(props, 'mosaicSize')) return null
+  return (
+    <PanelSection title={STYLE_LABELS.mosaic}>
+      <MosaicControl
+        value={sharedValue(props, 'mosaicSize')}
+        onChange={(size) => update('mosaicSize', size)}
+      />
+      <p className="text-xs text-sub">{STYLE_LABELS.mosaicHint}</p>
+    </PanelSection>
+  )
+}
 
 export function FillSection({ props }: SectionProps) {
   const { update, bind } = useStyle()

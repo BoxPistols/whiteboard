@@ -10,6 +10,7 @@ import {
   exportSvg,
   importBoardFile,
   saveSelectionAsImage,
+  saveSelectionAsJpg,
 } from '../editor/exportBoard'
 import { installLabelRendering } from '../label/labelRender'
 import type { Page } from '../storeHelpers'
@@ -442,6 +443,27 @@ describe('選んだものを画像にする', () => {
     saveSelectionAsImage(canvas)
     expect(saved[0]).toBe('案A B 最終.png')
     expect(saved[1]).toMatch(/^whiteboard-.+\.png$/)
+  })
+
+  it('掛かっているモザイクは、選んでいなくても一緒に描く。奥や、離れたものは描かない', () => {
+    const cover = (id: string, left: number) => {
+      const rect = addShape(id, left, 0, 50)
+      rect.data = { id, type: 'mosaic' }
+    }
+    cover('behind', 0)
+    const photo = addShape('photo', 0, 0)
+    addShape('other', 0, 0)
+    cover('front', 20)
+    cover('far', 900)
+    select(photo)
+    let drawn: (string | undefined)[] = []
+    vi.spyOn(canvas, 'toCanvasElement').mockImplementation(() => {
+      drawn = canvas.getObjects().map((o) => o.data?.id)
+      return document.createElement('canvas')
+    })
+    saveSelectionAsJpg(canvas)
+    expect(drawn).toEqual(['photo', 'front'])
+    expect(saved[0]).toMatch(/\.jpg$/)
   })
 
   it('コピーできたか、代わりに保存したかを知らせる', async () => {

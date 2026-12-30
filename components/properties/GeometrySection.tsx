@@ -78,24 +78,26 @@ export default function GeometrySection({ props }: GeometrySectionProps) {
           max={MAX_RADIUS}
         />
       )}
-      <div className="flex items-center justify-between gap-1.5">
-        <span className="text-xs text-sub">{PANEL_LABELS.opacity}</span>
-        <NumberInput
-          label={PANEL_LABELS.opacity}
-          value={opacity === undefined ? undefined : Math.round(opacity * 100)}
-          onChange={(percent) => update('opacity', percent / 100)}
-          onStep={(step) =>
-            update(
-              'opacity',
-              eachNumber((current) => step(Math.round(current * 100)) / 100)
-            )
-          }
-          min={0}
-          max={100}
-          unit="%"
-          className="w-[4.25rem] flex-shrink-0"
-        />
-      </div>
+      {hasValue(props, 'opacity') && (
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="text-xs text-sub">{PANEL_LABELS.opacity}</span>
+          <NumberInput
+            label={PANEL_LABELS.opacity}
+            value={opacity === undefined ? undefined : Math.round(opacity * 100)}
+            onChange={(percent) => update('opacity', percent / 100)}
+            onStep={(step) =>
+              update(
+                'opacity',
+                eachNumber((current) => step(Math.round(current * 100)) / 100)
+              )
+            }
+            min={0}
+            max={100}
+            unit="%"
+            className="w-[4.25rem] flex-shrink-0"
+          />
+        </div>
+      )}
       {!isLinear && (
         <div title={SCALE_HINT}>
           <Switch label={SCALE_LABEL} isOn={scaleMode} onChange={setScaleMode} />

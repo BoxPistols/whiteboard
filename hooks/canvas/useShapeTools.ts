@@ -42,7 +42,7 @@ interface Draft {
   obj: fabric.Object | null
 }
 
-// 四角・円・ひし形・三角・付箋・フレームを描く。
+// 四角・円・ひし形・三角・モザイク・付箋・フレームを描く。
 // ドラッグなら描いた大きさで、クリックだけなら使いやすい大きさで置く
 export const useShapeTools = (canvas: fabric.Canvas | null) => {
   useEffect(() => {
@@ -90,7 +90,9 @@ export const useShapeTools = (canvas: fabric.Canvas | null) => {
         if (draft.tool === 'frame') canvas.sendToBack(draft.obj)
       }
       setShapeBox(draft.obj, box)
-      if (draft.tool !== 'frame') placeBehindEnclosed(canvas, draft.obj, box)
+      // モザイクは、囲んだものを隠すために、手前に置いたままにする
+      if (draft.tool !== 'frame' && draft.tool !== 'mosaic')
+        placeBehindEnclosed(canvas, draft.obj, box)
       showSnapGuides(canvas, { lines })
       canvas.requestRenderAll()
     }

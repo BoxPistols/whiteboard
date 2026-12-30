@@ -1,4 +1,5 @@
 import type { fabric } from 'fabric'
+import { getMosaicSize, isMosaic } from '../canvas/mosaic'
 import { readRgba } from '../colorUtils'
 import type { ObjectProperties, SelectionKind } from '../store'
 import { getObjectSize, walkObjects } from '../geometry/resize'
@@ -34,6 +35,7 @@ export const kindOfObject = (obj: fabric.Object): SelectionKind => {
   if (obj.type === 'group') return 'group'
   if (isFrame(obj)) return 'frame'
   if (isSticky(obj)) return 'sticky'
+  if (isMosaic(obj)) return 'mosaic'
   if (isLinearObject(obj)) return 'linear'
   if (isTextObject(obj)) return 'text'
   if (obj.type === 'image') return 'image'
@@ -59,6 +61,11 @@ export const holdsProperty = (obj: fabric.Object, key: keyof ObjectProperties): 
     case 'strokeWidth':
     case 'isDashed':
       return kind === 'shape' || kind === 'frame' || kind === 'linear' || kind === 'pen'
+    case 'mosaicSize':
+      return kind === 'mosaic'
+    // 透けると、隠した内容が見える
+    case 'opacity':
+      return kind !== 'mosaic'
     case 'heads':
       return kind === 'linear'
     case 'lineShape':
@@ -84,6 +91,8 @@ const isVisibleColor = (v: unknown): v is string =>
 
 // 要素が実際に描いている色のプロパティ（太さ 0 の線などは含めない）
 export const getPaintedColorKeys = (obj: fabric.Object): ('fill' | 'stroke')[] => {
+  // モザイクの塗りは、SVG で中を隠すためのもの。透明にされないよう、色として扱わない
+  if (isMosaic(obj)) return []
   const keys: ('fill' | 'stroke')[] = []
   if (obj.type !== 'line' && isVisibleColor(obj.fill)) keys.push('fill')
   if ((obj.strokeWidth ?? 0) > 0 && isVisibleColor(obj.stroke)) keys.push('stroke')
@@ -125,6 +134,7 @@ const readStyle = (obj: fabric.Object, kind: SelectionKind): ObjectProperties =>
     stroke: held('stroke', asColorString(obj.stroke)),
     strokeWidth: held('strokeWidth', obj.strokeWidth),
     isDashed: held('isDashed', !!obj.data?.isDashed),
+    mosaicSize: held('mosaicSize', getMosaicSize(obj)),
     cornerRadius: held('cornerRadius', (obj as fabric.Rect).rx ?? 0),
     ...(kind !== 'frame' && readTextStyle(obj)),
     ...(kind === 'linear' && { heads: obj.type === 'line' ? 'none' : (obj.data?.heads ?? 'end') }),
@@ -185,7 +195,7 @@ export const readObjectProps = (obj: fabric.Object): ObjectProperties => {
     width: isElbow(obj) ? undefined : geometry.width,
     height: kind === 'linear' ? undefined : geometry.height,
     angle: isElbow(obj) ? undefined : obj.angle,
-    opacity: obj.opacity,
+    opacity: holdsProperty(obj, 'opacity') ? obj.opacity : undefined,
     isArrow: obj.data?.type === 'arrow',
     isLinear: kind === 'linear',
     componentId: kind === 'instance' ? obj.data?.componentId : undefined,
@@ -203,6 +213,7 @@ const SHARED_KEYS = [
   'strokeWidth',
   'isDashed',
   'cornerRadius',
+  'mosaicSize',
   'fontSize',
   'textFill',
   'textAlign',

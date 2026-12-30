@@ -16,7 +16,11 @@ const TYPE_NAMES: Record<NodeType, string> = {
   SECTION: 'フレーム',
   INSTANCE: '部品',
 }
-const SHAPE_NAMES: Record<string, string> = { diamond: 'ひし形', triangle: '三角' }
+const SHAPE_NAMES: Record<string, string> = {
+  diamond: 'ひし形',
+  triangle: '三角',
+  mosaic: 'モザイク',
+}
 const IMAGE_NAME = '画像'
 const MAX_NAME_LENGTH = 24
 // 旧バージョンが自動で付けていた名前（利用者が付けた名前と区別する）

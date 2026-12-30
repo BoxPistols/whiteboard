@@ -1,5 +1,5 @@
 import { COMPONENT_LABELS } from '../components/componentConstants'
-import { EDITOR_LABELS, PANEL_LABELS } from '../editor/labels'
+import { EDITOR_LABELS, IMAGE_LABELS, PANEL_LABELS } from '../editor/labels'
 import { getSelectedRoots } from '../editor/objectGraph'
 import { getOpenSheet, isWideScreen } from '../editor/panels'
 import { isFrame } from '../frames/frames'
@@ -22,6 +22,8 @@ export const UNLOCK_ID = 'unlock'
 // キーの無い操作や、メニューでは言い方を変える操作の名前
 const LABELS: Record<string, string> = {
   saveAsImage: EDITOR_LABELS.saveAsImage,
+  saveAsJpg: EDITOR_LABELS.saveAsJpg,
+  openImageDialog: IMAGE_LABELS.open,
   connectSelection: EDITOR_LABELS.connect,
   editComponent: COMPONENT_LABELS.editLong,
   resetInstance: COMPONENT_LABELS.reset,
@@ -30,9 +32,12 @@ const LABELS: Record<string, string> = {
   removeFromSelection: EDITOR_LABELS.removeFromSelection,
 }
 
+const IMAGE_IDS = new Set(['copyAsImage', 'saveAsJpg', 'saveAsImage'])
+
 const SELECTION_GROUPS = [
   ['addToSelection', 'removeFromSelection'],
-  ['cut', 'copy', 'copyAsImage', 'saveAsImage', 'paste', 'duplicate'],
+  ['cut', 'copy', 'paste', 'duplicate'],
+  ['copyAsImage', 'saveAsJpg', 'saveAsImage', 'openImageDialog'],
   ['editComponent', 'resetInstance', 'detachInstance', 'createComponent'],
   ['connectSelection', 'group', 'ungroup', 'frameSelection', 'autoLayout'],
   ['bringToFront', 'bringForward', 'sendBackward', 'sendToBack'],
@@ -60,7 +65,10 @@ export const labelOf = (id: string): string => {
     const roots = fabricCanvas ? getSelectedRoots(fabricCanvas).filter(isUngroupable) : []
     if (roots.length > 0 && roots.every(isFrame)) return EDITOR_LABELS.dissolveFrame
   }
-  return LABELS[id] ?? shortcuts.find((s) => s.action === id)?.label ?? id
+  const label = LABELS[id] ?? shortcuts.find((s) => s.action === id)?.label ?? id
+  // 角丸を選んだままなのを忘れていても、押す前に分かるようにする
+  const isRounded = IMAGE_IDS.has(id) && useCanvasStore.getState().imageStyle.isRounded
+  return isRounded ? `${label}${IMAGE_LABELS.roundedSuffix}` : label
 }
 
 // 右クリックメニューの項目。いま使えるものだけを並べる

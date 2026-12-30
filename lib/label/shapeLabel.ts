@@ -1,4 +1,5 @@
 import { fabric } from 'fabric'
+import { isMosaic } from '../canvas/mosaic'
 import { isDarkColor, mixOver, readRgba } from '../colorUtils'
 import { isLinearObject } from '../geometry/linear'
 import { setPolygonSize } from '../geometry/polygon'
@@ -42,7 +43,8 @@ export const isFrameShape = ({ data }: fabric.Object): boolean =>
   data?.type === 'frame' || !!data?.frame
 
 export const canHaveLabel = (obj: fabric.Object | null | undefined): obj is fabric.Object =>
-  !!obj && ((LABEL_TYPES.has(obj.type ?? '') && !isFrameShape(obj)) || isLinearObject(obj))
+  !!obj &&
+  ((LABEL_TYPES.has(obj.type ?? '') && !isFrameShape(obj) && !isMosaic(obj)) || isLinearObject(obj))
 
 // 文字の書式を持つか。図形はいつでも持ち、線は文字を書いてから持つ
 export const hasLabelStyle = (obj: fabric.Object | null | undefined): obj is fabric.Object =>
