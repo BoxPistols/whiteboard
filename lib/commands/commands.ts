@@ -9,6 +9,7 @@ import {
   saveSelectionAsImage,
   saveSelectionAsJpg,
 } from '../editor/exportBoard'
+import { canFitToGrid } from '../editor/gridFit'
 import { getSelectedRoots } from '../editor/objectGraph'
 import { toggleAllPanels } from '../editor/panels'
 import { getLastPointer } from '../editor/pointerPosition'
@@ -109,6 +110,16 @@ const alignCommands: CommandTable = Object.fromEntries(
     },
   ])
 )
+
+const gridCommands: CommandTable = {
+  fitToGrid: {
+    isEnabled: ({ canvas, state }) =>
+      getSelectedRoots(canvas).some((o) => canFitToGrid(canvas, state.layers, o)),
+    run: ({ state }) => state.fitSelectionToGrid(),
+  },
+  toggleGrid: { isContinuous: true, run: ({ state }) => state.toggleGrid() },
+  toggleGridSnap: { isContinuous: true, run: ({ state }) => state.toggleGridSnap() },
+}
 
 const restack = (mode: StackMode): Command => ({
   isEnabled: hasSelection,
@@ -249,6 +260,7 @@ const COMMANDS: CommandTable = {
   ...toolCommands,
   ...nudgeCommands,
   ...alignCommands,
+  ...gridCommands,
   ...editCommands,
   ...writingCommands,
   ...structureCommands,

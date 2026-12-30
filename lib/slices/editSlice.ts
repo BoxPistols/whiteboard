@@ -18,6 +18,7 @@ import { applyStack } from '../editor/boardStack'
 import { createLayersFor } from '../editor/layerFactory'
 import { ancestorsOf, childrenOf, getLayerTree } from '../editor/layerTree'
 import { autoLayerName, nextTypeName, typeNameOf } from '../editor/layerNames'
+import { canFitToGrid, getGridShift } from '../editor/gridFit'
 import { EDITOR_LABELS } from '../editor/labels'
 import { findOpenShift } from '../editor/openSpot'
 import { restack, type StackMode } from '../editor/stackOrder'
@@ -120,6 +121,8 @@ export interface EditSlice {
   // グループやフレームの入れ物だけをなくし、中身を残す
   ungroupSelection: () => void
   alignSelection: (mode: AlignMode) => void
+  // 選んだ要素を1つずつ、近いグリッドの交点へ動かす（大きさは変えない）
+  fitSelectionToGrid: () => void
   restackSelection: (mode: StackMode) => void
 }
 
@@ -536,6 +539,23 @@ export const createEditSlice: StateCreator<CanvasStore, [], [], EditSlice> = (se
         })
       }
       selectObjects(canvas, roots)
+      canvas.fire('object:modified', { target: canvas.getActiveObject() ?? undefined })
+    },
+    fitSelectionToGrid: () => {
+      const { fabricCanvas: canvas, gridSize } = get()
+      if (!canvas) return
+      const roots = takeSelectedRoots(canvas)
+      const selected = new Set(roots)
+      // 動かすと周りの判定が変わるため、先に全部の移動量を決める
+      const moves = roots
+        .filter((obj) => canFitToGrid(canvas, get().layers, obj))
+        .map((obj) => ({ obj, shift: getGridShift(obj, gridSize) }))
+        .filter(({ shift }) => shift.x !== 0 || shift.y !== 0)
+      moves.forEach(({ obj, shift }) =>
+        moveWithFollowers(canvas, get().layers, obj, shift.x, shift.y, selected)
+      )
+      selectObjects(canvas, roots)
+      if (moves.length === 0) return
       canvas.fire('object:modified', { target: canvas.getActiveObject() ?? undefined })
     },
     restackSelection: (mode) => {

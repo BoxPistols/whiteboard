@@ -31,6 +31,8 @@ export const EDITOR_LABELS = {
   saveAsJpg: 'JPG で保存',
   table: '表',
   connect: '矢印でつなぐ',
+  fitToGrid: 'グリッドにそろえる',
+  showGrid: 'グリッドを表示',
   addToSelection: '選択に足す',
   removeFromSelection: '選択から外す',
   stopAutoLayout: '自動で並べるのをやめる',

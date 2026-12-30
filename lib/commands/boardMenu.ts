@@ -15,6 +15,8 @@ export interface BoardMenuItem {
   label: string
   shortcut?: string
   isDanger?: boolean
+  // オン・オフのある項目の状態
+  isChecked?: boolean
 }
 
 export const UNLOCK_ID = 'unlock'
@@ -30,6 +32,9 @@ const LABELS: Record<string, string> = {
   detachInstance: COMPONENT_LABELS.detachLong,
   addToSelection: EDITOR_LABELS.addToSelection,
   removeFromSelection: EDITOR_LABELS.removeFromSelection,
+  fitToGrid: EDITOR_LABELS.fitToGrid,
+  toggleGrid: EDITOR_LABELS.showGrid,
+  toggleGridSnap: PANEL_LABELS.gridSnap,
 }
 
 const IMAGE_IDS = new Set(['copyAsImage', 'saveAsJpg', 'saveAsImage'])
@@ -40,17 +45,25 @@ const SELECTION_GROUPS = [
   ['copyAsImage', 'saveAsJpg', 'saveAsImage', 'openImageDialog'],
   ['editComponent', 'resetInstance', 'detachInstance', 'createComponent'],
   ['connectSelection', 'group', 'ungroup', 'frameSelection', 'autoLayout'],
+  ['fitToGrid'],
   ['bringToFront', 'bringForward', 'sendBackward', 'sendToBack'],
   ['lock', 'hide'],
   ['delete'],
 ]
 const EMPTY_GROUPS = [
   ['paste', 'selectAll'],
+  ['toggleGrid', 'toggleGridSnap'],
   ['zoomToFit', 'togglePanels', 'showShortcuts'],
 ]
 
 // 書いている文字の上で開いたとき。名前とキーは、要素に使うときと同じにする
 const WRITING_MENU_ITEMS = ['cut', 'copy', 'paste', 'selectAll']
+
+// オン・オフのある操作の、いまの状態
+const getChecks = (): Record<string, boolean> => {
+  const { gridEnabled, gridSnapEnabled } = useCanvasStore.getState()
+  return { toggleGrid: gridEnabled, toggleGridSnap: gridSnapEnabled }
+}
 
 // 操作の名前。選んでいるものによって変わることがある
 export const labelOf = (id: string): string => {
@@ -75,6 +88,7 @@ export const labelOf = (id: string): string => {
 export const getBoardMenu = (isOnLocked: boolean, origin?: MenuOrigin): BoardMenuItem[][] => {
   const { fabricCanvas, shortcuts } = useCanvasStore.getState()
   const isSelected = !!getActiveTarget(fabricCanvas)
+  const checks = getChecks()
   const groups = (isSelected ? SELECTION_GROUPS : EMPTY_GROUPS).map((ids) =>
     ids
       .filter((id) => canRunCommand(id, origin))
@@ -83,6 +97,7 @@ export const getBoardMenu = (isOnLocked: boolean, origin?: MenuOrigin): BoardMen
         label: labelOf(id),
         shortcut: getShortcutLabel(id, shortcuts),
         isDanger: id === 'delete',
+        isChecked: checks[id],
       }))
   )
   const unlock = isOnLocked ? [[{ id: UNLOCK_ID, label: EDITOR_LABELS.unlock }]] : []
