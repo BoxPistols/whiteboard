@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CloudError } from '@/lib/sync/cloudError'
+import { CONTENT_FILE } from '@/lib/sync/contentFiles'
 import { createFirebaseFolder } from '@/lib/sync/firebaseFolder'
 import { Device } from '@/tests/cloudDevices'
 import { FakeFirestore, FirebaseFailure } from '@/tests/fakeFirestore'
@@ -18,6 +19,14 @@ const createText = (length: number): string => {
 
 let server: FakeFirestore
 let folder: ReturnType<typeof createFirebaseFolder>
+
+// 1つの文書にも、一度に送れる量にも収まっているか
+const expectSendable = () =>
+  server.sends.forEach(({ size, largest }) => {
+    expect(largest).toBeLessThan(PART_LIMIT)
+    // 送るときは、4文字で3バイトを表す
+    expect((size * 4) / 3).toBeLessThan(SEND_LIMIT)
+  })
 
 beforeEach(() => {
   server = new FakeFirestore()
@@ -41,11 +50,7 @@ describe('置く・読む', () => {
     await folder.write('image-1.txt', text)
     expect((await (await folder.open('image-1.txt'))?.readText()) === text).toBe(true)
     expect(server.pathsIn('parts').length).toBeGreaterThan(6)
-    server.sends.forEach(({ count, size }) => {
-      expect(size / Math.max(1, count - 1)).toBeLessThan(PART_LIMIT)
-      // 送るときは、4文字で3バイトを表す
-      expect((size * 4) / 3).toBeLessThan(SEND_LIMIT)
-    })
+    expectSendable()
     // 途中で切れたときのための見出しは残らない
     expect(server.pathsIn('files')).toEqual(['users/taro/files/image-1.txt'])
   })
@@ -56,6 +61,45 @@ describe('置く・読む', () => {
     expect(server.pathsIn('parts')).toEqual([`users/taro/parts/${second}-0`])
     await folder.remove('a.json', second)
     expect(server.docs.size).toBe(0)
+  })
+
+  it('大きい中身も、一度に送れる量に分けて消す', async () => {
+    const first = await folder.write('image-1.txt', createText(12_000_000))
+    const second = await folder.write('image-1.txt', createText(12_000_000), first)
+    expect(server.pathsIn('files')).toEqual(['users/taro/files/image-1.txt'])
+    expect(server.pathsIn('parts').every((path) => path.includes(second))).toBe(true)
+    await folder.remove('image-1.txt', second)
+    expect(server.docs.size).toBe(0)
+    expectSendable()
+  })
+
+  it('大きい中身を消す途中で切れたら、後で続きから消せる', async () => {
+    const tag = await folder.write('image-1.txt', createText(12_000_000))
+    let count = 0
+    server.onCommit = () => {
+      if ((count += 1) === 3) throw new FirebaseFailure('unavailable')
+    }
+    await expect(folder.remove('image-1.txt', tag)).rejects.toMatchObject({ kind: 'offline' })
+    server.onCommit = null
+    expect(await folder.open('image-1.txt')).toBeNull()
+    const [item] = await folder.list()
+    expect(item.name).toMatch(CONTENT_FILE)
+    await folder.remove(item.name, item.tag)
+    expect(server.docs.size).toBe(0)
+  })
+
+  it('前の中身を消せなくても、書けたことに変わりはない', async () => {
+    const first = await folder.write('image-1.txt', createText(12_000_000))
+    let count = 0
+    server.onCommit = () => {
+      if ((count += 1) === 2) throw new FirebaseFailure('unavailable')
+    }
+    const second = await folder.write('image-1.txt', 'a', first)
+    server.onCommit = null
+    const item = await folder.open('image-1.txt')
+    expect(item?.tag).toBe(second)
+    expect(await item?.readText()).toBe('a')
+    expect(await folder.list()).toHaveLength(2)
   })
 
   it('大きい中身を送る途中で切れたら、後で片付けられる名前で残る', async () => {
@@ -91,6 +135,26 @@ describe('ほかの端末と重なったとき', () => {
     const item = await folder.open('board.json')
     expect(item?.tag).toBe(second)
     expect(await item?.readText()).toBe('2')
+  })
+
+  it('大きい中身を送る間に片付けられていたら、ほかの端末が置いた写真を壊さない', async () => {
+    const photo = createText(9_000_000)
+    const phone = createFirebaseFolder('taro', server.open)
+    let isFirst = true
+    const wakeLate = async () => {
+      if (!isFirst) return
+      isFirst = false
+      const [draft] = await phone.list()
+      await phone.remove(draft.name, draft.tag)
+      await phone.write('image-1.txt', photo)
+    }
+    server.onTransaction = wakeLate
+    await expect(folder.write('image-1.txt', photo)).rejects.toMatchObject({ kind: 'changed' })
+    expect((await (await folder.open('image-1.txt'))?.readText()) === photo).toBe(true)
+    // 片付けられた後に送った分は、後で片付けられるようにしておく
+    const [spare, ...rest] = (await folder.list()).filter(({ name }) => name !== 'image-1.txt')
+    expect(rest).toEqual([])
+    expect(spare.name).toMatch(CONTENT_FILE)
   })
 
   it('送る直前に、やめられる', async () => {

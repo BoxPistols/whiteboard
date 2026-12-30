@@ -107,6 +107,20 @@ describe('読み書き', () => {
     expect(await countParts(owner)).toBe(0)
     expect(await folder.list()).toEqual([])
   })
+
+  it('大きい中身を消す途中の見出しも、同じように消せる', async () => {
+    const owner = await signIn(OWNER)
+    const { folder, db, uid } = owner
+    const tag = await folder.write('image-1.txt', createText(LARGE))
+    // 消している途中で切れた形にする
+    const files = sdk.collection(db, 'users', uid, 'files')
+    const head = (await sdk.getDoc(sdk.doc(files, 'image-1.txt'))).data()
+    await sdk.setDoc(sdk.doc(files, `page-${tag}.json`), head ?? {})
+    await sdk.deleteDoc(sdk.doc(files, 'image-1.txt'))
+    await folder.remove(`page-${tag}.json`, tag)
+    expect(await countParts(owner)).toBe(0)
+    expect(await folder.list()).toEqual([])
+  })
 })
 
 describe('ほかの端末と重なったとき', () => {

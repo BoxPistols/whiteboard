@@ -77,6 +77,10 @@ export interface CloudSlice {
 export const isCloudActive = ({ cloudLink }: Pick<CloudSlice, 'cloudLink'>): boolean =>
   !!cloudLink?.isActive
 
+// つなぎ直したか、やめたかすると、同じでなくなる
+const isSameLink = (a: CloudLink | null, b: CloudLink | null): boolean =>
+  a?.id === b?.id && a?.isActive === b?.isActive
+
 // 設定を外した先とのつながりは、使わない
 const isAvailable = ({ account: { place } }: CloudLink): boolean =>
   place === 'folder' || (place === 'firebase' ? isFirebaseEnabled : isOneDriveEnabled)
@@ -201,11 +205,14 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
   }
 
   const linkServer = async (name?: string) => {
+    const { cloudLink: before } = get()
     const account = await signInFirebase(name)
     if (!account) return
     // 許可していないアカウントや、準備の足りないサーバーでは、つながったことにしない
     await openSharedFolder(account).prepare()
-    await link(account)
+    // 待っている間に、同期をやめたか、別のタブでつなぎ直していれば、そちらに従う
+    if (isSameLink(get().cloudLink, before)) await link(account)
+    else if (!isCloudActive(get())) await signOutFirebase()
   }
 
   const allowFolder = async (accountId: string) => {
@@ -226,7 +233,7 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
   // つなぐための操作を1つずつ行い、できなかったときは理由を残す
   const connect = async (cloudPlace: CloudPlace, task: () => Promise<void>) => {
     if (get().isCloudConnecting) return
-    const linkId = get().cloudLink?.id
+    const { cloudLink: before } = get()
     set({ isCloudConnecting: true, cloudPlace })
     // ほかの先でできなかった理由を残さない
     if (!isCloudActive(get())) set({ cloudProblem: null })
@@ -234,8 +241,8 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
       await task()
     } catch (e) {
       const cloudProblem = toCloudProblem(toError(e))
-      // 待っている間に、別のタブでつなぎ直していれば、もう関わりが無い
-      if (get().cloudLink?.id === linkId) set({ cloudProblem })
+      // 待っている間に、同期をやめたか、別のタブでつなぎ直していれば、もう関わりが無い
+      if (isSameLink(get().cloudLink, before)) set({ cloudProblem })
     } finally {
       set({ isCloudConnecting: false })
     }
@@ -276,7 +283,7 @@ export const createCloudSlice: StateCreator<CanvasStore, [], [], CloudSlice> = (
       const saved = readCloudLink()
       const cloudLink = saved && isAvailable(saved) ? saved : null
       const { cloudLink: current } = get()
-      if (cloudLink?.id === current?.id && cloudLink?.isActive === current?.isActive) return
+      if (isSameLink(cloudLink, current)) return
       set({ cloudLink, cloudProblem: null, cloudSyncedAt: null })
       if (cloudLink) set({ cloudPlace: cloudLink.account.place })
     },

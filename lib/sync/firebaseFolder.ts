@@ -1,4 +1,4 @@
-import type { DocumentReference, DocumentSnapshot } from 'firebase/firestore/lite'
+import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase/firestore/lite'
 import { BOARD_FILE } from './cloudBoard'
 import { CloudError } from './cloudError'
 import type { CloudFolder } from './cloudTypes'
@@ -16,7 +16,7 @@ const FILES = 'files'
 const PARTS = 'parts'
 // 1つの文書は 1MiB まで。ほかの上限も、https://firebase.google.com/docs/firestore/quotas にある
 const PART_SIZE = 900_000
-// 一度に送れるのは 10MiB まで。送るときに約3割増える分を見込む
+// 一度に送れるのは 10MiB まで。送るときに約3割増える分を見込む。消すものの大きさも数えられる
 const MAX_PARTS_AT_ONCE = 6
 // 応えないまま待ち続けないための上限。中身の受け渡しは、遅い回線でも終わるように長くする
 const REQUEST_TIMEOUT_MS = 30_000
@@ -29,6 +29,11 @@ interface FileHead {
   count: number
   modifiedAt: number
 }
+
+// 一覧に載らない中身に付けておく見出し。途中で切れても、使っていないファイルとして、後で片付けられる
+// （cleanUp.ts）。置いている途中と、消している途中を取り違えないよう、名前を分ける
+const draftName = (tag: string): string => `image-${tag}.txt`
+const trashName = (tag: string): string => `page-${tag}.json`
 
 const withTimeout = async <T>(task: Promise<T>, timeoutMs: number): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -77,6 +82,38 @@ export const createFirebaseFolder = (uid: string, openStore: OpenFirebaseStore):
     return { tag, count, modifiedAt: modifiedAt.toMillis() }
   }
 
+  // 要らなくなった中身を消す。sentCount は、一緒に送る中身の数。
+  // 一度に収まらなければ、消している途中の見出しに付け替えて返す。続きは emptyTrash で消す
+  const discard = (
+    store: FirebaseStore,
+    transaction: Transaction,
+    head: FileHead,
+    sentCount = 0
+  ): FileHead | null => {
+    if (head.count + sentCount <= MAX_PARTS_AT_ONCE) {
+      partRefs(store, head).forEach((ref) => transaction.delete(ref))
+      return null
+    }
+    const { tag, count } = head
+    const modifiedAt = store.sdk.serverTimestamp()
+    transaction.set(fileRef(store, trashName(tag)), { tag, count, modifiedAt })
+    return head
+  }
+
+  // 一度に消せない大きさの中身を、分けて消す。見出しは、最後に消す
+  const emptyTrash = async (store: FirebaseStore, head: FileHead): Promise<void> => {
+    const { sdk, db } = store
+    const refs = partRefs(store, head)
+    for (let i = 0; i < refs.length; i += MAX_PARTS_AT_ONCE) {
+      const batch = sdk.writeBatch(db)
+      refs.slice(i, i + MAX_PARTS_AT_ONCE).forEach((ref) => batch.delete(ref))
+      await batch.commit()
+    }
+    const batch = sdk.writeBatch(db)
+    batch.delete(fileRef(store, trashName(head.tag)))
+    await batch.commit()
+  }
+
   const readPart = async ({ sdk }: FirebaseStore, ref: DocumentReference): Promise<Uint8Array> => {
     const bytes: unknown = (await sdk.getDoc(ref)).get('data')
     // 見出しを読んだ後に、書き換えられたか、片付けられた
@@ -112,27 +149,36 @@ export const createFirebaseFolder = (uid: string, openStore: OpenFirebaseStore):
         const refs = partRefs(store, next)
         const dataOf = (index: number) => ({ data: sdk.Bytes.fromUint8Array(parts[index]) })
         const head = { ...next, modifiedAt: sdk.serverTimestamp() }
-        // 一度に送れない大きさなら、中身を先に置く。途中で切れても残り続けないよう、
-        // 使っていない写真として見出しを付けておき、ほかのファイルと同じく片付ける（cleanUp.ts）
-        const draft =
-          parts.length > MAX_PARTS_AT_ONCE ? fileRef(store, `image-${next.tag}.txt`) : null
+        // 一度に送れない大きさなら、中身を先に置く
+        const draft = parts.length > MAX_PARTS_AT_ONCE ? fileRef(store, draftName(next.tag)) : null
         if (draft) {
           await sdk.setDoc(draft, head)
           await forEachParallel([...refs.entries()], ([i, ref]) => sdk.setDoc(ref, dataOf(i)))
         }
         // 見出しと中身は、まとめて入れ替わる。間にほかの端末が書いていれば、初めからやり直す
-        await sdk.runTransaction(db, async (transaction) => {
+        const { isPlaced, trash } = await sdk.runTransaction(db, async (transaction) => {
           const ref = fileRef(store, name)
           const current = readHead(store, await transaction.get(ref))
           // 書けていたのに、返事だけが届かなかった。続けると、置いた中身を前の中身として消してしまう
-          if (current?.tag === next.tag) return
+          if (current?.tag === next.tag) return { isPlaced: true, trash: null }
           if (tag !== undefined && (current?.tag ?? null) !== tag) throw new CloudError('changed')
           beforeSend?.()
+          if (draft && !(await transaction.get(draft)).exists()) {
+            // 端末が眠るなどして長くかかり、先に置いた中身を片付けられた。残りも片付けてもらう
+            transaction.set(fileRef(store, trashName(next.tag)), head)
+            return { isPlaced: false, trash: null }
+          }
           transaction.set(ref, head)
           if (draft) transaction.delete(draft)
           else refs.forEach((part, i) => transaction.set(part, dataOf(i)))
-          if (current) partRefs(store, current).forEach((part) => transaction.delete(part))
+          return {
+            isPlaced: true,
+            trash: current && discard(store, transaction, current, draft ? 0 : parts.length),
+          }
         })
+        if (!isPlaced) throw new CloudError('changed')
+        // 消せなくても、書けたことに変わりはない。残りは、後で片付ける
+        if (trash) await emptyTrash(store, trash).catch(() => undefined)
         return next.tag
       }, CONTENT_TIMEOUT_MS),
     list: () =>
@@ -147,13 +193,14 @@ export const createFirebaseFolder = (uid: string, openStore: OpenFirebaseStore):
     remove: (name, tag) =>
       run(async (store) => {
         const ref = fileRef(store, name)
-        await store.sdk.runTransaction(store.db, async (transaction) => {
+        const trash = await store.sdk.runTransaction(store.db, async (transaction) => {
           const current = readHead(store, await transaction.get(ref))
           if (!current) throw new CloudError('missing')
           if (current.tag !== tag) throw new CloudError('changed')
           transaction.delete(ref)
-          partRefs(store, current).forEach((part) => transaction.delete(part))
+          return discard(store, transaction, current)
         })
-      }),
+        if (trash) await emptyTrash(store, trash)
+      }, CONTENT_TIMEOUT_MS),
   }
 }

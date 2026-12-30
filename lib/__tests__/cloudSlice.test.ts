@@ -460,6 +460,38 @@ describe('サーバー（Firebase）', () => {
     expect(store().cloudLink?.isActive).toBe(false)
   })
 
+  it('サインインし直す間に同期をやめたら、やめたままにする', async () => {
+    server.signInFirebase.mockResolvedValue(USER)
+    await store().connectCloud('firebase')
+    await store().syncCloud()
+    let finish = () => undefined as void
+    folder.prepare = () => new Promise<void>((resolve) => (finish = resolve))
+    const renewing = store().renewCloud()
+    await vi.waitFor(() => expect(server.signInFirebase).toHaveBeenCalledTimes(2))
+    await store().stopCloud()
+    server.signOutFirebase.mockClear()
+    finish()
+    await renewing
+    expect(store()).toMatchObject({ cloudLink: { isActive: false }, isCloudConnecting: false })
+    expect(readCloudLink()?.isActive).toBe(false)
+    expect(server.signOutFirebase).toHaveBeenCalled()
+  })
+
+  it('やめた後に届いた失敗は、見せない', async () => {
+    server.signInFirebase.mockResolvedValue(USER)
+    await store().connectCloud('firebase')
+    await store().syncCloud()
+    let fail = () => undefined as void
+    folder.prepare = () =>
+      new Promise<void>((_, reject) => (fail = () => reject(new CloudError('expired'))))
+    const renewing = store().renewCloud()
+    await vi.waitFor(() => expect(server.signInFirebase).toHaveBeenCalledTimes(2))
+    await store().stopCloud()
+    fail()
+    await renewing
+    expect(store().cloudProblem).toBeNull()
+  })
+
   it('設定が無くなっていたら、前のつながりは使わない', async () => {
     const link = { id: 'link', account: USER, isActive: true }
     localStorage.setItem('twb-cloud', JSON.stringify(link))
