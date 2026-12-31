@@ -30,7 +30,7 @@
 
 ### 2. ID を入れる
 
-本番は Vercel の環境変数に、手元では `.env.local` に入れる。ビルドのときに組み込まれるため、入れた後にデプロイし直す。
+本番は Netlify の「Environment variables」に、手元では `.env.local` に入れる。ビルドのときに組み込まれるため、入れた後にデプロイし直す。
 
 ```
 NEXT_PUBLIC_MS_CLIENT_ID=<控えた ID>
